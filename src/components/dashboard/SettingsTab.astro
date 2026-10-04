@@ -44,13 +44,17 @@ const deployTargets = siteConfig.deployTargets || {};
     <button type="button" id="close-settings-banner-btn" class="text-read-text-tertiary hover:text-read-text-primary cursor-pointer font-bold">✕</button>
   </div>
 
-  <!-- 1. Appearance Section -->
-  <section class="space-y-4">
-    <div class="flex items-center justify-between pb-2 border-b border-read-border">
-      <div class="flex items-center gap-2">
-        <span class="text-read-accent font-bold">&gt;</span>
-        <h2 class="text-base font-bold text-read-text-primary">Appearance &amp; Theming</h2>
-      </div>
+  <!-- Responsive Two-Column Grid (Image 1 & Image 2 Pattern) -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+    <!-- Left Column: Authoring & Buffer Controls -->
+    <div class="space-y-8">
+      <!-- 1. Appearance Section -->
+      <section class="space-y-4">
+        <div class="flex items-center justify-between pb-2 border-b border-read-border">
+          <div class="flex items-center gap-2">
+            <span class="text-read-accent font-bold">|</span>
+            <h2 class="text-base font-bold text-read-text-primary">Appearance &amp; Theming</h2>
+          </div>
       <div class="flex items-center gap-2">
         <Button variant="secondary" data-action="rerun-wizard" shortcut="Wizard">
           Setup Wizard
@@ -131,7 +135,7 @@ const deployTargets = siteConfig.deployTargets || {};
   <section class="space-y-4">
     <div class="flex items-center justify-between pb-2 border-b border-read-border">
       <div class="flex items-center gap-2">
-        <span class="text-read-accent font-bold">&gt;</span>
+        <span class="text-read-accent font-bold">|</span>
         <h2 class="text-base font-bold text-read-text-primary">Reader Features</h2>
       </div>
       <span class="text-xs text-read-text-tertiary">Real-time live preview enabled</span>
@@ -231,7 +235,7 @@ const deployTargets = siteConfig.deployTargets || {};
   <section class="space-y-4">
     <div class="flex items-center justify-between pb-2 border-b border-read-border">
       <div class="flex items-center gap-2">
-        <span class="text-read-accent font-bold">&gt;</span>
+        <span class="text-read-accent font-bold">|</span>
         <h2 class="text-base font-bold text-read-text-primary">Post Management</h2>
       </div>
       <Button variant="secondary" data-action="refresh-posts-list" shortcut="Refresh">
@@ -269,16 +273,58 @@ const deployTargets = siteConfig.deployTargets || {};
       </div>
     </Panel>
   </section>
+    </div>
 
+    <!-- Right Column: Operations, Platform, Identity & Privacy (Image 1 & Image 2) -->
+    <div class="space-y-8">
   <!-- 4. Deployment & GitHub Authentication Section -->
   <section class="space-y-6">
     <div class="flex items-center justify-between pb-2 border-b border-read-border">
       <div class="flex items-center gap-2">
-        <span class="text-read-accent font-bold">&gt;</span>
+        <span class="text-read-accent font-bold">|</span>
         <h2 class="text-base font-bold text-read-text-primary">Deploy &amp; GitHub Authentication</h2>
       </div>
       <div id="github-auth-header-badge" class="flex items-center gap-2 text-xs">
         <span class="text-[11px] text-read-text-tertiary">Checking GitHub auth...</span>
+      </div>
+    </div>
+
+    <!-- Operational Status & Security Card (Image 2 Pattern) -->
+    <div class="p-3.5 bg-read-bg-base border border-read-border rounded-[2px] space-y-3">
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-[11px] font-mono">
+        <div>
+          <div class="text-[10px] text-read-text-tertiary uppercase">Target Provider</div>
+          <div class="text-read-text-primary font-bold mt-0.5">GitHub Pages</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-read-text-tertiary uppercase">Auth Protocol</div>
+          <div class="text-read-text-primary font-bold mt-0.5">Device Flow (OAuth)</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-read-text-tertiary uppercase">Build Target</div>
+          <div class="text-read-text-primary font-bold mt-0.5">Static dist/</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-read-text-tertiary uppercase">Pipeline</div>
+          <div class="text-read-accent font-bold mt-0.5 truncate">deploy.yml</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-read-text-tertiary uppercase">Encryption</div>
+          <div class="text-read-text-primary font-bold mt-0.5">Local Token</div>
+        </div>
+        <div>
+          <div class="text-[10px] text-read-text-tertiary uppercase">Hosting Tier</div>
+          <div class="text-read-text-primary font-bold mt-0.5">Edge CDN</div>
+        </div>
+      </div>
+
+      <!-- Architecture Callout (Image 2 Left-Border Callout) -->
+      <div class="p-2.5 bg-read-bg-surface border-l-2 border-read-accent border border-read-border rounded-[2px] text-[11px] font-mono space-y-1">
+        <div class="text-read-text-primary font-bold">Deploy Verification &amp; Security:</div>
+        <div class="text-read-text-secondary leading-relaxed space-y-0.5">
+          <div>&gt; Isolated Build: Dashboard excluded from production artifacts</div>
+          <div>&gt; Direct Token Exchange: No intermediary auth proxies or logging</div>
+        </div>
       </div>
     </div>
 
@@ -488,7 +534,7 @@ const deployTargets = siteConfig.deployTargets || {};
   <!-- 5. Privacy Section -->
   <section class="space-y-4">
     <div class="flex items-center gap-2 pb-2 border-b border-read-border">
-      <span class="text-read-accent font-bold">&gt;</span>
+      <span class="text-read-accent font-bold">|</span>
       <h2 class="text-base font-bold text-read-text-primary">Privacy &amp; Data Storage</h2>
     </div>
 
@@ -527,7 +573,7 @@ const deployTargets = siteConfig.deployTargets || {};
   <!-- 6. Advanced Section -->
   <section class="space-y-4">
     <div class="flex items-center gap-2 pb-2 border-b border-read-border">
-      <span class="text-read-accent font-bold">&gt;</span>
+      <span class="text-read-accent font-bold">|</span>
       <h2 class="text-base font-bold text-read-text-primary">Advanced Operations</h2>
     </div>
 
@@ -618,7 +664,7 @@ const deployTargets = siteConfig.deployTargets || {};
   <!-- 7. Author Profile Identity Section -->
   <section class="space-y-4">
     <div class="flex items-center gap-2 pb-2 border-b border-read-border">
-      <span class="text-read-accent font-bold">&gt;</span>
+      <span class="text-read-accent font-bold">|</span>
       <h2 class="text-base font-bold text-read-text-primary">Author Profile Details</h2>
     </div>
 
@@ -671,6 +717,8 @@ const deployTargets = siteConfig.deployTargets || {};
       </div>
     </Panel>
   </section>
+    </div>
+  </div>
 
   <!-- GitHub Device Flow Authentication Modal -->
   <div id="device-flow-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 font-mono">
