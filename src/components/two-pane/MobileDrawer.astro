@@ -1,0 +1,139 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import AuthorBox from './AuthorBox.astro';
+import PostListTabs from './PostListTabs.astro';
+
+interface Props {
+  allPosts: CollectionEntry<'blog'>[];
+  activeSlug?: string;
+  seriesCount?: number;
+  formattedWords?: string;
+}
+
+const { allPosts, activeSlug = '', seriesCount = 0, formattedWords = '0 words' } = Astro.props;
+---
+
+<!-- Drawer Container (hidden on xl: >= 1200px screens) -->
+<div
+  id="two-pane-mobile-drawer"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Posts and author information"
+  class="hidden xl:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm transition-opacity"
+>
+  <div
+    id="two-pane-drawer-panel"
+    class="relative w-full max-w-sm sm:max-w-md h-full bg-surface border-r border-outline-variant flex flex-col p-3 sm:p-4 overflow-y-auto terminal-scrollbar space-y-3 font-mono text-[12px] shadow-2xl"
+    style="padding-top: max(1rem, env(safe-area-inset-top, 1rem)); padding-bottom: max(1rem, env(safe-area-inset-bottom, 1rem));"
+  >
+    <!-- Drawer Header -->
+    <div class="flex items-center justify-between pb-2 border-b border-outline-variant shrink-0">
+      <div class="flex items-center gap-1.5 text-primary font-bold text-[13px]">
+        <span>&gt;</span>
+        <span>Pomegranate Catalogue</span>
+      </div>
+      <button
+        type="button"
+        id="two-pane-drawer-close-btn"
+        class="w-7 h-7 flex items-center justify-center bg-surface-container border border-outline-variant hover:border-primary text-outline hover:text-primary rounded-none transition-colors cursor-pointer"
+        aria-label="Close drawer"
+      >
+        [X]
+      </button>
+    </div>
+
+    <!-- Author Box -->
+    <AuthorBox allPosts={allPosts} seriesCount={seriesCount} formattedWords={formattedWords} />
+
+    <!-- Post List Tabs -->
+    <PostListTabs allPosts={allPosts} activeSlug={activeSlug} />
+  </div>
+</div>
+
+<script is:inline>
+  function initMobileDrawer() {
+    const drawer = document.getElementById('two-pane-mobile-drawer');
+    const drawerPanel = document.getElementById('two-pane-drawer-panel');
+    const closeBtn = document.getElementById('two-pane-drawer-close-btn');
+    const triggerBtn = document.getElementById('bottom-bar-drawer-btn');
+    const navToggle = document.getElementById('mobile-catalogue-toggle');
+
+    if (!drawer) return;
+
+    let previousActiveElement = null;
+
+    function openDrawer(trigger) {
+      previousActiveElement = trigger || document.activeElement;
+      drawer.classList.remove('hidden');
+      document.body.classList.add('overflow-hidden');
+      closeBtn?.focus();
+    }
+
+    function closeDrawer() {
+      drawer.classList.add('hidden');
+      document.body.classList.remove('overflow-hidden');
+      if (previousActiveElement && typeof previousActiveElement.focus === 'function') {
+        previousActiveElement.focus();
+      }
+    }
+
+    if (triggerBtn) {
+      triggerBtn.onclick = () => openDrawer(triggerBtn);
+    }
+    if (navToggle) {
+      navToggle.onclick = () => openDrawer(navToggle);
+    }
+    if (closeBtn) {
+      closeBtn.onclick = closeDrawer;
+    }
+
+    // Close on backdrop click
+    drawer.onclick = (e) => {
+      if (drawerPanel && !drawerPanel.contains(e.target)) {
+        closeDrawer();
+      }
+    };
+
+    // Close on link click inside drawer
+    drawer.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => {
+        closeDrawer();
+      });
+    });
+
+    // Escape key & focus trap
+    drawer.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeDrawer();
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        const focusable = drawer.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (e.shiftKey) {
+          if (document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initMobileDrawer);
+  } else {
+    initMobileDrawer();
+  }
+  document.addEventListener('astro:page-load', initMobileDrawer);
+  document.addEventListener('astro:after-swap', initMobileDrawer);
+</script>

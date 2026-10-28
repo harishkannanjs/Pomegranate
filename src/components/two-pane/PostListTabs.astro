@@ -1,0 +1,287 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { getRelativePath } from '@/site.config';
+import { getReadingTime } from '@/lib/reading-time';
+
+interface Props {
+  allPosts: CollectionEntry<'blog'>[];
+  activeSlug?: string;
+}
+
+const { allPosts, activeSlug = '' } = Astro.props;
+
+// Group standalone vs series posts
+const standalonePosts = allPosts.filter((p) => !p.data.series);
+const seriesPosts = allPosts.filter((p) => Boolean(p.data.series));
+
+const seriesMap = new Map<string, CollectionEntry<'blog'>[]>();
+seriesPosts.forEach((post) => {
+  const seriesName = post.data.series!;
+  if (!seriesMap.has(seriesName)) {
+    seriesMap.set(seriesName, []);
+  }
+  seriesMap.get(seriesName)!.push(post);
+});
+
+// Sort each series by seriesPart
+for (const posts of seriesMap.values()) {
+  posts.sort((a, b) => (a.data.seriesPart || 0) - (b.data.seriesPart || 0));
+}
+
+function normalizeSlug(id: string): string {
+  return id.replace(/\.(md|mdx)$/, '');
+}
+---
+
+<nav aria-label="Posts catalogue" class="relative bg-surface-container-low border border-outline-variant rounded-none font-mono text-[12px] flex flex-col flex-1 min-h-0">
+  <!-- HUD Box Corner Frame -->
+  <div class="hud-frame pointer-events-none z-20" aria-hidden="true">
+    <span class="hud-corner hud-corner-tl text-primary"></span>
+    <span class="hud-corner hud-corner-tr text-primary"></span>
+    <span class="hud-corner hud-corner-bl text-primary"></span>
+    <span class="hud-corner hud-corner-br text-primary"></span>
+  </div>
+
+  <!-- Tab Control Header -->
+  <div role="tablist" aria-label="Catalogue sections" class="flex items-center border-b border-outline-variant/60 bg-surface/40 p-1 gap-1 shrink-0">
+    <button
+      type="button"
+      role="tab"
+      id="tab-btn-standalone"
+      aria-selected="true"
+      aria-controls="panel-standalone"
+      tabindex="0"
+      class="tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-none transition-colors cursor-pointer"
+    >
+      [ Standalone ({standalonePosts.length}) ]
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="tab-btn-series"
+      aria-selected="false"
+      aria-controls="panel-series"
+      tabindex="-1"
+      class="tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-none transition-colors cursor-pointer"
+    >
+      [ Series ({seriesMap.size}) ]
+    </button>
+  </div>
+
+  <!-- Tab Panels Container -->
+  <div class="flex-1 overflow-y-auto terminal-scrollbar p-2 space-y-2">
+    <!-- Standalone Posts Panel -->
+    <div
+      role="tabpanel"
+      id="panel-standalone"
+      aria-labelledby="tab-btn-standalone"
+      class="space-y-1.5"
+    >
+      {standalonePosts.length === 0 ? (
+        <div class="p-4 text-center text-outline text-[11px]">
+          [0 posts] No standalone essays published yet.
+        </div>
+      ) : (
+        <div class="grid grid-cols-1 gap-1">
+          {standalonePosts.map((post) => {
+            const slug = normalizeSlug(post.id);
+            const isActive = slug === activeSlug || (!activeSlug && post === allPosts[0]);
+            const readingTime = getReadingTime(post.body || '').text;
+            const dateStr = post.data.pubDate
+              ? post.data.pubDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+              : '';
+
+            return (
+              <a
+                href={getRelativePath(`/blog/${slug}`)}
+                data-slug={slug}
+                aria-current={isActive ? 'page' : undefined}
+                class={`post-card group relative block p-2 border transition-colors rounded-none ${
+                  isActive
+                    ? 'bg-surface-container border-primary text-primary'
+                    : 'bg-surface/50 border-outline-variant/60 text-on-surface hover:border-outline hover:bg-surface-container-low'
+                }`}
+                title={post.data.title}
+              >
+                <div class="flex items-start gap-1.5 min-w-0">
+                  <span
+                    class={`active-marker font-bold text-primary select-none shrink-0 ${
+                      isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-60'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    &gt;
+                  </span>
+                  <div class="min-w-0 flex-1 space-y-0.5">
+                    <div class="font-medium text-[12px] truncate group-hover:text-primary transition-colors">
+                      {post.data.title}
+                    </div>
+                    <div class="flex items-center gap-2 text-[10px] text-outline font-mono">
+                      <span>{dateStr}</span>
+                      <span>·</span>
+                      <span>{readingTime}</span>
+                    </div>
+                  </div>
+                </div>
+              </a>
+            );
+          })}
+        </div>
+      )}
+    </div>
+
+    <!-- Series Posts Panel -->
+    <div
+      role="tabpanel"
+      id="panel-series"
+      aria-labelledby="tab-btn-series"
+      class="hidden space-y-3"
+    >
+      {seriesMap.size === 0 ? (
+        <div class="p-4 text-center text-outline text-[11px]">
+          [0 series] No multi-part series published yet.
+        </div>
+      ) : (
+        Array.from(seriesMap.entries()).map(([seriesName, posts]) => (
+          <div class="border border-outline-variant/50 p-2 bg-surface/30 rounded-none space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] font-bold text-primary pb-1 border-b border-outline-variant/40">
+              <span class="truncate"># {seriesName}</span>
+              <span class="text-[10px] text-outline">[{posts.length} parts]</span>
+            </div>
+            <div class="space-y-1">
+              {posts.map((post) => {
+                const slug = normalizeSlug(post.id);
+                const isActive = slug === activeSlug || (!activeSlug && post === allPosts[0]);
+                const partNum = post.data.seriesPart || 1;
+
+                return (
+                  <a
+                    href={getRelativePath(`/blog/${slug}`)}
+                    data-slug={slug}
+                    aria-current={isActive ? 'page' : undefined}
+                    class={`post-card group relative block p-1.5 border transition-colors rounded-none ${
+                      isActive
+                        ? 'bg-surface-container border-primary text-primary'
+                        : 'bg-surface/50 border-outline-variant/40 text-on-surface hover:border-outline hover:bg-surface-container-low'
+                    }`}
+                    title={`Part ${partNum}: ${post.data.title}`}
+                  >
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span
+                        class={`active-marker font-bold text-primary select-none shrink-0 ${
+                          isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-60'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        &gt;
+                      </span>
+                      <span class="text-[10px] text-outline shrink-0 font-bold">
+                        P{partNum}:
+                      </span>
+                      <span class="text-[11px] font-medium truncate group-hover:text-primary transition-colors flex-1">
+                        {post.data.title}
+                      </span>
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  </div>
+
+  <!-- Keyboard-Hint Footer Line -->
+  <div class="p-2 border-t border-outline-variant/60 bg-surface/40 text-[10px] text-outline font-mono flex items-center justify-between shrink-0 select-none">
+    <span>
+      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-none">j</kbd>
+      /
+      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-none">k</kbd>
+      navigate
+    </span>
+    <span>
+      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-none">/</kbd>
+      search
+    </span>
+    <span>
+      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-none">Alt+R</kbd>
+      comfort
+    </span>
+  </div>
+</nav>
+
+<script is:inline>
+  function initCatalogueTabs() {
+    const standaloneBtn = document.getElementById('tab-btn-standalone');
+    const seriesBtn = document.getElementById('tab-btn-series');
+    const standalonePanel = document.getElementById('panel-standalone');
+    const seriesPanel = document.getElementById('panel-series');
+
+    if (!standaloneBtn || !seriesBtn || !standalonePanel || !seriesPanel) return;
+
+    function switchTab(target) {
+      if (target === 'series') {
+        seriesBtn.setAttribute('aria-selected', 'true');
+        seriesBtn.setAttribute('tabindex', '0');
+        seriesBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-none transition-colors cursor-pointer';
+
+        standaloneBtn.setAttribute('aria-selected', 'false');
+        standaloneBtn.setAttribute('tabindex', '-1');
+        standaloneBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-none transition-colors cursor-pointer';
+
+        seriesPanel.classList.remove('hidden');
+        standalonePanel.classList.add('hidden');
+        try {
+          localStorage.setItem('pomegranate_home_tab', 'series');
+        } catch (_) {}
+      } else {
+        standaloneBtn.setAttribute('aria-selected', 'true');
+        standaloneBtn.setAttribute('tabindex', '0');
+        standaloneBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-none transition-colors cursor-pointer';
+
+        seriesBtn.setAttribute('aria-selected', 'false');
+        seriesBtn.setAttribute('tabindex', '-1');
+        seriesBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-none transition-colors cursor-pointer';
+
+        standalonePanel.classList.remove('hidden');
+        seriesPanel.classList.add('hidden');
+        try {
+          localStorage.setItem('pomegranate_home_tab', 'standalone');
+        } catch (_) {}
+      }
+    }
+
+    standaloneBtn.onclick = () => switchTab('standalone');
+    seriesBtn.onclick = () => switchTab('series');
+
+    // Roving tabindex on tab header
+    [standaloneBtn, seriesBtn].forEach((btn) => {
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const target = btn === standaloneBtn ? 'series' : 'standalone';
+          switchTab(target);
+          if (target === 'series') seriesBtn.focus();
+          else standaloneBtn.focus();
+        }
+      });
+    });
+
+    // Restore persisted tab choice
+    try {
+      const savedTab = localStorage.getItem('pomegranate_home_tab');
+      if (savedTab === 'series') {
+        switchTab('series');
+      }
+    } catch (_) {}
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initCatalogueTabs);
+  } else {
+    initCatalogueTabs();
+  }
+  document.addEventListener('astro:page-load', initCatalogueTabs);
+  document.addEventListener('astro:after-swap', initCatalogueTabs);
+</script>

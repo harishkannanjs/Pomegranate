@@ -1,0 +1,180 @@
+---
+// TwoPaneController.astro: In-place routing synchronization, roving keyboard navigation, and audio cleanup
+---
+
+<!-- Screen-Reader Polite Live Region for In-Place Swaps -->
+<div
+  id="two-pane-a11y-live"
+  aria-live="polite"
+  aria-atomic="true"
+  class="sr-only"
+></div>
+
+<script is:inline>
+  (function () {
+    let isInitialLoad = true;
+
+    // Helper to get normalized slug from URL pathname
+    function getNormalizedSlug(pathname) {
+      const cleaned = pathname.replace(/\/+$/, '');
+      const match = cleaned.match(/\/blog\/(.+)$/);
+      return match ? match[1] : '';
+    }
+
+    // Conservative Link Prefetching
+    function prefetchUrl(url) {
+      if (!url || url === '#' || url.startsWith('javascript:')) return;
+      if (navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType))) {
+        return; // Respect Data Saver & slow network
+      }
+      if (document.querySelector(`link[rel="prefetch"][href="${url}"]`)) return;
+
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = url;
+      document.head.appendChild(link);
+    }
+
+    // Sync UI elements after router in-place swap
+    function syncTwoPaneUI() {
+      const currentSlug = getNormalizedSlug(window.location.pathname);
+      const postCards = document.querySelectorAll('.post-card');
+
+      let activeIndex = -1;
+      let totalCount = postCards.length;
+
+      postCards.forEach((card, idx) => {
+        const cardSlug = card.getAttribute('data-slug') || '';
+        const marker = card.querySelector('.active-marker');
+        const isMatch = (!currentSlug && idx === 0) || (currentSlug && cardSlug === currentSlug);
+
+        if (isMatch) {
+          activeIndex = idx;
+          matchedCard = card;
+          card.setAttribute('aria-current', 'page');
+          card.classList.add('bg-surface-container', 'border-primary', 'text-primary');
+          card.classList.remove('bg-surface/50', 'border-outline-variant/60');
+          if (marker) {
+            marker.classList.remove('opacity-0');
+            marker.classList.add('opacity-100');
+          }
+        } else {
+          card.removeAttribute('aria-current');
+          card.classList.remove('bg-surface-container', 'border-primary', 'text-primary');
+          card.classList.add('bg-surface/50', 'border-outline-variant/60');
+          if (marker) {
+            marker.classList.remove('opacity-100');
+            marker.classList.add('opacity-0');
+          }
+        }
+
+        // Bind hover/focus prefetch
+        if (!card._hasPrefetch) {
+          card._hasPrefetch = true;
+          card.addEventListener('mouseenter', () => prefetchUrl(card.href));
+          card.addEventListener('focus', () => prefetchUrl(card.href));
+        }
+      });
+
+      // Update Bottom Toolbar title and pager
+      const titleEl = document.getElementById('bottom-bar-selected-title');
+      const articleHeading = document.querySelector('#main-reader-panel h1');
+      const pageTitle = articleHeading ? articleHeading.textContent.trim() : document.title;
+      if (titleEl && pageTitle) {
+        titleEl.textContent = `| ${pageTitle} |`;
+        titleEl.title = pageTitle;
+      }
+
+      const pagerLabel = document.getElementById('bottom-bar-pager-label');
+      if (pagerLabel && totalCount > 0) {
+        const displayIndex = activeIndex >= 0 ? activeIndex + 1 : 1;
+        pagerLabel.textContent = `${displayIndex}/${totalCount}`;
+        pagerLabel.setAttribute('aria-label', `Post ${displayIndex} of ${totalCount}`);
+      }
+
+      const prevBtn = document.getElementById('bottom-bar-prev-btn');
+      const nextBtn = document.getElementById('bottom-bar-next-btn');
+
+      if (prevBtn) {
+        if (activeIndex > 0) {
+          const prevCard = postCards[activeIndex - 1];
+          prevBtn.href = prevCard.href;
+          prevBtn.classList.remove('pointer-events-none', 'opacity-30', 'text-outline');
+        } else {
+          prevBtn.href = '#';
+          prevBtn.classList.add('pointer-events-none', 'opacity-30', 'text-outline');
+        }
+      }
+
+      if (nextBtn) {
+        if (activeIndex >= 0 && activeIndex < totalCount - 1) {
+          const nextCard = postCards[activeIndex + 1];
+          nextBtn.href = nextCard.href;
+          nextBtn.classList.remove('pointer-events-none', 'opacity-30', 'text-outline');
+        } else {
+          nextBtn.href = '#';
+          nextBtn.classList.add('pointer-events-none', 'opacity-30', 'text-outline');
+        }
+      }
+
+      // Accessibility Announcement & Heading Focus (Only on in-place swaps, not initial load)
+      const a11yLive = document.getElementById('two-pane-a11y-live');
+      if (a11yLive && !isInitialLoad) {
+        a11yLive.textContent = `Loaded: ${pageTitle}`;
+      }
+
+      if (!isInitialLoad && articleHeading) {
+        articleHeading.setAttribute('tabindex', '-1');
+        articleHeading.focus();
+      }
+
+      isInitialLoad = false;
+    }
+
+    // Audio Cleanup Before In-Place Swap
+    function cleanupPriorAudio() {
+      const audio = document.getElementById('audio-player-element');
+      if (audio) {
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch (_) {}
+      }
+    }
+
+    // Keyboard Navigation: j/k to navigate between posts in catalogue
+    function handleKeyboardNav(e) {
+      const targetTag = (e.target && e.target.tagName ? e.target.tagName : '').toLowerCase();
+      if (['input', 'textarea', 'select'].includes(targetTag) || e.target.isContentEditable) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const postCards = Array.from(document.querySelectorAll('.post-card:not([hidden])'));
+      if (postCards.length === 0) return;
+
+      const activeIdx = postCards.findIndex((c) => c.getAttribute('aria-current') === 'page');
+
+      if (e.key === 'j') {
+        e.preventDefault();
+        const nextIdx = activeIdx < postCards.length - 1 ? activeIdx + 1 : 0;
+        postCards[nextIdx].click();
+      } else if (e.key === 'k') {
+        e.preventDefault();
+        const prevIdx = activeIdx > 0 ? activeIdx - 1 : postCards.length - 1;
+        postCards[prevIdx].click();
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', syncTwoPaneUI);
+    } else {
+      syncTwoPaneUI();
+    }
+
+    document.addEventListener('astro:page-load', syncTwoPaneUI);
+    document.addEventListener('astro:after-swap', syncTwoPaneUI);
+    document.addEventListener('astro:before-swap', cleanupPriorAudio);
+    window.addEventListener('keydown', handleKeyboardNav);
+  })();
+</script>

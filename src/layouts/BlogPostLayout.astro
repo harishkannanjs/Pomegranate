@@ -2,48 +2,55 @@
 import type { CollectionEntry } from 'astro:content';
 import BaseLayout from './BaseLayout.astro';
 import ReadingProgressBar from '@/components/ReadingProgressBar.astro';
-import TableOfContents from '@/components/TableOfContents.astro';
 import TagBadge from '@/components/TagBadge.astro';
 import SeriesStrip from '@/components/SeriesStrip.astro';
 import ChangelogPopover from '@/components/ChangelogPopover.astro';
-import CopyMarkdownButton from '@/components/CopyMarkdownButton.astro';
-import CopyLinkButton from '@/components/CopyLinkButton.astro';
-import AudioReader from '@/components/AudioReader.astro';
-import ReaderModeButton from '@/components/ReaderModeButton.astro';
-import TextMagnifier from '@/components/TextMagnifier.astro';
 import RelatedPosts from '@/components/RelatedPosts.astro';
 import PrevNextNav from '@/components/PrevNextNav.astro';
 import GiscusComments from '@/components/GiscusComments.astro';
 import CodeBlockEnhancer from '@/components/CodeBlockEnhancer.astro';
-import Highlighter from '@/components/Highlighter.astro';
+import AuthorBox from '@/components/two-pane/AuthorBox.astro';
+import PostListTabs from '@/components/two-pane/PostListTabs.astro';
+import BottomReaderToolbar from '@/components/two-pane/BottomReaderToolbar.astro';
+import MobileDrawer from '@/components/two-pane/MobileDrawer.astro';
+import TwoPaneController from '@/components/two-pane/TwoPaneController.astro';
 import { getReadingTime } from '@/lib/reading-time';
 import { getSeriesInfo } from '@/lib/series';
 import { siteConfig, getRelativePath } from '@/site.config';
 
 interface Props {
-  post: CollectionEntry<'blog'>;
+  post?: CollectionEntry<'blog'> | null;
   allPosts: CollectionEntry<'blog'>[];
-  headings: { depth: number; slug: string; text: string }[];
+  headings?: { depth: number; slug: string; text: string }[];
   prevPost?: CollectionEntry<'blog'> | null;
   nextPost?: CollectionEntry<'blog'> | null;
   theme?: import('@/lib/themes').ThemeId;
   mode?: import('@/lib/themes').ColorMode;
 }
 
-const { post, allPosts, headings, prevPost, nextPost, theme, mode } = Astro.props;
-const slug = post.id.replace(/\.(md|mdx)$/, '');
-const reading = getReadingTime(post.body || '');
-const seriesInfo = getSeriesInfo(post, allPosts);
+const { post = null, allPosts = [], headings = [], prevPost = null, nextPost = null, theme, mode } = Astro.props;
 
-const pubDateStr = new Date(post.data.pubDate).toISOString().split('T')[0];
-const updatedDateStr = post.data.updatedDate
+const slug = post ? post.id.replace(/\.(md|mdx)$/, '') : '';
+const reading = post ? getReadingTime(post.body || '') : { text: '1 min read', minutes: 1, words: 0 };
+const seriesInfo = post ? getSeriesInfo(post, allPosts) : null;
+
+const pubDateStr = post?.data.pubDate ? new Date(post.data.pubDate).toISOString().split('T')[0] : '';
+const updatedDateStr = post?.data.updatedDate
   ? new Date(post.data.updatedDate).toISOString().split('T')[0]
   : null;
 
-// Repository directory segments for breadcrumb
-const normalizedId = post.id.replace(/\\/g, '/');
-const dirSegments = normalizedId.split('/');
-const rootUrl = getRelativePath('/');
+// Metrics calculation for AuthorBox
+const seriesNames = new Set(allPosts.map((p) => p.data.series).filter(Boolean));
+const seriesCount = seriesNames.size;
+const totalWords = allPosts.reduce((acc, p) => acc + (p.body ? p.body.split(/\s+/).filter(Boolean).length : 0), 0);
+const formattedWords = totalWords >= 1000 ? `${(totalWords / 1000).toFixed(1)}k words` : `${totalWords} words`;
+
+// Pager indices for BottomReaderToolbar
+const currentIndex = allPosts.findIndex((p) => p.id.replace(/\.(md|mdx)$/, '') === slug);
+const prevPostEntry = prevPost || (currentIndex > 0 ? allPosts[currentIndex - 1] : null);
+const nextPostEntry = nextPost || (currentIndex >= 0 && currentIndex < allPosts.length - 1 ? allPosts[currentIndex + 1] : null);
+const prevSlug = prevPostEntry ? prevPostEntry.id.replace(/\.(md|mdx)$/, '') : null;
+const nextSlug = nextPostEntry ? nextPostEntry.id.replace(/\.(md|mdx)$/, '') : null;
 
 const features = {
   audioReader: true,
@@ -55,148 +62,186 @@ const features = {
   readingProgressBar: true,
   relatedPosts: true,
   highlighter: true,
+  destroyBlog: true,
   ...(siteConfig.features || {}),
 };
+
+const pageTitle = post?.data.title || 'Home';
+const pageDescription = post?.data.description || siteConfig.description;
+const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
 ---
 
 <BaseLayout
-  title={post.data.title}
-  description={post.data.description}
-  image={getRelativePath(`/og/${slug}.png`)}
-  article={true}
-  pubDate={post.data.pubDate}
-  activePath="/blog"
+  title={pageTitle}
+  description={pageDescription}
+  image={pageImage}
+  article={Boolean(post)}
+  pubDate={post?.data.pubDate}
+  activePath={slug ? '/blog' : '/'}
   theme={theme}
   mode={mode}
 >
-  {features.readingProgressBar && (
-    <div data-feature="readingProgressBar">
-      <ReadingProgressBar />
-    </div>
-  )}
-
-  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <!-- Directory of the blog -->
-    <div class="flex items-center gap-1.5 text-[11px] text-outline mb-4 font-mono overflow-x-auto whitespace-nowrap">
-      <span class="text-primary font-bold">&gt;</span>
-      <a href={rootUrl} class="hover:text-primary transition-colors font-medium">ROOT</a>
-      <span class="text-outline-variant">/</span>
-      <a href={rootUrl} class="hover:text-primary transition-colors font-medium">Blogs</a>
-      {dirSegments.map((segment, idx) => (
-        <>
-          <span class="text-outline-variant">/</span>
-          {idx === dirSegments.length - 1 ? (
-            <span class="text-primary font-semibold">{segment}</span>
-          ) : (
-            <span class="text-on-surface-variant">{segment}</span>
-          )}
-        </>
-      ))}
-    </div>
-
-    <!-- Main layout (content + sticky TOC) -->
-    <div
-      id="blog-post-grid"
-      class={`relative grid grid-cols-1 ${features.tableOfContents ? 'lg:grid-cols-[1fr_280px] xl:grid-cols-[1fr_320px]' : 'max-w-[960px] mx-auto'} gap-8 xl:gap-12 items-start`}
-    >
-      <!-- Article Column -->
-      <article
-        id="blog-post-article"
-        class={features.tableOfContents ? 'max-w-[960px] xl:max-w-[1040px] w-full min-w-0' : 'max-w-[960px] w-full min-w-0 mx-auto'}
-        data-pagefind-body
+  <div class="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pb-24">
+    <!-- Two-Pane Shell Wrapper -->
+    <div class="flex items-start gap-4 lg:gap-6 pt-2">
+      <!-- Left Column (Desktop >= 1200px: Fixed width, sticky, persisted across in-place swaps) -->
+      <aside
+        id="two-pane-left-column"
+        transition:persist="two-pane-left-column"
+        class="hidden xl:flex flex-col w-[350px] 2xl:w-[380px] shrink-0 sticky top-16 max-h-[calc(100vh-5.5rem)] overflow-y-auto terminal-scrollbar space-y-3 reader-mode-hide"
       >
-        <!-- Header -->
-        <header class="mb-8 font-mono">
-          <h1
-            class="text-[26px] sm:text-[30px] text-on-surface mb-3 font-semibold tracking-tight leading-snug font-mono break-words"
-            transition:name={`post-title-${slug}`}
-            data-pagefind-meta="title"
-          >
-            {post.data.title}
-          </h1>
+        <AuthorBox
+          allPosts={allPosts}
+          seriesCount={seriesCount}
+          formattedWords={formattedWords}
+        />
+        <PostListTabs
+          allPosts={allPosts}
+          activeSlug={slug}
+        />
+      </aside>
 
-          <!-- Meta bar (Bear Blog clean typography) -->
-          <div class="relative text-[12px] text-outline flex flex-wrap items-center gap-x-3 gap-y-1 py-0.5 mb-4 font-mono">
-            <span>Published {pubDateStr}</span>
-            {updatedDateStr && (
-              <>
-                <span class="text-outline-variant">·</span>
-                <span>Updated {updatedDateStr}</span>
-              </>
-            )}
-            <span class="text-outline-variant">·</span>
-            <span class="text-on-surface-variant">{reading.text}</span>
-            {post.data.changelog && post.data.changelog.length > 0 && (
-              <>
-                <span class="text-outline-variant">·</span>
-                <ChangelogPopover changelog={post.data.changelog} />
-              </>
-            )}
-          </div>
-
-          <!-- Top Bar Section: Tags -> Play Audio -> Copy Link -> Copy as Markdown -->
-          <div class="flex items-center justify-between flex-wrap gap-3 py-2 px-3 bg-surface-container-low/60 rounded-[2px] border border-outline-variant/60 my-4">
-            <!-- Left: Tags -->
-            <div class="flex items-center gap-1.5 flex-wrap">
-              {post.data.tags.map((tag) => (
-                <TagBadge tag={tag} />
-              ))}
-            </div>
-
-            <!-- Right: Play Audio -> Reader's Mode (Eye Comfort) -> Text Magnifier -> Highlighter -> Copy Link -> Copy as Markdown -->
-            <div class="flex items-center gap-2">
-              {features.audioReader && <div data-feature="audioReader"><AudioReader /></div>}
-              {features.readerMode && <div data-feature="readerMode"><ReaderModeButton /></div>}
-              {features.textMagnifier && <div data-feature="textMagnifier"><TextMagnifier /></div>}
-              {features.highlighter && <div data-feature="highlighter"><Highlighter postSlug={slug} postTitle={post.data.title} /></div>}
-              {features.copyLink && <div data-feature="copyLink"><CopyLinkButton /></div>}
-              {features.copyMarkdown && <div data-feature="copyMarkdown"><CopyMarkdownButton rawContent={post.body || ''} /></div>}
-            </div>
-          </div>
-
-          <!-- Series Strip if applicable -->
-          {seriesInfo && <SeriesStrip seriesInfo={seriesInfo} />}
-        </header>
-
-        <!-- Inline Table of Contents for viewports <1280px -->
-        {features.tableOfContents && (
-          <div data-feature="tableOfContents">
-            <TableOfContents headings={headings} mode="inline" />
+      <!-- Main Reader Panel (Swapped in-place on navigation) -->
+      <main id="main-reader-panel" class="flex-1 min-w-0 max-w-full">
+        <!-- Top Reading Progress Bar -->
+        {features.readingProgressBar && (
+          <div data-feature="readingProgressBar">
+            <ReadingProgressBar />
           </div>
         )}
 
-        <!-- Prose Article Body -->
-        <section class="prose prose-invert max-w-none text-on-surface leading-relaxed text-[14px]">
-          <slot />
-        </section>
-
-        <!-- Previous + next entry -->
-        <div class="reader-mode-hide">
-          <PrevNextNav prevPost={prevPost} nextPost={nextPost} />
-        </div>
-
-        <!-- Related Teardowns & Research -->
-        {features.relatedPosts && (
-          <div class="reader-mode-hide" data-feature="relatedPosts">
-            <RelatedPosts currentPost={post} allPosts={allPosts} />
+        <!-- Panel Frame & Content -->
+        <div class="p-4 sm:p-6 lg:p-8 bg-surface-container-low/60 border border-outline-variant rounded-none relative">
+          <!-- HUD Box Corner Frame -->
+          <div class="hud-frame pointer-events-none z-20" aria-hidden="true">
+            <span class="hud-corner hud-corner-tl text-primary"></span>
+            <span class="hud-corner hud-corner-tr text-primary"></span>
+            <span class="hud-corner hud-corner-bl text-primary"></span>
+            <span class="hud-corner hud-corner-br text-primary"></span>
           </div>
-        )}
 
-        <!-- Comments Section (Powered by Giscus, Zero Server) -->
-        <div class="reader-mode-hide">
-          <GiscusComments postTitle={post.data.title} postSlug={post.id} />
-        </div>
-      </article>
+          {post ? (
+            <article
+              id="blog-post-article"
+              class="w-full min-w-0"
+              data-pagefind-body
+            >
+              <!-- Article Header -->
+              <header class="mb-8 font-mono space-y-3 pb-5 border-b border-outline-variant/60">
+                <!-- Track / Series Flag -->
+                <div class="flex items-center gap-1.5 text-[11px] text-outline font-semibold">
+                  <span class="text-primary font-bold">#</span>
+                  <span>
+                    {seriesInfo
+                      ? `Series: ${seriesInfo.name} [Part ${seriesInfo.currentPart} of ${seriesInfo.totalParts}]`
+                      : 'Standalone Essay · Latest Blog'}
+                  </span>
+                </div>
 
-      <!-- Sticky Rail Table of Contents for viewports >=1280px -->
-      {features.tableOfContents && (
-        <div data-feature="tableOfContents">
-          <TableOfContents headings={headings} mode="rail" />
+                <!-- Post Title -->
+                <h1
+                  id="article-header-title"
+                  class="text-[26px] sm:text-[32px] text-on-surface font-semibold tracking-tight leading-snug break-words speech-part-block"
+                  transition:name={`post-title-${slug}`}
+                  data-pagefind-meta="title"
+                  data-terminal-heading
+                  tabindex="-1"
+                >
+                  {post.data.title}
+                </h1>
+
+                <!-- Meta Line -->
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-on-surface-variant font-mono">
+                  <span>Published {pubDateStr}</span>
+                  {updatedDateStr && (
+                    <>
+                      <span class="text-outline-variant">·</span>
+                      <span>Updated {updatedDateStr}</span>
+                    </>
+                  )}
+                  <span class="text-outline-variant">·</span>
+                  <span>{reading.text}</span>
+                  {post.data.changelog && post.data.changelog.length > 0 && (
+                    <>
+                      <span class="text-outline-variant">·</span>
+                      <ChangelogPopover changelog={post.data.changelog} />
+                    </>
+                  )}
+                </div>
+
+                <!-- Tags Badges -->
+                {post.data.tags && post.data.tags.length > 0 && (
+                  <div class="flex items-center gap-1.5 flex-wrap pt-1">
+                    {post.data.tags.map((tag) => (
+                      <TagBadge tag={tag} />
+                    ))}
+                  </div>
+                )}
+
+                <!-- Series Strip (if applicable) -->
+                {seriesInfo && <SeriesStrip seriesInfo={seriesInfo} />}
+              </header>
+
+              <!-- Prose Article Body -->
+              <section class="prose prose-invert max-w-none text-on-surface leading-relaxed text-[14px]">
+                <slot />
+              </section>
+
+              <!-- Previous + Next Entry -->
+              <div class="reader-mode-hide mt-10">
+                <PrevNextNav prevPost={prevPostEntry} nextPost={nextPostEntry} />
+              </div>
+
+              <!-- Related Teardowns & Research -->
+              {features.relatedPosts && (
+                <div class="reader-mode-hide" data-feature="relatedPosts">
+                  <RelatedPosts currentPost={post} allPosts={allPosts} />
+                </div>
+              )}
+
+              <!-- Comments Section (Giscus) -->
+              <div class="reader-mode-hide">
+                <GiscusComments postTitle={post.data.title} postSlug={post.id} />
+              </div>
+            </article>
+          ) : (
+            <div class="py-16 px-4 text-center font-mono space-y-2">
+              <div class="text-primary font-bold text-lg">[BUFFER EMPTY]</div>
+              <div class="text-outline text-xs">No posts published in this buffer yet.</div>
+            </div>
+          )}
         </div>
-      )}
+      </main>
     </div>
   </div>
 
+  <!-- Mobile Drawer (Persisted across in-place swaps) -->
+  <div transition:persist="two-pane-drawer">
+    <MobileDrawer
+      allPosts={allPosts}
+      activeSlug={slug}
+      seriesCount={seriesCount}
+      formattedWords={formattedWords}
+    />
+  </div>
+
+  <!-- Bottom Reader Toolbar (Persisted across in-place swaps) -->
+  <div transition:persist="two-pane-bottom-bar">
+    <BottomReaderToolbar
+      allPosts={allPosts}
+      activeSlug={slug}
+      activeTitle={post?.data.title || 'Pomegranate Buffer'}
+      rawContent={post?.body || ''}
+      headings={headings}
+      features={features}
+      currentIndex={currentIndex}
+      totalCount={allPosts.length}
+      prevSlug={prevSlug}
+      nextSlug={nextSlug}
+    />
+  </div>
+
+  <TwoPaneController />
   <CodeBlockEnhancer />
 
   <!-- Heading Anchors Client Script -->
@@ -227,9 +272,7 @@ const features = {
               anchor.innerHTML = '#';
               anchor.classList.remove('text-primary');
             }, 1800);
-          } catch (err) {
-            // fallback
-          }
+          } catch (err) {}
 
           const isReader = document.documentElement.classList.contains('reader-mode-active');
           const headerOffset = isReader ? 28 : 80;
@@ -267,24 +310,6 @@ const features = {
                 el.style.removeProperty('display');
               }
             });
-
-            if (key === 'tableOfContents') {
-              const grid = document.getElementById('blog-post-grid');
-              const article = document.getElementById('blog-post-article');
-              if (grid && article) {
-                if (enabled) {
-                  grid.classList.add('lg:grid-cols-[1fr_280px]', 'xl:grid-cols-[1fr_320px]');
-                  grid.classList.remove('max-w-[960px]', 'mx-auto');
-                  article.classList.add('max-w-[960px]', 'xl:max-w-[1040px]');
-                  article.classList.remove('max-w-[960px]', 'mx-auto');
-                } else {
-                  grid.classList.remove('lg:grid-cols-[1fr_280px]', 'xl:grid-cols-[1fr_320px]');
-                  grid.classList.add('max-w-[960px]', 'mx-auto');
-                  article.classList.remove('max-w-[960px]', 'xl:max-w-[1040px]');
-                  article.classList.add('max-w-[960px]', 'mx-auto');
-                }
-              }
-            }
           }
         }
       } catch {}

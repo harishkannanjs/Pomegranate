@@ -1,0 +1,289 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { getRelativePath } from '@/site.config';
+import AudioReader from '@/components/AudioReader.astro';
+import ReaderModeButton from '@/components/ReaderModeButton.astro';
+import TextMagnifier from '@/components/TextMagnifier.astro';
+import Highlighter from '@/components/Highlighter.astro';
+import DestroyBlogButton from '@/components/DestroyBlogButton.astro';
+import CopyLinkButton from '@/components/CopyLinkButton.astro';
+import CopyMarkdownButton from '@/components/CopyMarkdownButton.astro';
+
+interface Heading {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+interface Props {
+  allPosts: CollectionEntry<'blog'>[];
+  activeSlug?: string;
+  activeTitle?: string;
+  rawContent?: string;
+  headings?: Heading[];
+  features?: Record<string, boolean>;
+  currentIndex?: number;
+  totalCount?: number;
+  prevSlug?: string | null;
+  nextSlug?: string | null;
+}
+
+const {
+  activeSlug = '',
+  activeTitle = 'Pomegranate Buffer',
+  rawContent = '',
+  headings = [],
+  features = {},
+  currentIndex = 0,
+  totalCount = 1,
+  prevSlug = null,
+  nextSlug = null,
+} = Astro.props;
+
+const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 3);
+---
+
+<footer
+  id="bottom-reader-toolbar"
+  role="toolbar"
+  aria-label="Reader toolbar"
+  class="fixed bottom-0 left-0 right-0 z-40 bg-surface/95 backdrop-blur-md border-t border-outline-variant font-mono px-3 sm:px-4 py-1.5 flex items-center justify-between gap-2 shadow-sm transition-transform duration-200"
+  style="padding-bottom: max(0.375rem, env(safe-area-inset-bottom, 0.375rem));"
+>
+  <!-- HUD Box Corner Frame -->
+  <div class="hud-frame pointer-events-none z-20" aria-hidden="true">
+    <span class="hud-corner hud-corner-tl text-primary"></span>
+    <span class="hud-corner hud-corner-tr text-primary"></span>
+    <span class="hud-corner hud-corner-bl text-primary"></span>
+    <span class="hud-corner hud-corner-br text-primary"></span>
+  </div>
+
+  <!-- Left: Pager Controls -->
+  <div class="flex items-center gap-1 shrink-0">
+    <!-- Mobile Drawer Trigger (< 1200px) -->
+    <button
+      type="button"
+      id="bottom-bar-drawer-btn"
+      class="xl:hidden flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline-variant hover:border-primary text-primary text-[11px] font-bold rounded-none transition-colors cursor-pointer select-none"
+      title="Open catalogue drawer"
+      aria-label="Open catalogue drawer"
+    >
+      <span aria-hidden="true">&gt;</span>
+      <span>Posts</span>
+    </button>
+
+    <div class="flex items-center gap-0.5 bg-surface-container/60 border border-outline-variant/60 p-0.5 rounded-none">
+      <a
+        id="bottom-bar-prev-btn"
+        href={prevSlug ? getRelativePath(`/blog/${prevSlug}`) : '#'}
+        class={`w-6 h-6 flex items-center justify-center text-[12px] font-bold text-on-surface hover:text-primary hover:bg-surface-container transition-colors rounded-none ${
+          !prevSlug ? 'pointer-events-none opacity-30 text-outline' : ''
+        }`}
+        title="Previous post"
+        aria-label="Previous post"
+      >
+        &lt;
+      </a>
+
+      <span
+        id="bottom-bar-pager-label"
+        class="text-[11px] text-primary font-bold px-1.5 select-none"
+        aria-label={`Post ${currentIndex + 1} of ${totalCount}`}
+      >
+        {totalCount > 0 ? `${currentIndex + 1}/${totalCount}` : '0/0'}
+      </span>
+
+      <a
+        id="bottom-bar-next-btn"
+        href={nextSlug ? getRelativePath(`/blog/${nextSlug}`) : '#'}
+        class={`w-6 h-6 flex items-center justify-center text-[12px] font-bold text-on-surface hover:text-primary hover:bg-surface-container transition-colors rounded-none ${
+          !nextSlug ? 'pointer-events-none opacity-30 text-outline' : ''
+        }`}
+        title="Next post"
+        aria-label="Next post"
+      >
+        &gt;
+      </a>
+    </div>
+  </div>
+
+  <!-- Center: Current Post Title -->
+  <div class="flex-1 min-w-0 px-2 hidden sm:flex items-center justify-center text-center">
+    <span
+      id="bottom-bar-selected-title"
+      class="text-[11px] sm:text-[12px] font-medium text-on-surface truncate max-w-[240px] md:max-w-[420px] lg:max-w-[560px]"
+      title={activeTitle}
+    >
+      | {activeTitle} |
+    </span>
+  </div>
+
+  <!-- Right: Reader Feature Actions -->
+  <div class="flex items-center gap-1.5 shrink-0">
+    <!-- Audio Reader -->
+    {features.audioReader !== false && activeSlug && (
+      <div data-feature="audioReader" id="toolbar-audio-reader">
+        <AudioReader postSlug={activeSlug} />
+      </div>
+    )}
+
+    <!-- Eye Comfort (Alt+R) -->
+    {features.readerMode !== false && (
+      <div data-feature="readerMode" id="toolbar-reader-mode">
+        <ReaderModeButton />
+      </div>
+    )}
+
+    <!-- Text Magnifier -->
+    {features.textMagnifier !== false && (
+      <div data-feature="textMagnifier" id="toolbar-text-magnifier" class="hidden sm:block">
+        <TextMagnifier />
+      </div>
+    )}
+
+    <!-- Highlighter -->
+    {features.highlighter !== false && activeSlug && (
+      <div data-feature="highlighter" id="toolbar-highlighter">
+        <Highlighter postSlug={activeSlug} postTitle={activeTitle} />
+      </div>
+    )}
+
+    <!-- Copy Link -->
+    {features.copyLink !== false && (
+      <div data-feature="copyLink" id="toolbar-copy-link" class="hidden sm:block">
+        <CopyLinkButton />
+      </div>
+    )}
+
+    <!-- Copy as Markdown -->
+    {features.copyMarkdown !== false && (
+      <div data-feature="copyMarkdown" id="toolbar-copy-md" class="hidden md:block">
+        <CopyMarkdownButton rawContent={rawContent} />
+      </div>
+    )}
+
+    <!-- Destroy Blog Game -->
+    {features.destroyBlog !== false && activeSlug && (
+      <div data-feature="destroyBlog" id="toolbar-destroy-blog" class="hidden md:block">
+        <DestroyBlogButton postSlug={activeSlug} />
+      </div>
+    )}
+
+    <!-- Table of Contents Trigger -->
+    {features.tableOfContents !== false && tocHeadings.length > 0 && (
+      <div data-feature="tableOfContents" class="relative">
+        <button
+          type="button"
+          id="toolbar-toc-toggle-btn"
+          aria-expanded="false"
+          aria-controls="toolbar-toc-popover"
+          class="flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary text-[11px] font-bold rounded-none transition-colors cursor-pointer select-none"
+          title="Table of Contents"
+        >
+          <span class="text-primary font-bold">#</span>
+          <span class="hidden sm:inline">TOC</span>
+          <span class="text-[10px] text-primary font-bold">({tocHeadings.length})</span>
+        </button>
+
+        <!-- TOC Popover Card -->
+        <div
+          id="toolbar-toc-popover"
+          class="hidden absolute bottom-full right-0 mb-2 w-72 sm:w-80 max-h-80 bg-surface-container-low border border-outline-variant p-3 shadow-lg rounded-none z-50 flex flex-col font-mono text-[12px]"
+        >
+          <div class="hud-frame pointer-events-none z-20" aria-hidden="true">
+            <span class="hud-corner hud-corner-tl text-primary"></span>
+            <span class="hud-corner hud-corner-tr text-primary"></span>
+            <span class="hud-corner hud-corner-bl text-primary"></span>
+            <span class="hud-corner hud-corner-br text-primary"></span>
+          </div>
+          <div class="flex items-center justify-between pb-2 mb-2 border-b border-outline-variant text-[11px] uppercase tracking-wider text-outline font-semibold">
+            <span class="text-primary font-bold">&gt; Table of Contents</span>
+            <button
+              type="button"
+              id="toolbar-toc-close-btn"
+              class="text-outline hover:text-primary text-[12px] cursor-pointer"
+              aria-label="Close TOC"
+            >
+              [X]
+            </button>
+          </div>
+          <nav class="flex-1 overflow-y-auto terminal-scrollbar space-y-1.5 pr-1">
+            {tocHeadings.map((h) => (
+              <a
+                href={`#${h.slug}`}
+                class={`block text-on-surface-variant hover:text-primary transition-colors truncate ${
+                  h.depth === 3 ? 'pl-3 text-[11px]' : 'font-medium text-[12px]'
+                }`}
+              >
+                {h.text}
+              </a>
+            ))}
+          </nav>
+        </div>
+      </div>
+    )}
+  </div>
+</footer>
+
+<script is:inline>
+  function initTocPopover() {
+    const toggleBtn = document.getElementById('toolbar-toc-toggle-btn');
+    const popover = document.getElementById('toolbar-toc-popover');
+    const closeBtn = document.getElementById('toolbar-toc-close-btn');
+
+    if (!toggleBtn || !popover) return;
+
+    function openToc() {
+      popover.classList.remove('hidden');
+      toggleBtn.setAttribute('aria-expanded', 'true');
+    }
+
+    function closeToc() {
+      popover.classList.add('hidden');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    toggleBtn.onclick = (e) => {
+      e.stopPropagation();
+      const isOpen = !popover.classList.contains('hidden');
+      if (isOpen) closeToc();
+      else openToc();
+    };
+
+    if (closeBtn) {
+      closeBtn.onclick = (e) => {
+        e.stopPropagation();
+        closeToc();
+      };
+    }
+
+    // Close on link click
+    popover.querySelectorAll('a').forEach((link) => {
+      link.onclick = () => {
+        closeToc();
+      };
+    });
+
+    // Close on click outside or escape
+    document.addEventListener('click', (e) => {
+      if (!popover.contains(e.target) && e.target !== toggleBtn) {
+        closeToc();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !popover.classList.contains('hidden')) {
+        closeToc();
+        toggleBtn.focus();
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initTocPopover);
+  } else {
+    initTocPopover();
+  }
+  document.addEventListener('astro:page-load', initTocPopover);
+  document.addEventListener('astro:after-swap', initTocPopover);
+</script>
