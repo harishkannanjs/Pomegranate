@@ -60,7 +60,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
         type="button"
         id="hl-confirm-btn-tui"
         class="chrome-tui-inline items-center gap-1 px-2 py-1 bg-read-bg-surface border-2 border-read-accent text-read-accent hover:bg-read-accent-fill hover:text-[#FDF8F5] font-bold cursor-pointer rounded-none"
-        title="Highlight selected text [Alt+H]"
+        title="Highlight selected text [H / Alt+H]"
       >
         <span class="text-read-text-tertiary">[</span>
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3 h-3">
@@ -68,7 +68,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
           <path d="m22 7-4.5-4.5a2.12 2.12 0 0 0-3 0L10.5 6.5l4.5 4.5 4-4a2.12 2.12 0 0 0 0-3Z"></path>
         </svg>
         <span>Highlight</span>
-        <span class="text-read-text-tertiary ml-0.5 text-[10px] font-normal">^H</span>
+        <span class="text-read-text-tertiary ml-0.5 text-[10px] font-normal">H</span>
         <span class="text-read-text-tertiary">]</span>
       </button>
 
@@ -101,7 +101,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
         type="button"
         id="hl-confirm-btn-std"
         class="chrome-std-inline items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-read-accent text-white hover:opacity-95 shadow-sm cursor-pointer transition-transform active:scale-95"
-        title="Highlight selected text [Alt+H]"
+        title="Highlight selected text [H / Alt+H]"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5">
           <path d="m9 11-6 6v3h3l6-6"></path>
@@ -706,7 +706,14 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
           top = anchorRect.bottom + 12;
         }
 
-        const left = Math.max(80, Math.min(window.innerWidth - 80, anchorRect.left + anchorRect.width / 2));
+        const barWidth = floatingBar.offsetWidth || 240;
+        const halfBar = barWidth / 2;
+        const padding = 12;
+        const minLeft = halfBar + padding;
+        const maxLeft = Math.max(minLeft, window.innerWidth - halfBar - padding);
+        const center = anchorRect.left + anchorRect.width / 2;
+        const left = Math.max(minLeft, Math.min(maxLeft, center));
+
         floatingBar.style.top = `${top}px`;
         floatingBar.style.left = `${left}px`;
         floatingBar.classList.remove('opacity-0', 'pointer-events-none');
@@ -1120,7 +1127,13 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
         const rect = mark.getBoundingClientRect();
         let top = rect.top - 42;
         if (top < 50) top = rect.bottom + 10;
-        const left = Math.max(80, Math.min(window.innerWidth - 80, rect.left + rect.width / 2));
+        const popoverWidth = removePopover.offsetWidth || 180;
+        const halfPopover = popoverWidth / 2;
+        const padding = 12;
+        const minLeft = halfPopover + padding;
+        const maxLeft = Math.max(minLeft, window.innerWidth - halfPopover - padding);
+        const center = rect.left + rect.width / 2;
+        const left = Math.max(minLeft, Math.min(maxLeft, center));
 
         removePopover.style.top = `${top}px`;
         removePopover.style.left = `${left}px`;
@@ -1230,6 +1243,11 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     document.addEventListener(
       'keydown',
       (e) => {
+        const targetTag = (e.target && (e.target as HTMLElement).tagName ? (e.target as HTMLElement).tagName : '').toLowerCase();
+        if (['input', 'textarea', 'select'].includes(targetTag) || (e.target as HTMLElement)?.isContentEditable) {
+          return;
+        }
+
         if (e.key === 'Escape') {
           if (highlighterTTS.getState().isSpeaking) {
             highlighterTTS.stop();
@@ -1248,12 +1266,28 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
           }
         }
 
-        // Alt+H: Highlight active selection or toggle drawer
-        if (e.altKey && (e.key === 'h' || e.key === 'H')) {
-          e.preventDefault();
+        // 'H' / 'h' keyboard shortcut: If text is selected, immediately apply active highlight color
+        // Also supports Alt+H to highlight selection or toggle drawer if nothing is selected
+        if (!e.ctrlKey && !e.metaKey && (e.key === 'h' || e.key === 'H')) {
+          if (!activeSelectionContext) {
+            const sel = window.getSelection();
+            if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+              const ctx = extractSelectionContext(prose, sel);
+              if (ctx && ctx.text) {
+                activeSelectionContext = ctx;
+              }
+            }
+          }
+
           if (activeSelectionContext) {
+            e.preventDefault();
             createHighlightFromSelection(selectedHighlightColor);
-          } else {
+            return;
+          }
+
+          // If no selection is active and user pressed Alt+H, toggle the highlights drawer
+          if (e.altKey) {
+            e.preventDefault();
             if (drawer?.classList.contains('translate-x-0')) {
               closeDrawer();
             } else {

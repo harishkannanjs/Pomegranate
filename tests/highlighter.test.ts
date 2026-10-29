@@ -14,6 +14,7 @@ import {
   isExcludedElement,
   resolvePointToCharOffset,
   rangeIntersectsNode,
+  extractSelectionContext,
 } from '../src/lib/highlighter/anchor';
 import {
   loadHighlights,
@@ -167,14 +168,13 @@ describe('Phase 8: Highlighter Tests', () => {
       expect(reconstructed).toBe('security vulnerabilities in network protocols');
     });
 
-    it('excludes code blocks, Mermaid, Asciinema, and interactive buttons from indexing', () => {
+    it('excludes code blocks, Mermaid, Asciinema, and interactive buttons from indexing while allowing formulas', () => {
       const doc = domino.createDocument(`
         <section class="prose">
           <p>Normal prose text here.</p>
           <pre><code class="language-c">int x = 42; // code block</code></pre>
           <div class="mermaid"><svg>graph TD</svg></div>
           <div class="asciinema-player">Asciinema content</div>
-          <div class="katex">x^2 + y^2 = z^2</div>
           <button class="part-listen-btn">Listen</button>
         </section>
       `);
@@ -185,8 +185,76 @@ describe('Phase 8: Highlighter Tests', () => {
       expect(index.fullText).not.toContain('int x = 42');
       expect(index.fullText).not.toContain('graph TD');
       expect(index.fullText).not.toContain('Asciinema content');
-      expect(index.fullText).not.toContain('x^2');
       expect(index.fullText).not.toContain('Listen');
+    });
+
+    it('indexes and highlights complex mathematical expressions and formulas', () => {
+      const doc = domino.createDocument(`
+        <section class="prose">
+          <p>Harmonized Thermal Ramp-Rate Limit: <span class="katex"><span class="katex-mathml"><math><semantics><mrow><mi>d</mi><mi>T</mi><mo>/</mo><mi>d</mi><mi>t</mi><mo>≤</mo><mn>2.0</mn></mrow><annotation>dT/dt \\le 2.0</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="mord mathnormal">d</span><span class="mord mathnormal">T</span><span class="mbin">/</span><span class="mord mathnormal">d</span><span class="mord mathnormal">t</span><span class="mrel">≤</span><span class="mord">2.0</span></span></span></span></p>
+        </section>
+      `);
+      const container = doc.querySelector('.prose');
+      const index = buildTextIndex(container);
+
+      // Must index visual KaTeX characters without duplicating screen-reader MathML text
+      expect(index.fullText).toContain('Harmonized Thermal Ramp-Rate Limit: dT/dt≤2.0');
+
+      // Highlighting formula characters works seamlessly
+      const marks = anchorHighlight(container, {
+        id: 'hl-math-1',
+        text: 'dT/dt≤2.0',
+        contextBefore: 'Harmonized Thermal Ramp-Rate Limit: ',
+        contextAfter: '',
+        color: 'amber',
+        createdAt: '2026-10-18T00:00:00.000Z',
+      });
+
+      expect(marks.length).toBeGreaterThan(0);
+      const highlightedText = marks.map((m) => m.textContent).join('');
+      expect(highlightedText).toBe('dT/dt≤2.0');
+      marks.forEach((m) => {
+        expect(m.getAttribute('data-highlight-id')).toBe('hl-math-1');
+        expect(m.classList.contains('pomegranate-highlight')).toBe(true);
+      });
+
+      // Clean removal works as expected
+      removeRenderedHighlight(container, 'hl-math-1');
+      expect(container.querySelectorAll('mark.pomegranate-highlight').length).toBe(0);
+    });
+
+    it('does not wrap newlines or inter-block whitespace when multi-line passages spanning headings and paragraphs are highlighted', () => {
+      const doc = domino.createDocument(`
+        <section class="prose">
+          <h3>SIH 2026 · Problem Statement ID: 26049 · Team: Pradhana</h3>
+          <h3>TRL-6 Defense-Grade Interactive Hardware Showcase & Digital Twin</h3>
+          <p>A production-ready ultra-high-fidelity hardware telemetry application.</p>
+        </section>
+      `);
+      const container = doc.querySelector('.prose');
+
+      const highlight: StoredHighlight = {
+        id: 'hl-multiline-blocks',
+        text: 'Team: Pradhana\n          TRL-6 Defense-Grade Interactive Hardware Showcase & Digital Twin\n          A production-ready',
+        contextBefore: 'Statement ID: 26049 · ',
+        contextAfter: ' ultra-high-fidelity',
+        color: 'amber',
+        createdAt: '2026-10-18T00:00:00.000Z',
+      };
+
+      const marks = anchorHighlight(container, highlight);
+      expect(marks.length).toBeGreaterThan(0);
+
+      // 1. Zero mark elements placed as direct children of the prose container
+      const directProseMarks = container.querySelectorAll(':scope > mark');
+      expect(directProseMarks.length).toBe(0);
+
+      // 2. Zero mark elements wrapping pure newlines / whitespace
+      marks.forEach((m) => {
+        expect(m.textContent.trim().length).toBeGreaterThan(0);
+        expect(m.textContent).not.toBe('\n');
+        expect(m.textContent).not.toBe('\r\n');
+      });
     });
 
     it('provides idempotent reanchoring and clean highlight removal', () => {
@@ -336,6 +404,84 @@ describe('Phase 8: Highlighter Tests', () => {
       expect(marks.length).toBe(1);
       expect(marks[0].textContent).toBe('memory leak');
       expect(marks[0].closest('p')?.textContent).toContain('Secondary memory leak');
+    });
+
+    it('anchors highlights spanning multiple paragraphs cleanly', () => {
+      const doc = domino.createDocument(
+        '<section class="prose"><p id="p1">First paragraph of text.<button class="part-listen-btn">Listen</button></p><p id="p2">Second paragraph continuing the idea.<button class="part-listen-btn">Listen</button></p></section>'
+      );
+      const container = doc.querySelector('.prose');
+
+      const highlight: StoredHighlight = {
+        id: 'h-multi-para',
+        text: 'of text.Second paragraph',
+        contextBefore: 'First paragraph ',
+        contextAfter: ' continuing the idea.',
+        color: 'default',
+        createdAt: '2026-09-29T00:00:00.000Z',
+      };
+
+      const marks = anchorHighlight(container, highlight);
+      expect(marks.length).toBe(2);
+      expect(marks[0].closest('p')?.id).toBe('p1');
+      expect(marks[1].closest('p')?.id).toBe('p2');
+      expect(marks[0].textContent).toBe('of text.');
+      expect(marks[1].textContent).toBe('Second paragraph');
+    });
+
+    it('extracts selection context across multiple paragraphs without being blocked by part-listen buttons', () => {
+      const doc = domino.createDocument(
+        '<section class="prose"><p id="p1">First paragraph text.<button class="part-listen-btn">Listen</button></p><p id="p2">Second paragraph text.<button class="part-listen-btn">Listen</button></p></section>'
+      );
+      const container = doc.querySelector('.prose');
+      const p1Text = doc.querySelector('#p1').firstChild;
+      const p2Text = doc.querySelector('#p2').firstChild;
+
+      const mockRange = {
+        startContainer: p1Text,
+        startOffset: 6,
+        endContainer: p2Text,
+        endOffset: 6,
+        intersectsNode: vi.fn((node: Node) => {
+          const el = node as Element;
+          return Boolean(el && el.classList && el.classList.contains('part-listen-btn'));
+        }),
+      } as unknown as Range;
+
+      const mockSelection = {
+        rangeCount: 1,
+        isCollapsed: false,
+        getRangeAt: () => mockRange,
+        toString: () => 'paragraph text.\n\nSecond',
+      } as unknown as Selection;
+
+      const context = extractSelectionContext(container, mockSelection);
+      expect(context).not.toBeNull();
+      expect(context?.text).toContain('paragraph text.Second');
+    });
+
+    it('anchors highlights with custom color classes and data-highlight-color attribute for all 4 colors', () => {
+      const colors = ['amber', 'emerald', 'cyan', 'magenta'] as const;
+      for (const color of colors) {
+        const doc = domino.createDocument(
+          `<section class="prose"><p>Testing ${color} highlight text selection.</p></section>`
+        );
+        const container = doc.querySelector('.prose');
+
+        const highlight: StoredHighlight = {
+          id: `h-${color}`,
+          text: `${color} highlight text`,
+          contextBefore: 'Testing ',
+          contextAfter: ' selection.',
+          color,
+          createdAt: '2026-09-29T00:00:00.000Z',
+        };
+
+        const marks = anchorHighlight(container!, highlight);
+        expect(marks.length).toBe(1);
+        expect(marks[0].getAttribute('data-highlight-color')).toBe(color);
+        expect(marks[0].className).toContain(`hl-color-${color}`);
+      }
     });
   });
 
@@ -660,15 +806,29 @@ describe('Phase 8: Highlighter Tests', () => {
       expect(result).toContain('id="highlighter-floating-bar"');
       expect(result).toContain('id="hl-confirm-btn-tui"');
       expect(result).toContain('id="hl-confirm-btn-std"');
-
-      // Remove popover with both TUI and Standard buttons and Follow Link actions
+      expect(result).toContain('[H / Alt+H]');
+      expect(result).toContain('>H<');
+      // Multi-color chips (Amber, Emerald, Cyan, Magenta) with accessible role and states
+      expect(result).toContain('data-color="amber"');
+      expect(result).toContain('data-color="emerald"');
+      expect(result).toContain('data-color="cyan"');
+      expect(result).toContain('data-color="magenta"');
+      expect(result).toContain('aria-checked="true"');
+      expect(result).toContain('aria-checked="false"');
+      // Listen to selection buttons in floating toolbar
+      expect(result).toContain('id="hl-listen-btn-tui"');
+      expect(result).toContain('id="hl-listen-btn-std"');
+      // Remove popover with both TUI and Standard buttons (Follow Link removed)
       expect(result).toContain('id="highlighter-remove-popover"');
       expect(result).toContain('id="hl-remove-btn-tui"');
       expect(result).toContain('id="hl-remove-btn-std"');
-      expect(result).toContain('id="hl-follow-link-tui"');
-      expect(result).toContain('id="hl-follow-link-std"');
-      expect(result).toContain('Follow Link');
+      expect(result).not.toContain('id="hl-follow-link-tui"');
+      expect(result).not.toContain('id="hl-follow-link-std"');
+      expect(result).not.toContain('Follow Link');
 
+      // Listen to highlight buttons in popover
+      expect(result).toContain('id="hl-listen-highlight-btn-tui"');
+      expect(result).toContain('id="hl-listen-highlight-btn-std"');
       // Drawer and actions
       expect(result).toContain('id="highlighter-drawer"');
       expect(result).toContain('id="highlighter-list-container"');
@@ -677,6 +837,40 @@ describe('Phase 8: Highlighter Tests', () => {
 
       // Toast notice
       expect(result).toContain('id="highlighter-toast"');
+    });
+
+    it('calculates collision-free horizontal coordinates at right and left screen edges', () => {
+      function computeClampedLeft(
+        anchorCenterX: number,
+        windowWidth: number,
+        toolbarWidth: number,
+        padding = 12
+      ) {
+        const halfBar = toolbarWidth / 2;
+        const minLeft = halfBar + padding;
+        const maxLeft = Math.max(minLeft, windowWidth - halfBar - padding);
+        return Math.max(minLeft, Math.min(maxLeft, anchorCenterX));
+      }
+
+      const winWidth = 1000;
+      const barWidth = 240; // 120px half width
+      const padding = 12;
+
+      // When selection is centered normally in middle of screen (500px)
+      const centerPos = computeClampedLeft(500, winWidth, barWidth, padding);
+      expect(centerPos).toBe(500);
+
+      // When selection is at the very right edge of the screen (995px)
+      const rightEdgePos = computeClampedLeft(995, winWidth, barWidth, padding);
+      // Right border of floating bar is rightEdgePos + halfBar = 868 + 120 = 988 <= 1000 - 12
+      expect(rightEdgePos).toBe(868);
+      expect(rightEdgePos + barWidth / 2).toBeLessThanOrEqual(winWidth - padding);
+
+      // When selection is at the very left edge of the screen (5px)
+      const leftEdgePos = computeClampedLeft(5, winWidth, barWidth, padding);
+      // Left border of floating bar is leftEdgePos - halfBar = 132 - 120 = 12 >= padding
+      expect(leftEdgePos).toBe(132);
+      expect(leftEdgePos - barWidth / 2).toBeGreaterThanOrEqual(padding);
     });
   });
 });
