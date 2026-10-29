@@ -56,24 +56,15 @@ describe('Homepage Smoke Test', () => {
     );
   });
 
-  it('renders 16-week publication cadence heatmap in the author box', async () => {
+  it('verifies publication cadence is completely absent from user-facing surfaces', async () => {
     const container = await AstroContainer.create();
     const result = await container.renderToString(IndexPage);
 
-    // Check heatmap section header and grid
-    expect(result).toContain('Publication Cadence');
-    expect(result).toContain('16 WEEKS');
-    expect(result).toContain('id="publication-heatmap-grid"');
-
-    // Check that daily heatmap cells are rendered with date attributes
-    expect(result).toContain('data-date="');
-    expect(result).toContain('data-count="');
-    expect(result).toContain('16-week publication cadence activity matrix');
-
-    // Check legend elements
-    expect(result).toContain('active day');
-    expect(result).toContain('Less');
-    expect(result).toContain('More');
+    // Assert that publication cadence and heatmap are strictly absent
+    expect(result).not.toContain('Publication Cadence');
+    expect(result).not.toContain('16 WEEKS');
+    expect(result).not.toContain('id="publication-heatmap-grid"');
+    expect(result).not.toContain('16-week publication cadence activity matrix');
   });
 
   it('configures roving keyboard navigation and in-place router synchronization', async () => {

@@ -42,8 +42,6 @@ const updatedDateStr = post?.data.updatedDate
 // Metrics calculation for AuthorBox
 const seriesNames = new Set(allPosts.map((p) => p.data.series).filter(Boolean));
 const seriesCount = seriesNames.size;
-const totalWords = allPosts.reduce((acc, p) => acc + (p.body ? p.body.split(/\s+/).filter(Boolean).length : 0), 0);
-const formattedWords = totalWords >= 1000 ? `${(totalWords / 1000).toFixed(1)}k words` : `${totalWords} words`;
 
 // Pager indices for BottomReaderToolbar
 const currentIndex = allPosts.findIndex((p) => p.id.replace(/\.(md|mdx)$/, '') === slug);
@@ -93,7 +91,6 @@ const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
         <AuthorBox
           allPosts={allPosts}
           seriesCount={seriesCount}
-          formattedWords={formattedWords}
         />
         <PostListTabs
           allPosts={allPosts}
@@ -221,7 +218,6 @@ const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
       allPosts={allPosts}
       activeSlug={slug}
       seriesCount={seriesCount}
-      formattedWords={formattedWords}
     />
   </div>
 

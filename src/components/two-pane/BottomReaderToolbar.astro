@@ -47,36 +47,28 @@ const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 
   id="bottom-reader-toolbar"
   role="toolbar"
   aria-label="Reader toolbar"
-  class="fixed bottom-0 left-0 right-0 z-40 bg-surface/95 backdrop-blur-md border-t border-outline-variant font-mono px-3 sm:px-4 py-1.5 flex items-center justify-between gap-2 shadow-sm transition-transform duration-200"
-  style="padding-bottom: max(0.375rem, env(safe-area-inset-bottom, 0.375rem));"
+  class="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 w-auto max-w-[calc(100vw-1.5rem)] sm:max-w-[calc(100vw-3rem)] bg-surface/80 backdrop-blur-md border border-outline-variant rounded-full sm:rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 flex items-center justify-center gap-2 sm:gap-3.5 shadow-xl shadow-black/25 font-mono text-[12px] transition-all duration-200 select-none"
+  style="bottom: max(0.75rem, env(safe-area-inset-bottom, 0.75rem));"
 >
-  <!-- HUD Box Corner Frame -->
-  <div class="hud-frame pointer-events-none z-20" aria-hidden="true">
-    <span class="hud-corner hud-corner-tl text-primary"></span>
-    <span class="hud-corner hud-corner-tr text-primary"></span>
-    <span class="hud-corner hud-corner-bl text-primary"></span>
-    <span class="hud-corner hud-corner-br text-primary"></span>
-  </div>
-
   <!-- Left: Pager Controls -->
-  <div class="flex items-center gap-1 shrink-0">
+  <div class="flex items-center gap-1.5 shrink-0">
     <!-- Mobile Drawer Trigger (< 1200px) -->
     <button
       type="button"
       id="bottom-bar-drawer-btn"
-      class="xl:hidden flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline-variant hover:border-primary text-primary text-[11px] font-bold rounded-none transition-colors cursor-pointer select-none"
+      class="xl:hidden flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline-variant hover:border-primary text-primary text-[11px] font-bold rounded-full sm:rounded-md transition-colors cursor-pointer select-none"
       title="Open catalogue drawer"
       aria-label="Open catalogue drawer"
     >
       <span aria-hidden="true">&gt;</span>
-      <span>Posts</span>
+      <span class="hidden xs:inline">Posts</span>
     </button>
 
-    <div class="flex items-center gap-0.5 bg-surface-container/60 border border-outline-variant/60 p-0.5 rounded-none">
+    <div class="flex items-center gap-0.5 bg-surface-container/60 border border-outline-variant/60 p-0.5 rounded-full sm:rounded-md">
       <a
         id="bottom-bar-prev-btn"
         href={prevSlug ? getRelativePath(`/blog/${prevSlug}`) : '#'}
-        class={`w-6 h-6 flex items-center justify-center text-[12px] font-bold text-on-surface hover:text-primary hover:bg-surface-container transition-colors rounded-none ${
+        class={`w-6 h-6 flex items-center justify-center text-[12px] font-bold text-on-surface hover:text-primary hover:bg-surface-container transition-colors rounded-full sm:rounded-sm ${
           !prevSlug ? 'pointer-events-none opacity-30 text-outline' : ''
         }`}
         title="Previous post"
@@ -96,7 +88,7 @@ const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 
       <a
         id="bottom-bar-next-btn"
         href={nextSlug ? getRelativePath(`/blog/${nextSlug}`) : '#'}
-        class={`w-6 h-6 flex items-center justify-center text-[12px] font-bold text-on-surface hover:text-primary hover:bg-surface-container transition-colors rounded-none ${
+        class={`w-6 h-6 flex items-center justify-center text-[12px] font-bold text-on-surface hover:text-primary hover:bg-surface-container transition-colors rounded-full sm:rounded-sm ${
           !nextSlug ? 'pointer-events-none opacity-30 text-outline' : ''
         }`}
         title="Next post"
@@ -107,19 +99,25 @@ const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 
     </div>
   </div>
 
-  <!-- Center: Current Post Title -->
-  <div class="flex-1 min-w-0 px-2 hidden sm:flex items-center justify-center text-center">
+  <!-- Dock Separator -->
+  <div class="h-4 w-px bg-outline-variant/60 hidden sm:block shrink-0" aria-hidden="true"></div>
+
+  <!-- Center: Current Post Title (Clean, no || bars) -->
+  <div class="min-w-0 px-1 hidden sm:flex items-center justify-center text-center">
     <span
       id="bottom-bar-selected-title"
-      class="text-[11px] sm:text-[12px] font-medium text-on-surface truncate max-w-[240px] md:max-w-[420px] lg:max-w-[560px]"
+      class="text-[11px] sm:text-[12px] font-medium text-on-surface truncate max-w-[140px] sm:max-w-[260px] md:max-w-[380px]"
       title={activeTitle}
     >
-      | {activeTitle} |
+      {activeTitle}
     </span>
   </div>
 
+  <!-- Dock Separator -->
+  <div class="h-4 w-px bg-outline-variant/60 hidden sm:block shrink-0" aria-hidden="true"></div>
+
   <!-- Right: Reader Feature Actions -->
-  <div class="flex items-center gap-1.5 shrink-0">
+  <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
     <!-- Audio Reader -->
     {features.audioReader !== false && activeSlug && (
       <div data-feature="audioReader" id="toolbar-audio-reader">
@@ -177,25 +175,19 @@ const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 
           id="toolbar-toc-toggle-btn"
           aria-expanded="false"
           aria-controls="toolbar-toc-popover"
-          class="flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary text-[11px] font-bold rounded-none transition-colors cursor-pointer select-none"
+          class="flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary text-[11px] font-bold rounded-full sm:rounded-md transition-colors cursor-pointer select-none"
           title="Table of Contents"
         >
           <span class="text-primary font-bold">#</span>
-          <span class="hidden sm:inline">TOC</span>
+          <span class="hidden md:inline">TOC</span>
           <span class="text-[10px] text-primary font-bold">({tocHeadings.length})</span>
         </button>
 
         <!-- TOC Popover Card -->
         <div
           id="toolbar-toc-popover"
-          class="hidden absolute bottom-full right-0 mb-2 w-72 sm:w-80 max-h-80 bg-surface-container-low border border-outline-variant p-3 shadow-lg rounded-none z-50 flex flex-col font-mono text-[12px]"
+          class="hidden absolute bottom-full right-0 mb-3 w-72 sm:w-80 max-h-80 bg-surface-container-low/95 backdrop-blur-md border border-outline-variant p-3 shadow-2xl rounded-xl z-50 flex flex-col font-mono text-[12px]"
         >
-          <div class="hud-frame pointer-events-none z-20" aria-hidden="true">
-            <span class="hud-corner hud-corner-tl text-primary"></span>
-            <span class="hud-corner hud-corner-tr text-primary"></span>
-            <span class="hud-corner hud-corner-bl text-primary"></span>
-            <span class="hud-corner hud-corner-br text-primary"></span>
-          </div>
           <div class="flex items-center justify-between pb-2 mb-2 border-b border-outline-variant text-[11px] uppercase tracking-wider text-outline font-semibold">
             <span class="text-primary font-bold">&gt; Table of Contents</span>
             <button

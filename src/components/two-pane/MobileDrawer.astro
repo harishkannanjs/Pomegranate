@@ -7,10 +7,9 @@ interface Props {
   allPosts: CollectionEntry<'blog'>[];
   activeSlug?: string;
   seriesCount?: number;
-  formattedWords?: string;
 }
 
-const { allPosts, activeSlug = '', seriesCount = 0, formattedWords = '0 words' } = Astro.props;
+const { allPosts, activeSlug = '', seriesCount = 0 } = Astro.props;
 ---
 
 <!-- Drawer Container (hidden on xl: >= 1200px screens) -->
@@ -43,7 +42,7 @@ const { allPosts, activeSlug = '', seriesCount = 0, formattedWords = '0 words' }
     </div>
 
     <!-- Author Box -->
-    <AuthorBox allPosts={allPosts} seriesCount={seriesCount} formattedWords={formattedWords} />
+    <AuthorBox allPosts={allPosts} seriesCount={seriesCount} />
 
     <!-- Post List Tabs -->
     <PostListTabs allPosts={allPosts} activeSlug={activeSlug} />

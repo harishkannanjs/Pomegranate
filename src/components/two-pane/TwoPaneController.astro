@@ -81,7 +81,7 @@
       const articleHeading = document.querySelector('#main-reader-panel h1');
       const pageTitle = articleHeading ? articleHeading.textContent.trim() : document.title;
       if (titleEl && pageTitle) {
-        titleEl.textContent = `| ${pageTitle} |`;
+        titleEl.textContent = pageTitle;
         titleEl.title = pageTitle;
       }
 
