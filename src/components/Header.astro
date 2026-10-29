@@ -1,7 +1,8 @@
 ---
 import ThemeToggle from './ThemeToggle.astro';
 import ThemePackSelector from './ThemePackSelector.astro';
-import { siteConfig, getRelativePath } from '@/site.config';
+import BrandAscii from './BrandAscii.astro';
+import { getRelativePath } from '@/site.config';
 
 interface Props {
   activePath?: string;
@@ -11,99 +12,125 @@ interface Props {
 const { activePath = '/', isDev = import.meta.env.DEV } = Astro.props;
 const homeUrl = getRelativePath('/');
 const targetProfileUrl = isDev ? getRelativePath('/profile/') : getRelativePath('/about/');
-const navLinks: { href: string; label: string }[] = [
-  { href: homeUrl, label: 'home' },
-  { href: targetProfileUrl, label: isDev ? 'dashboard' : 'about' },
-  { href: getRelativePath('/feed.xml'), label: 'rss' },
-];
 const isProfileActive = isDev
   ? activePath === '/profile' || activePath === '/profile/' || activePath === targetProfileUrl || activePath.startsWith(targetProfileUrl)
   : activePath === '/about' || activePath === '/about/' || activePath === targetProfileUrl || activePath.startsWith(targetProfileUrl);
-const avatarSrc = siteConfig.avatar || siteConfig.logo ? getRelativePath(siteConfig.avatar || siteConfig.logo) : '';
 ---
 
-<header class="fixed top-0 left-0 right-0 z-40 bg-surface/90 backdrop-blur-md border-b border-outline-variant transition-colors">
-  <div class="h-14 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-    <!-- Left: Brand & Nav -->
-    <div class="flex items-center gap-6 md:gap-8">
-      <a href={homeUrl} class="flex items-center gap-0.5 font-mono text-[14px] hover:opacity-90 transition-opacity">
-        <span class="text-primary font-bold">&gt;</span>
-        <span class="text-on-surface font-semibold tracking-tight" data-author-brand>pomegranate_</span>
-      </a>
-      {navLinks.length > 0 && (
-        <nav class="flex items-center gap-4 text-[13px] font-mono">
-          {navLinks.map((link) => {
-            const isActive = activePath === link.href || (link.href !== '/' && activePath.startsWith(link.href));
-            return (
-              <a
-                href={link.href}
-                class={`transition-colors hover:underline underline-offset-4 ${
-                  isActive
-                    ? 'text-primary font-bold'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-                aria-current={isActive ? 'page' : undefined}
-              >
-                {link.label}
-              </a>
-            );
-          })}
-        </nav>
-      )}
+<header class="sticky top-2 sm:top-3 z-40 w-full px-2 sm:px-4 font-mono text-[13px] transition-colors select-none">
+  <div class="relative max-w-[1480px] w-full mx-auto bg-surface/95 backdrop-blur-md border border-outline-variant rounded-none px-4 sm:px-6 h-12 sm:h-14 flex items-center justify-between shadow-sm">
+    <!-- HUD Box Corner Frame (Exact outer box bounds) -->
+    <div class="hud-frame" aria-hidden="true">
+      <span class="hud-corner hud-corner-tl text-primary"></span>
+      <span class="hud-corner hud-corner-tr text-primary"></span>
+      <span class="hud-corner hud-corner-bl text-primary"></span>
+      <span class="hud-corner hud-corner-br text-primary"></span>
     </div>
 
-    <!-- Right: Search, Theme Toggle, UID -->
-    <div class="flex items-center gap-3">
+    <!-- Left: Minimal Brand Logo -->
+    <div class="flex items-center gap-3 sm:gap-8">
+      <a href={homeUrl} class="group inline-flex items-center select-none no-underline py-1" aria-label="Pomegranate Home">
+        <span class="inline-flex items-center text-on-surface group-hover:text-primary transition-colors" data-author-brand>
+          <BrandAscii class="h-3.5 sm:h-[18px] text-on-surface group-hover:text-primary transition-colors" />
+          <span class="sr-only">pomegranate_</span>
+        </span>
+      </a>
+    </div>
+
+    <!-- Right: Minimal Search & Control Cluster -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- Minimal Search Icon Button -->
       <button
         type="button"
         id="header-search-btn"
-        class="flex items-center gap-2 bg-surface-container border border-outline-variant hover:border-outline px-2.5 py-1 rounded-[2px] text-[11px] text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+        class="header-nav-btn group flex items-center justify-center w-7 h-7 rounded-[2px] transition-all border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary bg-surface-container-low cursor-pointer select-none active:scale-90"
         title="Search (Ctrl+K or /)"
+        aria-label="Search posts (Ctrl+K or /)"
       >
-        <span class="text-primary font-mono font-bold">></span>
-        <span class="hidden sm:inline">Search</span>
-        <kbd class="px-1 bg-surface-container-high text-primary border border-outline-variant rounded-[2px] text-[10px] font-mono">/</kbd>
-      </button>
-
-      <ThemePackSelector />
-      <ThemeToggle />
-
-      <a
-        href={targetProfileUrl}
-        class={`flex items-center justify-center w-7 h-7 rounded-[2px] transition-colors border overflow-hidden ${
-          isProfileActive
-            ? 'border-primary text-primary bg-surface-container-high'
-            : 'bg-surface-container border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary'
-        }`}
-        title={isDev ? 'Dashboard' : 'About'}
-        aria-label={isDev ? 'Dashboard' : 'About'}
-      >
-        <img
-          src={avatarSrc}
-          alt={siteConfig.githubUsername}
-          class={`w-full h-full object-cover ${avatarSrc ? '' : 'hidden'}`}
-          data-header-avatar
-          onerror="this.classList.add('hidden'); this.style.display='none'; const fallback = this.nextElementSibling; if (fallback) { fallback.classList.remove('hidden'); fallback.style.display='block'; }"
-        />
         <svg
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 24 24"
-          width="14"
-          height="14"
+          width="15"
+          height="15"
           fill="none"
           stroke="currentColor"
           stroke-width="1.8"
           stroke-linecap="round"
           stroke-linejoin="round"
-          class={`w-3.5 h-3.5 ${siteConfig.avatar || siteConfig.logo ? 'hidden' : ''}`}
-          style={siteConfig.avatar || siteConfig.logo ? 'display: none; width: 14px; height: 14px;' : 'width: 14px; height: 14px;'}
-          data-header-avatar-fallback
+          class="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110"
           aria-hidden="true"
         >
-          <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-          <circle cx="12" cy="7" r="4" />
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.3-4.3"></path>
         </svg>
-      </a>
+      </button>
+
+      <div class="flex items-center gap-1.5 pl-2 border-l border-outline-variant/50">
+        <ThemePackSelector />
+        <ThemeToggle />
+
+        <a
+          href={targetProfileUrl}
+          id="header-settings-link"
+          class={`header-settings-btn header-nav-btn group flex items-center justify-center w-7 h-7 rounded-[2px] transition-all border cursor-pointer select-none active:scale-90 ${
+            isProfileActive
+              ? 'border-primary text-primary bg-surface-container shadow-xs'
+              : 'border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary bg-surface-container-low'
+          }`}
+          title={isDev ? 'Dashboard' : 'About'}
+          aria-label={isDev ? 'Dashboard & Settings' : 'Settings & About Author'}
+        >
+          <!-- Settings Gear Icon -->
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110 group-hover:rotate-45"
+            aria-hidden="true"
+          >
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </a>
+      </div>
     </div>
   </div>
+
+  <style>
+    html[data-theme="pomegranate"] .header-nav-btn,
+    html[data-theme="pomegranate"] .header-settings-btn,
+    html[data-theme="blogly"] .header-nav-btn,
+    html[data-theme="blogly"] .header-settings-btn,
+    html:not([data-theme]) .header-nav-btn,
+    html:not([data-theme]) .header-settings-btn {
+      border-radius: 0;
+    }
+    html[data-theme]:not([data-theme="pomegranate"]):not([data-theme="blogly"]) .header-nav-btn,
+    html[data-theme]:not([data-theme="pomegranate"]):not([data-theme="blogly"]) .header-settings-btn {
+      border-radius: 0.375rem;
+    }
+  </style>
+
+  <script is:inline>
+    const settingsLink = document.getElementById('header-settings-link');
+    if (settingsLink) {
+      settingsLink.addEventListener('click', (e) => {
+        if (typeof window !== 'undefined' && typeof window.switchDashboardTab === 'function') {
+          e.preventDefault();
+          window.switchDashboardTab('settings');
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', 'settings');
+            window.history.pushState({}, '', url);
+          } catch {}
+        }
+      });
+    }
+  </script>
 </header>

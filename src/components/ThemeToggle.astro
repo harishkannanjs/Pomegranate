@@ -5,13 +5,54 @@
 <button
   type="button"
   id="theme-toggle"
-  class="px-2 h-7 bg-surface-container-high border border-outline-variant rounded-[2px] flex items-center gap-1.5 text-primary hover:border-outline transition-colors cursor-pointer text-[11px] font-mono select-none"
-  title="Toggle Theme [Dark / Light]"
-  aria-label="Toggle Theme"
+  class="header-nav-btn group flex items-center justify-center w-7 h-7 rounded-[2px] transition-all border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary bg-surface-container-low cursor-pointer select-none active:scale-90"
+  title="Toggle Mode [Dark / Light]"
+  aria-label="Toggle Color Mode (Dark / Light)"
 >
-  <span class="text-primary font-bold">&gt;</span>
-  <span id="theme-toggle-text" class="text-on-surface-variant">dark</span>
-  </button>
+  <!-- Sun Icon (Shown in Dark Mode to switch to Light) -->
+  <svg
+    id="theme-toggle-sun"
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width="15"
+    height="15"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    class="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110 group-hover:rotate-45 hidden dark:block text-amber-400"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2" />
+    <path d="M12 20v2" />
+    <path d="m4.93 4.93 1.41 1.41" />
+    <path d="m17.66 17.66 1.41 1.41" />
+    <path d="M2 12h2" />
+    <path d="M20 12h2" />
+    <path d="m6.34 17.66-1.41 1.41" />
+    <path d="m19.07 4.93-1.41 1.41" />
+  </svg>
+  <!-- Moon Icon (Shown in Light Mode to switch to Dark) -->
+  <svg
+    id="theme-toggle-moon"
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width="15"
+    height="15"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    class="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-12 block dark:hidden text-on-surface-variant group-hover:text-primary"
+    aria-hidden="true"
+  >
+    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+  </svg>
+  <span id="theme-toggle-text" class="sr-only">dark</span>
+</button>
 
 <script is:inline>
   function initTheme() {
