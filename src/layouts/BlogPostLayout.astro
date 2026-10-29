@@ -17,6 +17,7 @@ import TwoPaneController from '@/components/two-pane/TwoPaneController.astro';
 import { getReadingTime } from '@/lib/reading-time';
 import { getSeriesInfo } from '@/lib/series';
 import { siteConfig, getRelativePath } from '@/site.config';
+import { getAudioMetadata, getAudioTimings } from '@/lib/audio/pipeline';
 
 interface Props {
   post?: CollectionEntry<'blog'> | null;
@@ -39,6 +40,12 @@ const updatedDateStr = post?.data.updatedDate
   ? new Date(post.data.updatedDate).toISOString().split('T')[0]
   : null;
 
+const postAudioMeta = slug ? getAudioMetadata(slug) : null;
+const postAudioSrc = postAudioMeta ? getRelativePath(postAudioMeta.audioUrl) : '';
+const postAudioDuration = postAudioMeta?.duration || 0;
+const postBlocksTiming = postAudioMeta?.blocks || [];
+const postTimingsData = slug ? getAudioTimings(slug) : null;
+const postTimingsUnits = postTimingsData?.units || [];
 // Metrics calculation for AuthorBox
 const seriesNames = new Set(allPosts.map((p) => p.data.series).filter(Boolean));
 const seriesCount = seriesNames.size;
@@ -200,6 +207,18 @@ const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
               <div class="reader-mode-hide">
                 <GiscusComments postTitle={post.data.title} postSlug={post.id} />
               </div>
+              <!-- Embedded Audio Payload for Two-Pane Dynamic Router Synchronization -->
+              <div
+                id="article-audio-payload"
+                class="hidden"
+                data-slug={slug}
+                data-audio-src={postAudioSrc}
+                data-duration={postAudioDuration}
+                aria-hidden="true"
+              >
+                <script is:inline type="application/json" id="article-payload-blocks" set:html={JSON.stringify(postBlocksTiming)} />
+                <script is:inline type="application/json" id="article-payload-units" set:html={JSON.stringify(postTimingsUnits)} />
+              </div>
             </article>
           ) : (
             <div class="py-16 px-4 text-center font-mono space-y-2">
@@ -298,6 +317,7 @@ const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
         if (raw) {
           const map = JSON.parse(raw);
           for (const [key, enabled] of Object.entries(map)) {
+            if (key === 'audioReader') continue; // Listen feature must be present at all costs
             const els = document.querySelectorAll(`[data-feature="${key}"]`);
             els.forEach((el) => {
               if (!enabled) {
@@ -307,6 +327,11 @@ const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
               }
             });
           }
+        }
+        // Guarantee listen dock is always visible
+        const audioToolbarEl = document.getElementById('toolbar-audio-reader');
+        if (audioToolbarEl) {
+          audioToolbarEl.style.removeProperty('display');
         }
       } catch {}
     }

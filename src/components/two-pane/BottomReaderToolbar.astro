@@ -29,6 +29,7 @@ interface Props {
 }
 
 const {
+  allPosts = [],
   activeSlug = '',
   activeTitle = 'Pomegranate Buffer',
   rawContent = '',
@@ -119,11 +120,10 @@ const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 
   <!-- Right: Reader Feature Actions -->
   <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
     <!-- Audio Reader -->
-    {features.audioReader !== false && activeSlug && (
-      <div data-feature="audioReader" id="toolbar-audio-reader">
-        <AudioReader postSlug={activeSlug} />
-      </div>
-    )}
+    <!-- Audio Reader (Always present for all blogs at any cost) -->
+    <div data-feature="audioReader" id="toolbar-audio-reader" class="inline-flex items-center">
+      <AudioReader postSlug={activeSlug || (allPosts && allPosts[0] ? allPosts[0].id.replace(/\.(md|mdx)$/, '') : 'standalone/welcome-to-glyph')} />
+    </div>
 
     <!-- Eye Comfort (Alt+R) -->
     {features.readerMode !== false && (
