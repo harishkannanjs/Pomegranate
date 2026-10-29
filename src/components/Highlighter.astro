@@ -477,6 +477,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     if (toast && toast.parentElement !== document.body) {
       document.body.appendChild(toast);
     }
+    let isTouchInteraction = false;
     let activeSelectionContext: { text: string; contextBefore: string; contextAfter: string } | null = null;
     let activeHighlightIdForRemoval: string | null = null;
     let toastTimeout: number | null = null;
@@ -485,6 +486,13 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     let isReanchoring = false;
     let lastRenderedIds = new Set<string>();
 
+    function triggerHapticFeedback(duration = 10) {
+      try {
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(duration);
+        }
+      } catch {}
+    }
     function showToast(message: string, isError = false) {
       if (!toast || !toastMsg) return;
       if (toastTimeout) clearTimeout(toastTimeout);
@@ -698,7 +706,10 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
 
       // Position floating bar
       if (floatingBar) {
-        const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        const isTouch = isTouchInteraction || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        if (isTouch) {
+          triggerHapticFeedback(10);
+        }
         const rects = range.getClientRects();
         const anchorRect = rects.length > 0 && rect.height > 60 ? rects[rects.length - 1] : rect;
         let top = anchorRect.top - 46;
@@ -823,6 +834,11 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       const updated = loadHighlights(postSlug);
       updateBadge(updated.length);
 
+      // Trigger subtle 10ms haptic feedback on touch devices
+      if (isTouchInteraction || 'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) {
+        triggerHapticFeedback(10);
+      }
+
       hideFloatingBar();
       window.getSelection()?.removeAllRanges();
       showToast('Highlight saved');
@@ -853,7 +869,8 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       if (selectionTimer) clearTimeout(selectionTimer);
       selectionTimer = window.setTimeout(handleSelectionChange, 10);
     };
-
+    document.addEventListener('touchstart', () => { isTouchInteraction = true; }, { signal, passive: true });
+    document.addEventListener('mousedown', () => { isTouchInteraction = false; }, { signal, passive: true });
     document.addEventListener('selectionchange', onSelectionTrigger, { signal });
     document.addEventListener('mouseup', onSelectionTrigger, { signal });
     document.addEventListener('touchend', onSelectionTrigger, { signal });

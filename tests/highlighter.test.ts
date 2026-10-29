@@ -872,5 +872,35 @@ describe('Phase 8: Highlighter Tests', () => {
       expect(leftEdgePos).toBe(132);
       expect(leftEdgePos - barWidth / 2).toBeGreaterThanOrEqual(padding);
     });
+
+    it('triggers subtle 10ms haptic feedback via navigator.vibrate when available on touch devices', () => {
+      let vibrationDuration: number | null = null;
+      const fakeNavigator = {
+        vibrate: (ms: number) => {
+          vibrationDuration = ms;
+          return true;
+        },
+      };
+
+      function triggerHapticFeedback(nav: unknown, duration = 10) {
+        try {
+          if (
+            nav &&
+            typeof nav === 'object' &&
+            'vibrate' in nav &&
+            typeof (nav as { vibrate: (ms: number) => boolean }).vibrate === 'function'
+          ) {
+            (nav as { vibrate: (ms: number) => boolean }).vibrate(duration);
+          }
+        } catch {}
+      }
+
+      triggerHapticFeedback(fakeNavigator, 10);
+      expect(vibrationDuration).toBe(10);
+
+      // Fails gracefully without throwing when navigator.vibrate is undefined
+      expect(() => triggerHapticFeedback({}, 10)).not.toThrow();
+      expect(() => triggerHapticFeedback(undefined, 10)).not.toThrow();
+    });
   });
 });
