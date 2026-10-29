@@ -33,7 +33,7 @@ function normalizeSlug(id: string): string {
 }
 ---
 
-<nav aria-label="Posts catalogue" class="relative bg-surface-container-low border border-outline-variant rounded-none font-mono text-[12px] flex flex-col flex-1 min-h-0">
+<nav aria-label="Posts catalogue" class="relative bg-surface-container-low border border-outline-variant rounded-none font-mono text-[12px] flex flex-col h-auto max-h-[calc(100vh-13.5rem)]">
   <!-- HUD Box Corner Frame -->
   <div class="hud-frame pointer-events-none z-20" aria-hidden="true">
     <span class="hud-corner hud-corner-tl text-primary"></span>
@@ -69,7 +69,7 @@ function normalizeSlug(id: string): string {
   </div>
 
   <!-- Tab Panels Container -->
-  <div class="flex-1 overflow-y-auto terminal-scrollbar p-2 space-y-2">
+  <div class="flex-1 min-h-0 overflow-y-auto terminal-scrollbar p-2 space-y-2">
     <!-- Standalone Posts Panel -->
     <div
       role="tabpanel"

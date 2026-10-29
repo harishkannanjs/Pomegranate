@@ -228,6 +228,13 @@ const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 
     function openToc() {
       popover.classList.remove('hidden');
       toggleBtn.setAttribute('aria-expanded', 'true');
+
+      // Close highlights popover if open
+      const hlClose = document.getElementById('highlighter-drawer-close-btn');
+      const hlDrawer = document.getElementById('highlighter-drawer');
+      if (hlDrawer && !hlDrawer.classList.contains('hidden')) {
+        hlClose?.click();
+      }
     }
 
     function closeToc() {

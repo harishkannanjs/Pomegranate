@@ -86,7 +86,7 @@ const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
       <aside
         id="two-pane-left-column"
         transition:persist="two-pane-left-column"
-        class="hidden xl:flex flex-col w-[350px] 2xl:w-[380px] shrink-0 sticky top-16 max-h-[calc(100vh-5.5rem)] overflow-y-auto terminal-scrollbar space-y-3 reader-mode-hide"
+        class="hidden xl:flex flex-col w-[350px] 2xl:w-[380px] shrink-0 sticky top-16 space-y-3 reader-mode-hide self-start"
       >
         <AuthorBox
           allPosts={allPosts}

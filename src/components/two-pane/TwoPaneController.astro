@@ -38,19 +38,24 @@
     // Sync UI elements after router in-place swap
     function syncTwoPaneUI() {
       const currentSlug = getNormalizedSlug(window.location.pathname);
-      const postCards = document.querySelectorAll('.post-card');
+      const catalogueContainer = document.getElementById('two-pane-left-column') || document.getElementById('two-pane-mobile-drawer');
+      const catalogueCards = catalogueContainer ? Array.from(catalogueContainer.querySelectorAll('.post-card')) : [];
+      const totalCount = catalogueCards.length;
 
-      let activeIndex = -1;
-      let totalCount = postCards.length;
+      let activeIndex = catalogueCards.findIndex((card) => {
+        const cardSlug = card.getAttribute('data-slug') || '';
+        return (!currentSlug && card === catalogueCards[0]) || (currentSlug && cardSlug === currentSlug);
+      });
+      if (activeIndex < 0 && catalogueCards.length > 0) activeIndex = 0;
 
-      postCards.forEach((card, idx) => {
+      const allPostCards = document.querySelectorAll('.post-card');
+      allPostCards.forEach((card) => {
         const cardSlug = card.getAttribute('data-slug') || '';
         const marker = card.querySelector('.active-marker');
-        const isMatch = (!currentSlug && idx === 0) || (currentSlug && cardSlug === currentSlug);
+        const activeCardSlug = catalogueCards[activeIndex]?.getAttribute('data-slug') || '';
+        const isMatch = cardSlug === activeCardSlug;
 
         if (isMatch) {
-          activeIndex = idx;
-          matchedCard = card;
           card.setAttribute('aria-current', 'page');
           card.classList.add('bg-surface-container', 'border-primary', 'text-primary');
           card.classList.remove('bg-surface/50', 'border-outline-variant/60');
@@ -79,7 +84,15 @@
       // Update Bottom Toolbar title and pager
       const titleEl = document.getElementById('bottom-bar-selected-title');
       const articleHeading = document.querySelector('#main-reader-panel h1');
-      const pageTitle = articleHeading ? articleHeading.textContent.trim() : document.title;
+      let pageTitle = '';
+      if (articleHeading) {
+        const clone = articleHeading.cloneNode(true);
+        clone.querySelectorAll('.speech-line-controls, .part-listen-btn, .speech-skip-btn, .speech-stop-btn, button, svg').forEach((el) => el.remove());
+        pageTitle = clone.textContent.trim();
+      }
+      if (!pageTitle) {
+        pageTitle = document.title.replace(/\s*\|.*$/, '').trim();
+      }
       if (titleEl && pageTitle) {
         titleEl.textContent = pageTitle;
         titleEl.title = pageTitle;
@@ -96,9 +109,8 @@
       const nextBtn = document.getElementById('bottom-bar-next-btn');
 
       if (prevBtn) {
-        if (activeIndex > 0) {
-          const prevCard = postCards[activeIndex - 1];
-          prevBtn.href = prevCard.href;
+        if (activeIndex > 0 && catalogueCards[activeIndex - 1]) {
+          prevBtn.href = catalogueCards[activeIndex - 1].href;
           prevBtn.classList.remove('pointer-events-none', 'opacity-30', 'text-outline');
         } else {
           prevBtn.href = '#';
@@ -107,16 +119,14 @@
       }
 
       if (nextBtn) {
-        if (activeIndex >= 0 && activeIndex < totalCount - 1) {
-          const nextCard = postCards[activeIndex + 1];
-          nextBtn.href = nextCard.href;
+        if (activeIndex >= 0 && activeIndex < totalCount - 1 && catalogueCards[activeIndex + 1]) {
+          nextBtn.href = catalogueCards[activeIndex + 1].href;
           nextBtn.classList.remove('pointer-events-none', 'opacity-30', 'text-outline');
         } else {
           nextBtn.href = '#';
           nextBtn.classList.add('pointer-events-none', 'opacity-30', 'text-outline');
         }
       }
-
       // Accessibility Announcement & Heading Focus (Only on in-place swaps, not initial load)
       const a11yLive = document.getElementById('two-pane-a11y-live');
       if (a11yLive && !isInitialLoad) {
