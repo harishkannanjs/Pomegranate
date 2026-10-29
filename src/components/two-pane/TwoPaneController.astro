@@ -138,6 +138,19 @@
         articleHeading.focus();
       }
 
+      // Synchronize active post slug with highlighter
+      const hlRoot = document.getElementById('highlighter-root');
+      const activeCardSlug = catalogueCards[activeIndex]?.getAttribute('data-slug') || '';
+      if (hlRoot && activeCardSlug) {
+        hlRoot.dataset.postSlug = activeCardSlug;
+        hlRoot.dataset.postTitle = pageTitle;
+      }
+      window.dispatchEvent(
+        new CustomEvent('pomegranate:post-swapped', {
+          detail: { slug: activeCardSlug, title: pageTitle },
+        })
+      );
+
       isInitialLoad = false;
     }
 

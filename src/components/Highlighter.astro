@@ -407,26 +407,48 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
 
   let cleanupHighlighter: (() => void) | null = null;
 
+  function getActiveSlug(): string {
+    const path = window.location.pathname;
+    const match = path.match(/\/blog\/(standalone\/[^\/]+|series\/[^\/]+\/[^\/]+|[^\/]+)/);
+    if (match) {
+      let s = match[1];
+      s = s.replace(/\.(md|mdx)$/, '');
+      return s;
+    }
+    const activeCard = document.querySelector('.post-card[aria-current="page"]');
+    const cardSlug = activeCard?.getAttribute('data-slug');
+    if (cardSlug) return cardSlug;
+
+    const root = document.getElementById('highlighter-root');
+    return root?.dataset.postSlug || '';
+  }
+
   function initHighlighter() {
     if (cleanupHighlighter) {
       cleanupHighlighter();
       cleanupHighlighter = null;
     }
 
+    const postSlug = getActiveSlug();
     const root = document.getElementById('highlighter-root');
-    if (!root) return;
-
-    const postSlug = root.dataset.postSlug || '';
-    const postTitle = root.dataset.postTitle || document.title;
+    if (root && postSlug) {
+      root.dataset.postSlug = postSlug;
+    }
     if (!postSlug) return;
 
     const proseEl = (
+      document.querySelector('#blog-post-article section.prose') ||
       document.querySelector('article[data-pagefind-body] section.prose') ||
-      document.querySelector('article section.prose')
+      document.querySelector('article section.prose') ||
+      document.querySelector('#main-reader-panel section.prose') ||
+      document.querySelector('#blog-post-article') ||
+      document.querySelector('article')
     ) as HTMLElement | null;
     if (!proseEl) return;
     const prose: HTMLElement = proseEl;
 
+    const articleHeading = document.querySelector('#main-reader-panel h1');
+    const postTitle = articleHeading ? articleHeading.textContent?.trim() || document.title : document.title;
     const abortController = new AbortController();
     const { signal } = abortController;
 
@@ -445,6 +467,16 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     const toast = document.getElementById('highlighter-toast');
     const toastMsg = document.getElementById('highlighter-toast-msg');
 
+    // Teleport floating overlays to document.body so they escape any CSS transform containing block
+    if (floatingBar && floatingBar.parentElement !== document.body) {
+      document.body.appendChild(floatingBar);
+    }
+    if (removePopover && removePopover.parentElement !== document.body) {
+      document.body.appendChild(removePopover);
+    }
+    if (toast && toast.parentElement !== document.body) {
+      document.body.appendChild(toast);
+    }
     let activeSelectionContext: { text: string; contextBefore: string; contextAfter: string } | null = null;
     let activeHighlightIdForRemoval: string | null = null;
     let toastTimeout: number | null = null;
@@ -810,13 +842,22 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     }
 
     // Attach listeners with AbortSignal for lifecycle cleanup
-    document.addEventListener(
-      'selectionchange',
+    const onSelectionTrigger = () => {
+      if (selectionTimer) clearTimeout(selectionTimer);
+      selectionTimer = window.setTimeout(handleSelectionChange, 10);
+    };
+
+    document.addEventListener('selectionchange', onSelectionTrigger, { signal });
+    document.addEventListener('mouseup', onSelectionTrigger, { signal });
+    document.addEventListener('touchend', onSelectionTrigger, { signal });
+    window.addEventListener(
+      'scroll',
       () => {
-        if (selectionTimer) clearTimeout(selectionTimer);
-        selectionTimer = window.setTimeout(handleSelectionChange, 10);
+        if (floatingBar && !floatingBar.classList.contains('opacity-0')) {
+          handleSelectionChange();
+        }
       },
-      { signal }
+      { signal, passive: true }
     );
 
     // Floating bar confirm buttons
@@ -1303,6 +1344,8 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
   }
 
   document.addEventListener('astro:page-load', initHighlighter);
+  document.addEventListener('astro:after-swap', initHighlighter);
+  window.addEventListener('pomegranate:post-swapped', initHighlighter);
   document.addEventListener('astro:before-swap', () => {
     if (cleanupHighlighter) {
       cleanupHighlighter();
