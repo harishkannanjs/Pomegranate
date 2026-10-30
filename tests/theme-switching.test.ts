@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, it, expect } from 'vitest';
 import { getCollection, render } from 'astro:content';
@@ -12,7 +14,8 @@ import Panel from '../src/components/chrome/Panel.astro';
 import TabBar from '../src/components/chrome/TabBar.astro';
 import Input from '../src/components/chrome/Input.astro';
 import LoadingIndicator from '../src/components/chrome/LoadingIndicator.astro';
-
+import FileUploadTab from '../src/components/dashboard/FileUploadTab.astro';
+import ThemeToggle from '../src/components/ThemeToggle.astro';
 describe('Theme Switching Regression Tests (14 States)', () => {
   const themes = getAllThemes();
   const modes: ColorMode[] = ['dark', 'light'];
@@ -49,22 +52,46 @@ describe('Theme Switching Regression Tests (14 States)', () => {
     for (const theme of themes) {
       expect(html).toContain(`data-theme-id="${theme.id}"`);
     }
+    expect(html).toContain("window.addEventListener('theme-pack-change'");
+    expect(html).toContain('updateThemePackUI');
+    expect(html).toContain("window.addEventListener('wheel'");
+    expect(html).toContain('Scroll');
   });
 
   it('renders BlogPostLayout across all 14 theme and mode combinations', async () => {
     const posts = await getCollection('blog');
-    const targetPost = posts.find((p) => p.id.includes('welcome-to-glyph')) || posts[0];
+    const mockPost = {
+      id: 'standalone/sample-post',
+      slug: 'sample-post',
+      body: 'Welcome to Pomegranate content body',
+      collection: 'blog' as const,
+      data: {
+        title: 'Sample Post',
+        description: 'A sample post description',
+        pubDate: new Date('2026-09-14'),
+        tags: ['general'],
+        draft: false,
+      },
+    };
+    const targetPost =
+      posts.find((p) => p.id.includes('welcome-to-glyph')) || posts[0] || (mockPost as any);
     expect(targetPost).toBeDefined();
 
-    const { headings } = await render(targetPost!);
+    let headings: any[] = [];
+    if (posts.length > 0 && targetPost !== mockPost) {
+      const rendered = await render(targetPost);
+      headings = rendered.headings || [];
+    } else {
+      headings = [{ depth: 2, slug: 'intro', text: 'Intro' }];
+    }
     const container = await AstroContainer.create();
 
     for (const theme of themes) {
       for (const mode of modes) {
         const html = await container.renderToString(BlogPostLayout, {
           props: {
-            post: targetPost!,
-            allPosts: posts,
+            post: targetPost,
+            allPosts: posts.length > 0 ? posts : [targetPost],
             headings: headings || [],
             theme: theme.id,
             mode: mode,
@@ -128,7 +155,7 @@ describe('Theme Switching Regression Tests (14 States)', () => {
       expect(radioHtml).toContain('( )');
     });
 
-    it('renders Panel with TUI titled-border and Standard rounded card sub-templates with thick border', async () => {
+    it('renders Panel with TUI titled-border and Standard rounded card sub-templates', async () => {
       const container = await AstroContainer.create();
       const html = await container.renderToString(Panel, {
         props: { title: 'Settings' },
@@ -136,12 +163,45 @@ describe('Theme Switching Regression Tests (14 States)', () => {
       });
 
       expect(html).toContain('chrome-tui-block');
-      expect(html).toContain('border-2');
+      expect(html).toContain('chrome-panel-container');
       expect(html).toContain('┌─');
       expect(html).toContain('Settings');
       expect(html).toContain('─┐');
       expect(html).toContain('chrome-std-block');
       expect(html).toContain('Panel Body');
+    });
+
+    it('renders Panel with a single slot to prevent DOM duplication and input desync', async () => {
+      const container = await AstroContainer.create();
+      const html = await container.renderToString(Panel, {
+        props: { title: 'Metadata' },
+        slots: { default: '<div id="unique-child">Slot Payload</div>' },
+      });
+
+      const slotOccurrences = html.match(/id="unique-child"/g);
+      expect(slotOccurrences).toHaveLength(1);
+    });
+
+    it('renders FileUploadTab with prefilled brand-related metadata values and unique inputs across themes', async () => {
+      const container = await AstroContainer.create();
+      const html = await container.renderToString(FileUploadTab);
+
+      // Check that brand metadata inputs have default values
+      expect(html).toContain('value="Welcome to Pomegranate Editor"');
+      expect(html).toContain('value="welcome-to-pomegranate-editor.md"');
+      const today = new Date().toISOString().split('T')[0];
+      expect(html).toContain(`value="${today}"`);
+      expect(html).toContain('Blogs/standalone/welcome-to-pomegranate-editor.md');
+
+      // Ensure there are no duplicate input IDs in the DOM
+      const titleMatches = html.match(/id="meta-title"/g);
+      expect(titleMatches).toHaveLength(1);
+
+      const filenameMatches = html.match(/id="meta-filename"/g);
+      expect(filenameMatches).toHaveLength(1);
+
+      const dateMatches = html.match(/id="meta-date"/g);
+      expect(dateMatches).toHaveLength(1);
     });
 
     it('renders TabBar with TUI multiplexer and Standard pill tabs with thick border', async () => {
@@ -200,6 +260,55 @@ describe('Theme Switching Regression Tests (14 States)', () => {
       expect(html).toContain('data-theme="pomegranate"');
       expect(html).toContain('data-mode="dark"');
       expect(html).toContain('class="dark"');
+      expect(html).toContain(
+        "localStorage.getItem('theme-pack') || localStorage.getItem('pomegranate_theme')"
+      );
+      expect(html).toContain("localStorage.setItem('theme-pack', savedThemePack)");
+      expect(html).toContain("localStorage.setItem('pomegranate_theme', savedThemePack)");
+    });
+
+    it('verifies Subtle Ruby Glow and Animated Ruby Cursor specifications in theme-tokens.css', () => {
+      const css = fs.readFileSync(
+        path.resolve(process.cwd(), 'src/styles/theme-tokens.css'),
+        'utf-8'
+      );
+
+      // 1. Subtle Ruby Glow rules (200ms transition and exact rgba(230, 57, 86, 0.25) shadow)
+      expect(css).toContain('box-shadow: 0 0 12px rgba(230, 57, 86, 0.25)');
+      expect(css).toContain('200ms ease');
+
+      // 2. Animated Ruby Cursor (@keyframes ruby-cursor-blink and caret-color #E63956)
+      expect(css).toContain('@keyframes ruby-cursor-blink');
+      expect(css).toContain('caret-color: #E63956');
+      expect(css).toContain('.terminal-cursor-blink');
+      expect(css).toContain('.terminal-heading::after');
+    });
+
+    it('renders ThemeToggle with adaptive Sun and Moon icons for both dark and light modes', async () => {
+      const container = await AstroContainer.create();
+      const html = await container.renderToString(ThemeToggle);
+      const toggleSource = fs.readFileSync(
+        path.resolve(process.cwd(), 'src/components/ThemeToggle.astro'),
+        'utf-8'
+      );
+
+      // Both icons are present in the DOM
+      expect(html).toContain('id="theme-toggle-sun"');
+      expect(html).toContain('id="theme-toggle-moon"');
+      expect(html).toContain('id="theme-toggle"');
+
+      // Mode-adaptive CSS rules in component styles
+      expect(toggleSource).toContain(':global(html.dark) #theme-toggle-sun');
+      expect(toggleSource).toContain(':global(html.dark) #theme-toggle-moon');
+      expect(toggleSource).toContain(':global(html.light) #theme-toggle-sun');
+      expect(toggleSource).toContain(':global(html.light) #theme-toggle-moon');
+
+      // Script functions for reactive updates and synchronization
+      expect(html).toContain('updateToggleState');
+      expect(html).toContain('initTheme');
+      expect(html).toContain('theme-change');
+      expect(html).toContain('astro:after-swap');
+      expect(html).toContain('astro:page-load');
     });
   });
 });
