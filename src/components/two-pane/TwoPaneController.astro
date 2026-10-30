@@ -1,5 +1,7 @@
 ---
 // TwoPaneController.astro: In-place routing synchronization, roving keyboard navigation, and audio cleanup
+import { getRelativePath } from '@/site.config';
+const baseUrl = getRelativePath('/');
 ---
 
 <!-- Screen-Reader Polite Live Region for In-Place Swaps -->
@@ -10,7 +12,7 @@
   class="sr-only"
 ></div>
 
-<script is:inline>
+<script is:inline define:vars={{ baseUrl }}>
   (function () {
     let isInitialLoad = true;
 
@@ -34,6 +36,39 @@
       link.href = url;
       document.head.appendChild(link);
     }
+    const audioPreloadCache = (window.__pomegranateAudioPreloadCache = window.__pomegranateAudioPreloadCache || new Map());
+
+    // Audio Buffer Preload on Article Hover: Decodes and buffers audio stream before visitor clicks Listen
+    function preloadAudio(slug) {
+      if (!slug) return;
+      const cleanSlug = slug.replace(/\.(md|mdx)$/, '').replace(/^\/+|\/+$/g, '');
+      if (audioPreloadCache.has(cleanSlug)) return;
+
+      // Respect Data Saver & slow network
+      if (navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType))) {
+        return;
+      }
+
+      const base = (typeof baseUrl !== 'undefined' && baseUrl ? baseUrl : '/').replace(/\/+$/, '');
+      const audioSrc = `${base}/audio/${cleanSlug}.mp3`;
+      const timingsSrc = `${base}/audio/${cleanSlug}.timings.json`;
+
+      // 1. Create HTML5 Audio element with preload="auto" to trigger browser audio buffer decoding
+      try {
+        const audioObj = new Audio();
+        audioObj.preload = 'auto';
+        audioObj.src = audioSrc;
+        audioObj.load();
+        audioPreloadCache.set(cleanSlug, audioObj);
+      } catch (_) {}
+
+      // 2. Prime browser HTTP cache for both audio stream and subtitle timings data
+      try {
+        fetch(audioSrc, { method: 'GET', cache: 'force-cache' }).catch(() => {});
+        fetch(timingsSrc, { method: 'GET', cache: 'force-cache' }).catch(() => {});
+      } catch (_) {}
+    }
+
 
     // Sync UI elements after router in-place swap
     function syncTwoPaneUI() {
@@ -73,11 +108,16 @@
           }
         }
 
-        // Bind hover/focus prefetch
+        // Bind hover/focus prefetch for link and audio buffer
         if (!card._hasPrefetch) {
           card._hasPrefetch = true;
-          card.addEventListener('mouseenter', () => prefetchUrl(card.href));
-          card.addEventListener('focus', () => prefetchUrl(card.href));
+          const handleCardHover = () => {
+            prefetchUrl(card.href);
+            const slug = card.getAttribute('data-slug') || getNormalizedSlug(card.getAttribute('href') || '');
+            if (slug) preloadAudio(slug);
+          };
+          card.addEventListener('mouseenter', handleCardHover);
+          card.addEventListener('focus', handleCardHover);
         }
       });
 
@@ -181,14 +221,23 @@
       if (e.key === 'j') {
         e.preventDefault();
         const nextIdx = activeIdx < postCards.length - 1 ? activeIdx + 1 : 0;
-        postCards[nextIdx].click();
+        const targetCard = postCards[nextIdx];
+        if (targetCard) {
+          const slug = targetCard.getAttribute('data-slug') || getNormalizedSlug(targetCard.getAttribute('href') || '');
+          if (slug) preloadAudio(slug);
+          targetCard.click();
+        }
       } else if (e.key === 'k') {
         e.preventDefault();
         const prevIdx = activeIdx > 0 ? activeIdx - 1 : postCards.length - 1;
-        postCards[prevIdx].click();
+        const targetCard = postCards[prevIdx];
+        if (targetCard) {
+          const slug = targetCard.getAttribute('data-slug') || getNormalizedSlug(targetCard.getAttribute('href') || '');
+          if (slug) preloadAudio(slug);
+          targetCard.click();
+        }
       }
     }
-
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', syncTwoPaneUI);
     } else {

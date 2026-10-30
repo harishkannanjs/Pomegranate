@@ -76,5 +76,6 @@ describe('Homepage Smoke Test', () => {
     expect(result).toContain('handleKeyboardNav');
     expect(result).toContain('syncTwoPaneUI');
     expect(result).toContain('cleanupPriorAudio');
+    expect(result).toContain('preloadAudio');
   });
 });
