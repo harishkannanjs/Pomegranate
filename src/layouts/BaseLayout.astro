@@ -66,11 +66,14 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
     <script is:inline>
       (function() {
         const savedMode = localStorage.getItem('mode') || localStorage.getItem('theme') || 'dark';
-        let savedThemePack = localStorage.getItem('theme-pack') || document.documentElement.getAttribute('data-theme') || 'pomegranate';
+        let savedThemePack = localStorage.getItem('theme-pack') || localStorage.getItem('pomegranate_theme') || document.documentElement.getAttribute('data-theme') || 'pomegranate';
         if (savedThemePack === 'blogly') {
           savedThemePack = 'pomegranate';
-          try { localStorage.setItem('theme-pack', 'pomegranate'); } catch (_) {}
         }
+        try {
+          localStorage.setItem('theme-pack', savedThemePack);
+          localStorage.setItem('pomegranate_theme', savedThemePack);
+        } catch (_) {}
         const isDark = savedMode !== 'light';
         document.documentElement.setAttribute('data-theme', savedThemePack);
         document.documentElement.setAttribute('data-mode', isDark ? 'dark' : 'light');
@@ -84,11 +87,14 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
       })();
       document.addEventListener('astro:after-swap', () => {
         const savedMode = localStorage.getItem('mode') || localStorage.getItem('theme') || 'dark';
-        let savedThemePack = localStorage.getItem('theme-pack') || 'pomegranate';
+        let savedThemePack = localStorage.getItem('theme-pack') || localStorage.getItem('pomegranate_theme') || 'pomegranate';
         if (savedThemePack === 'blogly') {
           savedThemePack = 'pomegranate';
-          try { localStorage.setItem('theme-pack', 'pomegranate'); } catch (_) {}
         }
+        try {
+          localStorage.setItem('theme-pack', savedThemePack);
+          localStorage.setItem('pomegranate_theme', savedThemePack);
+        } catch (_) {}
         const isDark = savedMode !== 'light';
         document.documentElement.setAttribute('data-theme', savedThemePack);
         document.documentElement.setAttribute('data-mode', isDark ? 'dark' : 'light');
@@ -131,12 +137,221 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
       })();
     </script>
 
+    <!-- Global Author Profile & Identity Live Sync Script -->
+    <script is:inline>
+      (function() {
+        function syncProfileEverywhere() {
+          try {
+            const raw = localStorage.getItem('pomegranate_profile') || localStorage.getItem('profile_data');
+            if (!raw) return;
+            const profile = JSON.parse(raw);
+            if (!profile || typeof profile !== 'object') return;
+
+            const authorName = (profile.author || profile.handle || '').trim();
+            const handle = (profile.handle || '').trim();
+            const role = (profile.role || '').trim();
+            const bio = (profile.description || '').trim();
+            const github = (profile.githubUrl || '').trim();
+            const twitter = (profile.twitterUrl || '').trim();
+            const instagram = (profile.instagramUrl || '').trim();
+            const facebook = (profile.facebookUrl || '').trim();
+            const linkedin = (profile.linkedinUrl || '').trim();
+            const youtube = (profile.youtubeUrl || '').trim();
+            const email = (profile.email || '').trim();
+            // Author Name
+            if (authorName) {
+              document.querySelectorAll('[data-profile-author]').forEach((el) => {
+                el.textContent = authorName;
+              });
+              document.querySelectorAll('[data-status-key="AUTHOR"]').forEach((el) => {
+                el.textContent = authorName;
+              });
+            }
+
+            // Handle
+            if (handle) {
+              document.querySelectorAll('[data-profile-handle]').forEach((el) => {
+                el.textContent = handle;
+              });
+              document.querySelectorAll('[data-command-palette-prompt]').forEach((el) => {
+                el.textContent = `${handle.replace(/^@/, '')}@terminal:~$`;
+              });
+              document.querySelectorAll('[data-profile-github-text]').forEach((el) => {
+                el.textContent = handle;
+              });
+            }
+
+            // Role
+            if (profile.role !== undefined) {
+              document.querySelectorAll('[data-profile-role]').forEach((el) => {
+                el.textContent = role;
+                if (role) el.classList.remove('hidden');
+                else el.classList.add('hidden');
+              });
+            }
+
+            // Description / Bio
+            if (profile.description !== undefined) {
+              document.querySelectorAll('[data-profile-bio]').forEach((el) => {
+                el.textContent = bio || 'No description provided yet.';
+                if (!bio) {
+                  el.classList.add('italic', 'text-read-text-tertiary');
+                } else {
+                  el.classList.remove('italic', 'text-read-text-tertiary');
+                }
+              });
+            }
+
+            // Coordinates: GitHub
+            if (profile.githubUrl !== undefined) {
+              document.querySelectorAll('[data-profile-github], [data-footer-github]').forEach((el) => {
+                if (github) {
+                  el.setAttribute('href', github);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+              const deployRepo = document.getElementById('deploy-remote-repo');
+              if (deployRepo && github) {
+                deployRepo.setAttribute('href', github);
+                deployRepo.textContent = github;
+              }
+            }
+
+            // Coordinates: Twitter
+            if (profile.twitterUrl !== undefined) {
+              document.querySelectorAll('[data-profile-twitter], [data-footer-twitter]').forEach((el) => {
+                if (twitter) {
+                  el.setAttribute('href', twitter);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+              document.querySelectorAll('[data-profile-twitter-separator]').forEach((el) => {
+                if (twitter) el.classList.remove('hidden');
+                else el.classList.add('hidden');
+              });
+            }
+            // Coordinates: Instagram
+            if (profile.instagramUrl !== undefined) {
+              document.querySelectorAll('[data-profile-instagram], [data-footer-instagram]').forEach((el) => {
+                if (instagram) {
+                  el.setAttribute('href', instagram);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+            }
+
+            // Coordinates: Facebook
+            if (profile.facebookUrl !== undefined) {
+              document.querySelectorAll('[data-profile-facebook], [data-footer-facebook]').forEach((el) => {
+                if (facebook) {
+                  el.setAttribute('href', facebook);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+            }
+
+            // Coordinates: LinkedIn
+            if (profile.linkedinUrl !== undefined) {
+              document.querySelectorAll('[data-profile-linkedin], [data-footer-linkedin]').forEach((el) => {
+                if (linkedin) {
+                  el.setAttribute('href', linkedin);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+            }
+
+            // Coordinates: YouTube
+            if (profile.youtubeUrl !== undefined) {
+              document.querySelectorAll('[data-profile-youtube], [data-footer-youtube]').forEach((el) => {
+                if (youtube) {
+                  el.setAttribute('href', youtube);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+            }
+
+            // Coordinates: Email
+            if (profile.email !== undefined) {
+              document.querySelectorAll('[data-profile-email], [data-footer-email]').forEach((el) => {
+                if (email) {
+                  el.setAttribute('href', `mailto:${email}`);
+                  el.classList.remove('hidden');
+                  const emailText = el.querySelector('[data-profile-email-text]');
+                  if (emailText) emailText.textContent = email;
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+              document.querySelectorAll('[data-profile-email-separator]').forEach((el) => {
+                if (email) el.classList.remove('hidden');
+                else el.classList.add('hidden');
+              });
+            }
+          } catch (_) {}
+        }
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', syncProfileEverywhere);
+        } else {
+          syncProfileEverywhere();
+        }
+        document.addEventListener('astro:page-load', syncProfileEverywhere);
+        document.addEventListener('astro:after-swap', syncProfileEverywhere);
+        window.addEventListener('pomegranate:profile-updated', (e) => {
+          if (e.detail) {
+            try {
+              localStorage.setItem('pomegranate_profile', JSON.stringify(e.detail));
+              localStorage.setItem('profile_data', JSON.stringify(e.detail));
+            } catch (_) {}
+            syncProfileEverywhere();
+          }
+        });
+
+        // Global navigation safeguard: ensure reading mode is strictly scoped to that single blog post
+        document.addEventListener('astro:before-swap', (e) => {
+          try {
+            const currentPath = (window.location.pathname || '').replace(/\/$/, '') || '/';
+            const targetPath = e.to ? (new URL(e.to, window.location.href).pathname || '').replace(/\/$/, '') || '/' : '';
+            if (currentPath !== targetPath) {
+              document.documentElement.classList.remove('reader-mode-active');
+              sessionStorage.removeItem('pomegranate-reader-mode-active-path');
+              localStorage.removeItem('blog-reader-mode-active');
+            }
+          } catch (_) {
+            document.documentElement.classList.remove('reader-mode-active');
+          }
+        });
+
+        document.addEventListener('astro:page-load', () => {
+          if (!document.getElementById('reader-mode-btn')) {
+            document.documentElement.classList.remove('reader-mode-active');
+            try {
+              sessionStorage.removeItem('pomegranate-reader-mode-active-path');
+              localStorage.removeItem('blog-reader-mode-active');
+            } catch (_) {}
+          }
+        });
+      })();
+    </script>
+
     <ClientRouter />
   </head>
   <body class="bg-surface font-mono text-[14px] text-on-surface antialiased selection:bg-primary selection:text-on-primary min-h-screen flex flex-col justify-between transition-colors">
     <Header activePath={activePath} />
 
-    <main class="w-full pt-14 flex-1">
+    <main class="w-full pt-4 sm:pt-6 flex-1">
       <slot />
     </main>
 

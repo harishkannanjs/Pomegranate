@@ -4,18 +4,10 @@ import Button from '@/components/chrome/Button.astro';
 import Input from '@/components/chrome/Input.astro';
 import Panel from '@/components/chrome/Panel.astro';
 import Toggle from '@/components/chrome/Toggle.astro';
-import { siteConfig } from '@/site.config';
+import { siteConfig, getRelativePath } from '@/site.config';
+import CornerPanel from '@/components/patterns/CornerPanel.astro';
 
 const themes = getAllThemes();
-
-const fontOptions = [
-  { id: 'consolas', name: 'Consolas', family: 'Consolas, "Courier New", Courier, monospace', desc: 'System monospace font stack (Pomegranate signature)' },
-  { id: 'jetbrains-mono', name: 'JetBrains Mono', family: '"JetBrains Mono", monospace', desc: 'Modern developer monospace font with clear ligatures' },
-  { id: 'fira-code', name: 'Fira Code', family: '"Fira Code", monospace', desc: 'Monospace font with programming ligatures' },
-  { id: 'cascadia-code', name: 'Cascadia Code', family: '"Cascadia Code", monospace', desc: 'Modern monospace font designed by Microsoft' },
-  { id: 'ibm-plex-mono', name: 'IBM Plex Mono', family: '"IBM Plex Mono", monospace', desc: 'Engineered corporate monospace typeface' },
-  { id: 'source-code-pro', name: 'Source Code Pro', family: '"Source Code Pro", monospace', desc: 'Classic Adobe monospace font designed for code' },
-];
 
 const featuresConfig = siteConfig.features || {
   audioReader: true,
@@ -27,6 +19,8 @@ const featuresConfig = siteConfig.features || {
   readingProgressBar: true,
   relatedPosts: true,
   highlighter: true,
+  destroyPage: true,
+  destroyBlog: true,
 };
 
 const privacyConfig = siteConfig.privacy || {
@@ -48,6 +42,112 @@ const deployTargets = siteConfig.deployTargets || {};
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
     <!-- Left Column: Authoring & Buffer Controls -->
     <div class="space-y-8">
+      <!-- Author Profile Details Section -->
+      <section class="space-y-4">
+        <div class="flex items-center gap-2 pb-2 border-b border-read-border">
+          <span class="text-read-accent font-bold">|</span>
+          <h2 class="text-base font-bold text-read-text-primary">Author Profile Details</h2>
+        </div>
+
+        <Panel title="Author Bio &amp; Coordinates">
+          <div class="space-y-4 text-xs">
+            <!-- Avatar / Logo Drag & Drop Seam with Live Preview -->
+            <div class="flex flex-col sm:flex-row items-center gap-4 p-3 bg-read-bg-base border border-read-border rounded-[2px]">
+              <div class="relative w-16 h-16 rounded-[2px] border border-read-border overflow-hidden bg-read-bg-surface shrink-0 flex items-center justify-center">
+                <img
+                  id="author-avatar-preview"
+                  src={siteConfig.avatar || siteConfig.logo ? getRelativePath(siteConfig.avatar || siteConfig.logo) : ''}
+                  alt="Author Avatar"
+                  class={`w-full h-full object-cover ${siteConfig.avatar || siteConfig.logo ? '' : 'hidden'}`}
+                  data-profile-logo-img
+                />
+                <div
+                  id="author-avatar-fallback"
+                  class={`w-full h-full flex items-center justify-center text-read-accent font-bold text-xl select-none ${siteConfig.avatar || siteConfig.logo ? 'hidden' : ''}`}
+                >
+                  &gt;_
+                </div>
+              </div>
+
+              <div
+                id="avatar-dropzone"
+                class="flex-1 w-full border-2 border-dashed border-read-border hover:border-read-accent transition-colors p-3 text-center cursor-pointer rounded-[2px] bg-read-bg-surface/40 hover:bg-read-bg-surface/70 group"
+              >
+                <input type="file" id="avatar-file-input" class="hidden" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" />
+                <div class="text-[11px] text-read-text-primary font-semibold group-hover:text-read-accent transition-colors pointer-events-none">
+                  <span>Drag &amp; drop custom avatar here, or </span>
+                  <span class="underline text-read-accent">browse</span>
+                </div>
+                <div class="text-[10px] text-read-text-tertiary mt-0.5 pointer-events-none">
+                  Automatic 1:1 square crop lock · PNG, JPG, WebP, SVG, GIF (max 8MB). Saves to repository.
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label for="prof-author-name" class="text-[11px] text-read-text-secondary">Author Name:</label>
+                <Input id="prof-author-name" value={siteConfig.author} />
+              </div>
+              <div class="space-y-1">
+                <label for="prof-author-handle" class="text-[11px] text-read-text-secondary">Handle (@username):</label>
+                <Input id="prof-author-handle" value={siteConfig.handle} />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label for="prof-author-role" class="text-[11px] text-read-text-secondary">Role / Tagline:</label>
+                <Input id="prof-author-role" value={siteConfig.role} />
+              </div>
+              <div class="space-y-1">
+                <label for="prof-author-email" class="text-[11px] text-read-text-secondary">Email:</label>
+                <Input id="prof-author-email" value={siteConfig.email} />
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <label for="prof-author-bio" class="text-[11px] text-read-text-secondary">Bio / Description:</label>
+              <textarea
+                id="prof-author-bio"
+                class="w-full h-20 p-2.5 bg-read-bg-base border border-read-border text-xs text-read-text-primary rounded-[2px] focus:border-read-accent focus:outline-none"
+              >{siteConfig.description}</textarea>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1">
+                <label for="prof-author-github" class="text-[11px] text-read-text-secondary">GitHub Profile URL:</label>
+                <Input id="prof-author-github" value={siteConfig.githubUrl} />
+              </div>
+              <div class="space-y-1">
+                <label for="prof-author-twitter" class="text-[11px] text-read-text-secondary">Twitter / X URL:</label>
+                <Input id="prof-author-twitter" value={siteConfig.twitterUrl} />
+              </div>
+              <div class="space-y-1">
+                <label for="prof-author-instagram" class="text-[11px] text-read-text-secondary">Instagram URL:</label>
+                <Input id="prof-author-instagram" value={siteConfig.instagramUrl || ''} />
+              </div>
+              <div class="space-y-1">
+                <label for="prof-author-facebook" class="text-[11px] text-read-text-secondary">Facebook URL:</label>
+                <Input id="prof-author-facebook" value={siteConfig.facebookUrl || ''} />
+              </div>
+              <div class="space-y-1">
+                <label for="prof-author-linkedin" class="text-[11px] text-read-text-secondary">LinkedIn URL:</label>
+                <Input id="prof-author-linkedin" value={siteConfig.linkedinUrl || ''} />
+              </div>
+              <div class="space-y-1">
+                <label for="prof-author-youtube" class="text-[11px] text-read-text-secondary">YouTube Channel URL:</label>
+                <Input id="prof-author-youtube" value={siteConfig.youtubeUrl || ''} />
+              </div>
+            </div>
+
+            <div class="pt-2 flex justify-end">
+              <Button variant="primary" data-action="save-author-profile">Save Author Profile</Button>
+            </div>
+          </div>
+        </Panel>
+      </section>
+
       <!-- 1. Appearance Section -->
       <section class="space-y-4">
         <div class="flex items-center justify-between pb-2 border-b border-read-border">
@@ -77,21 +177,34 @@ const deployTargets = siteConfig.deployTargets || {};
             <div
               data-theme-id={t.id}
               data-theme-mode={t.mode}
-              class="theme-card relative border border-read-border hover:border-read-accent p-3.5 rounded-[2px] cursor-pointer transition-all bg-read-bg-base select-none group"
+              class="theme-card relative border border-read-border hover:border-read-accent p-3.5 rounded-none cursor-pointer transition-all bg-read-bg-base select-none group"
             >
+              <!-- HUD Box Corner Frame -->
+              <div class="hud-frame" aria-hidden="true">
+                <span class="hud-corner hud-corner-tl text-read-accent"></span>
+                <span class="hud-corner hud-corner-tr text-read-accent"></span>
+                <span class="hud-corner hud-corner-bl text-read-accent"></span>
+                <span class="hud-corner hud-corner-br text-read-accent"></span>
+              </div>
               <div class="flex items-center justify-between mb-2">
-                <span class="font-bold text-xs text-read-text-primary group-hover:text-read-accent transition-colors">{t.name}</span>
-                <span class="text-[10px] px-1.5 py-0.2 border border-read-border rounded-[2px] text-read-text-tertiary">
-                  {t.mode.toUpperCase()} MODE
-                </span>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-bold text-xs text-read-text-primary group-hover:text-read-accent transition-colors truncate">{t.name}</span>
+                  <span class="theme-active-badge hidden text-[9px] font-mono font-bold text-read-accent bg-read-accent/15 px-1.5 py-0.5 rounded-[2px] border border-read-accent/40 uppercase tracking-tight">ACTIVE</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="theme-check-icon hidden text-read-accent text-xs font-bold leading-none" aria-hidden="true">✓</span>
+                  <span class="text-[10px] font-mono text-read-text-tertiary uppercase tracking-wider">
+                    {t.mode === 'tui' ? 'TUI' : 'Standard'}
+                  </span>
+                </div>
               </div>
 
               <!-- Color Swatches Preview -->
               <div class="flex items-center gap-1.5 my-2.5">
-                <div class="w-6 h-6 rounded-[2px] border border-black/20" style={`background-color: ${darkRead['bg-base']};`} title="Base BG" />
-                <div class="w-6 h-6 rounded-[2px] border border-black/20" style={`background-color: ${darkRead['bg-surface']};`} title="Surface BG" />
-                <div class="w-6 h-6 rounded-[2px] border border-black/20" style={`background-color: ${darkRead.accent};`} title="Accent" />
-                <div class="w-6 h-6 rounded-[2px] border border-black/20" style={`background-color: ${darkRead['text-primary']};`} title="Text Primary" />
+                <div class="w-6 h-6 rounded-[2px] border border-read-border/50" style={`background-color: ${darkRead['bg-base']};`} title="Base BG" />
+                <div class="w-6 h-6 rounded-[2px] border border-read-border/50" style={`background-color: ${darkRead['bg-surface']};`} title="Surface BG" />
+                <div class="w-6 h-6 rounded-[2px] border border-read-border/50" style={`background-color: ${darkRead.accent};`} title="Accent" />
+                <div class="w-6 h-6 rounded-[2px] border border-read-border/50" style={`background-color: ${darkRead['text-primary']};`} title="Text Primary" />
               </div>
 
               <!-- Font & Sample Code -->
@@ -101,32 +214,15 @@ const deployTargets = siteConfig.deployTargets || {};
               <div class="text-[10px] text-read-text-tertiary font-mono pt-1">
                 <code>const site = new Pomegranate();</code>
               </div>
+
+              <!-- Active Status Footer Indicator -->
+              <div class="theme-active-footer hidden mt-2.5 pt-1.5 border-t border-read-accent/30 text-[10px] font-mono font-bold text-read-accent flex items-center justify-between">
+                <span>[ CURRENT ]</span>
+                <span>● SELECTED</span>
+              </div>
             </div>
           );
         })}
-      </div>
-    </Panel>
-
-    <Panel title="Typography / Font Picker">
-      <p class="text-xs text-read-text-secondary mb-4">
-        Choose the typography stylesheet for blog content and interface elements.
-      </p>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3" id="font-selector-grid">
-        {fontOptions.map((f) => (
-          <div
-            data-font-id={f.id}
-            class="font-card border border-read-border hover:border-read-accent p-3 rounded-[2px] cursor-pointer transition-all bg-read-bg-base select-none group"
-          >
-            <div class="flex items-center justify-between mb-1">
-              <span class="font-bold text-xs text-read-text-primary group-hover:text-read-accent transition-colors">{f.name}</span>
-            </div>
-            <p class="text-[11px] text-read-text-secondary mb-2">{f.desc}</p>
-            <div class="text-xs p-2 bg-read-bg-surface border border-read-border/60 rounded-[2px] text-read-text-primary overflow-hidden whitespace-nowrap" style={`font-family: ${f.family};`}>
-              The quick brown fox jumps over the lazy dog. 0123456789
-            </div>
-          </div>
-        ))}
       </div>
     </Panel>
   </section>
@@ -151,7 +247,7 @@ const deployTargets = siteConfig.deployTargets || {};
         <div class="pt-3 first:pt-0 flex items-center justify-between gap-4">
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Listen (Audio Reader)</div>
-            <div class="text-[11px] text-read-text-secondary">Synthesizes and speaks blog article content using on-device text-to-speech.</div>
+            <div class="text-[11px] text-read-text-secondary">Narrates blog article content with pre-generated Piper neural audio.</div>
           </div>
           <Toggle id="feature-audioReader" checked={featuresConfig.audioReader} data-feature-key="audioReader" />
         </div>
@@ -227,6 +323,15 @@ const deployTargets = siteConfig.deployTargets || {};
           </div>
           <Toggle id="feature-highlighter" checked={featuresConfig.highlighter} data-feature-key="highlighter" />
         </div>
+
+        <!-- 10. Destroy Blog (Sprite Fusion) -->
+        <div class="pt-3 flex items-center justify-between gap-4">
+          <div class="space-y-0.5">
+            <div class="text-xs font-bold text-read-text-primary">Destroy This Blog</div>
+            <div class="text-[11px] text-read-text-secondary">Interactive arcade destruction game button on articles powered by Spritefusion.</div>
+          </div>
+          <Toggle id="feature-destroyBlog" checked={featuresConfig.destroyBlog ?? featuresConfig.destroyPage ?? true} data-feature-key="destroyBlog" />
+        </div>
       </div>
     </Panel>
   </section>
@@ -256,7 +361,7 @@ const deployTargets = siteConfig.deployTargets || {};
         <button
           type="button"
           id="post-subtab-series"
-          class="px-3 py-1 text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer"
+          class="px-3 py-1 text-read-text-secondary hover:text-read-text-primary hover:bg-read-bg-surface rounded-[2px] cursor-pointer"
         >
           Series Tracks (<span id="count-series">0</span>)
         </button>
@@ -270,6 +375,50 @@ const deployTargets = siteConfig.deployTargets || {};
       <!-- Series Tracks List -->
       <div id="posts-list-series" class="hidden space-y-4">
         <div class="text-xs text-read-text-tertiary italic p-3">Loading series from repository...</div>
+      </div>
+    </Panel>
+
+    <!-- Trash Bin & Soft-Deletion Recovery Panel -->
+    <Panel title="Trash Bin &amp; Soft-Deletion Recovery (.trash/)">
+      <div class="space-y-3">
+        <!-- Trash Header Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-read-border text-xs">
+          <div class="flex items-center gap-2">
+            <span class="text-read-accent font-mono font-bold">[TRASH]</span>
+            <span class="text-read-text-secondary text-[11px]">
+              Soft-deleted posts and audio assets are preserved here for 7 days before auto-purge.
+            </span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span
+              id="trash-count-badge"
+              class="px-2 py-0.5 rounded-[2px] font-mono text-[11px] bg-read-bg-surface border border-read-border text-read-text-tertiary"
+            >
+              0 items
+            </span>
+            <button
+              type="button"
+              id="refresh-trash-btn"
+              class="px-2 py-0.5 text-[11px] font-mono rounded-[2px] bg-read-bg-surface border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent cursor-pointer transition-colors"
+              title="Reload trash bin items"
+            >
+              Refresh
+            </button>
+            <button
+              type="button"
+              id="empty-trash-btn"
+              class="hidden px-2 py-0.5 text-[11px] font-mono rounded-[2px] border border-red-500/40 text-red-400 hover:bg-red-500/10 hover:border-red-500 cursor-pointer transition-colors"
+              title="Permanently remove all items in trash"
+            >
+              Empty All Trash
+            </button>
+          </div>
+        </div>
+
+        <!-- Trash Items List -->
+        <div id="trash-items-list" class="space-y-2">
+          <div class="text-xs text-read-text-tertiary italic p-3">Loading trash bin...</div>
+        </div>
       </div>
     </Panel>
   </section>
@@ -289,44 +438,44 @@ const deployTargets = siteConfig.deployTargets || {};
       </div>
     </div>
 
-    <!-- Operational Status & Security Card (Image 2 Pattern) -->
-    <div class="p-3.5 bg-read-bg-base border border-read-border rounded-[2px] space-y-3">
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-[11px] font-mono">
+    <!-- Operational Status & Security Card (Pattern #1 CornerPanel) -->
+    <CornerPanel title="Deploy Verification & Security" badge="PIPELINE: ACTIVE">
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-[11px] font-mono pt-1">
         <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase">Target Provider</div>
+          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Target Provider</div>
           <div class="text-read-text-primary font-bold mt-0.5">GitHub Pages</div>
         </div>
         <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase">Auth Protocol</div>
+          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Auth Protocol</div>
           <div class="text-read-text-primary font-bold mt-0.5">Device Flow (OAuth)</div>
         </div>
         <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase">Build Target</div>
+          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Build Target</div>
           <div class="text-read-text-primary font-bold mt-0.5">Static dist/</div>
         </div>
         <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase">Pipeline</div>
+          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Pipeline</div>
           <div class="text-read-accent font-bold mt-0.5 truncate">deploy.yml</div>
         </div>
         <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase">Encryption</div>
+          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Encryption</div>
           <div class="text-read-text-primary font-bold mt-0.5">Local Token</div>
         </div>
         <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase">Hosting Tier</div>
+          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Hosting Tier</div>
           <div class="text-read-text-primary font-bold mt-0.5">Edge CDN</div>
         </div>
       </div>
 
-      <!-- Architecture Callout (Image 2 Left-Border Callout) -->
-      <div class="p-2.5 bg-read-bg-surface border-l-2 border-read-accent border border-read-border rounded-[2px] text-[11px] font-mono space-y-1">
+      <!-- Architecture Callout -->
+      <div class="mt-3 p-2.5 bg-read-bg-base/70 border-l-2 border-read-accent border border-read-border/50 rounded-[2px] text-[11px] font-mono space-y-1">
         <div class="text-read-text-primary font-bold">Deploy Verification &amp; Security:</div>
         <div class="text-read-text-secondary leading-relaxed space-y-0.5">
           <div>&gt; Isolated Build: Dashboard excluded from production artifacts</div>
           <div>&gt; Direct Token Exchange: No intermediary auth proxies or logging</div>
         </div>
       </div>
-    </div>
+    </CornerPanel>
 
     <!-- GitHub Device Flow Connection Panel -->
     <Panel title="GitHub Account Connection (Device Flow)">
@@ -349,7 +498,14 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <div id="gh-auth-connected-view" class="hidden space-y-3">
-          <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-3 bg-read-bg-base border border-read-border rounded-[2px]">
+          <div class="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-3 bg-read-bg-base border border-read-border rounded-none">
+            <!-- HUD Box Corner Frame -->
+            <div class="hud-frame" aria-hidden="true">
+              <span class="hud-corner hud-corner-tl text-read-accent"></span>
+              <span class="hud-corner hud-corner-tr text-read-accent"></span>
+              <span class="hud-corner hud-corner-bl text-read-accent"></span>
+              <span class="hud-corner hud-corner-br text-read-accent"></span>
+            </div>
             <div class="flex items-center gap-3">
               <div id="gh-connected-avatar-box" class="w-9 h-9 rounded-full bg-read-bg-surface border border-read-border flex items-center justify-center text-read-accent font-bold overflow-hidden shrink-0">
                 <span id="gh-connected-avatar-fallback">GH</span>
@@ -358,7 +514,7 @@ const deployTargets = siteConfig.deployTargets || {};
               <div>
                 <div class="flex items-center gap-2">
                   <span class="font-bold text-read-text-primary text-sm" id="gh-connected-username">@username</span>
-                  <span class="text-[10px] px-1.5 py-0.2 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold rounded-[2px]">
+                  <span class="text-[10px] px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold rounded-[2px]">
                     ✓ Connected
                   </span>
                 </div>
@@ -383,7 +539,14 @@ const deployTargets = siteConfig.deployTargets || {};
         </p>
 
         <!-- 1. GitHub Pages (Emphasized Target) -->
-        <div class="p-4 border-2 border-read-accent/80 bg-read-bg-surface-raised/40 rounded-[2px] space-y-3 shadow-lg shadow-read-accent/5">
+        <div class="relative p-4 border-2 border-read-accent/80 bg-read-bg-surface-raised/40 rounded-none flex flex-col gap-3 shadow-lg shadow-read-accent/5">
+          <!-- HUD Box Corner Frame (2px border variant) -->
+          <div class="hud-frame-2px" aria-hidden="true">
+            <span class="hud-corner hud-corner-2px hud-corner-tl text-read-accent"></span>
+            <span class="hud-corner hud-corner-2px hud-corner-tr text-read-accent"></span>
+            <span class="hud-corner hud-corner-2px hud-corner-bl text-read-accent"></span>
+            <span class="hud-corner hud-corner-2px hud-corner-br text-read-accent"></span>
+          </div>
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
             <div class="flex items-center gap-2">
               <span class="font-bold text-sm text-read-text-primary">1. GitHub Pages</span>
@@ -435,7 +598,14 @@ const deployTargets = siteConfig.deployTargets || {};
         <!-- 3 External Target Cards Grid: Vercel, Netlify, Cloudflare Pages -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
           <!-- 2. Vercel -->
-          <div class="p-3.5 bg-read-bg-base border border-read-border rounded-[2px] space-y-3 flex flex-col justify-between">
+          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-none flex flex-col justify-between gap-3">
+            <!-- HUD Box Corner Frame -->
+            <div class="hud-frame" aria-hidden="true">
+              <span class="hud-corner hud-corner-tl text-read-accent"></span>
+              <span class="hud-corner hud-corner-tr text-read-accent"></span>
+              <span class="hud-corner hud-corner-bl text-read-accent"></span>
+              <span class="hud-corner hud-corner-br text-read-accent"></span>
+            </div>
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-xs text-read-text-primary">2. Vercel</span>
@@ -466,7 +636,14 @@ const deployTargets = siteConfig.deployTargets || {};
           </div>
 
           <!-- 3. Netlify -->
-          <div class="p-3.5 bg-read-bg-base border border-read-border rounded-[2px] space-y-3 flex flex-col justify-between">
+          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-none flex flex-col justify-between gap-3">
+            <!-- HUD Box Corner Frame -->
+            <div class="hud-frame" aria-hidden="true">
+              <span class="hud-corner hud-corner-tl text-read-accent"></span>
+              <span class="hud-corner hud-corner-tr text-read-accent"></span>
+              <span class="hud-corner hud-corner-bl text-read-accent"></span>
+              <span class="hud-corner hud-corner-br text-read-accent"></span>
+            </div>
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-xs text-read-text-primary">3. Netlify</span>
@@ -497,7 +674,14 @@ const deployTargets = siteConfig.deployTargets || {};
           </div>
 
           <!-- 4. Cloudflare Pages -->
-          <div class="p-3.5 bg-read-bg-base border border-read-border rounded-[2px] space-y-3 flex flex-col justify-between">
+          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-none flex flex-col justify-between gap-3">
+            <!-- HUD Box Corner Frame -->
+            <div class="hud-frame" aria-hidden="true">
+              <span class="hud-corner hud-corner-tl text-read-accent"></span>
+              <span class="hud-corner hud-corner-tr text-read-accent"></span>
+              <span class="hud-corner hud-corner-bl text-read-accent"></span>
+              <span class="hud-corner hud-corner-br text-read-accent"></span>
+            </div>
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-xs text-read-text-primary">4. Cloudflare Pages</span>
@@ -599,7 +783,7 @@ const deployTargets = siteConfig.deployTargets || {};
         <div class="flex items-center justify-between text-xs">
           <div class="flex items-center gap-2">
             <span class="font-bold text-read-text-primary">BYOK API Integrations (Groq Whisper)</span>
-            <span class="text-[10px] text-read-accent px-1.5 py-0.2 border border-read-accent rounded-[2px] font-bold">Tier 2 Audio</span>
+            <span class="text-[10px] text-read-accent px-2 py-0.5 border border-read-accent rounded-[2px] font-bold">Tier 2 Audio</span>
           </div>
           <Button variant="secondary" data-action="save-groq-key">Save Groq Key</Button>
         </div>
@@ -660,63 +844,6 @@ const deployTargets = siteConfig.deployTargets || {};
       </div>
     </Panel>
   </section>
-
-  <!-- 7. Author Profile Identity Section -->
-  <section class="space-y-4">
-    <div class="flex items-center gap-2 pb-2 border-b border-read-border">
-      <span class="text-read-accent font-bold">|</span>
-      <h2 class="text-base font-bold text-read-text-primary">Author Profile Details</h2>
-    </div>
-
-    <Panel title="Author Bio &amp; Coordinates">
-      <div class="space-y-3 text-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label for="prof-author-name" class="text-[11px] text-read-text-secondary">Author Name:</label>
-            <Input id="prof-author-name" value={siteConfig.author} />
-          </div>
-          <div class="space-y-1">
-            <label for="prof-author-handle" class="text-[11px] text-read-text-secondary">Handle (@username):</label>
-            <Input id="prof-author-handle" value={siteConfig.handle} />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label for="prof-author-role" class="text-[11px] text-read-text-secondary">Role / Tagline:</label>
-            <Input id="prof-author-role" value={siteConfig.role} />
-          </div>
-          <div class="space-y-1">
-            <label for="prof-author-email" class="text-[11px] text-read-text-secondary">Email:</label>
-            <Input id="prof-author-email" value={siteConfig.email} />
-          </div>
-        </div>
-
-        <div class="space-y-1">
-          <label for="prof-author-bio" class="text-[11px] text-read-text-secondary">Bio / Description:</label>
-          <textarea
-            id="prof-author-bio"
-            class="w-full h-20 p-2.5 bg-read-bg-base border border-read-border text-xs text-read-text-primary rounded-[2px] focus:border-read-accent focus:outline-none"
-          >{siteConfig.description}</textarea>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label for="prof-author-github" class="text-[11px] text-read-text-secondary">GitHub Profile URL:</label>
-            <Input id="prof-author-github" value={siteConfig.githubUrl} />
-          </div>
-          <div class="space-y-1">
-            <label for="prof-author-twitter" class="text-[11px] text-read-text-secondary">Twitter / X URL:</label>
-            <Input id="prof-author-twitter" value={siteConfig.twitterUrl} />
-          </div>
-        </div>
-
-        <div class="pt-2 flex justify-end">
-          <Button variant="primary" data-action="save-author-profile">Save Author Profile</Button>
-        </div>
-      </div>
-    </Panel>
-  </section>
     </div>
   </div>
 
@@ -771,6 +898,206 @@ const deployTargets = siteConfig.deployTargets || {};
       </div>
     </div>
   </div>
+
+  <!-- Terminal-Style Delete Post Confirmation Query Modal -->
+  <div id="delete-terminal-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 font-mono">
+    <div class="relative bg-read-bg-surface border border-red-500/50 w-full max-w-lg p-5 rounded-none flex flex-col gap-4 shadow-2xl">
+      <!-- HUD Box Corner Frame -->
+      <div class="hud-frame" aria-hidden="true">
+        <span class="hud-corner hud-corner-tl text-red-500"></span>
+        <span class="hud-corner hud-corner-tr text-red-500"></span>
+        <span class="hud-corner hud-corner-bl text-red-500"></span>
+        <span class="hud-corner hud-corner-br text-red-500"></span>
+      </div>
+
+      <!-- Terminal Titlebar -->
+      <div class="flex items-center justify-between pb-2 border-b border-read-border">
+        <div class="flex items-center gap-2 text-xs font-bold text-red-400">
+          <span class="text-red-500 font-mono font-bold">$</span>
+          <span>pomegranate rm --purge</span>
+        </div>
+        <button type="button" id="close-delete-modal-btn" class="text-read-text-tertiary hover:text-read-text-primary font-bold cursor-pointer text-xs" title="Decline (Esc)">✕</button>
+      </div>
+
+      <!-- Target Post Details -->
+      <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] text-xs font-mono space-y-1.5">
+        <div class="text-read-text-tertiary text-[10px] uppercase font-bold tracking-wider"># Target Post Removal</div>
+        <div class="text-read-text-primary font-bold text-sm truncate">
+          <span class="text-read-text-secondary font-normal">Title:</span> <span id="delete-modal-title" class="text-read-accent"></span>
+        </div>
+        <div class="text-read-text-secondary text-[11px] truncate">
+          <span class="text-read-text-tertiary">File:</span> <code id="delete-modal-path" class="text-red-400"></code>
+        </div>
+        <div class="text-[10px] text-read-text-tertiary pt-1.5 border-t border-read-border/50">
+          Action will permanently delete Markdown source, audio (.mp3), subtitle timings (.json), and manifest entries.
+        </div>
+      </div>
+
+      <!-- Terminal Query Prompt -->
+      <div class="space-y-2.5 text-xs font-mono">
+        <div class="flex items-start gap-2 text-amber-400">
+          <span class="font-bold text-sm shrink-0">?</span>
+          <span class="font-semibold leading-relaxed">Are you sure you want to permanently delete this blog and all related assets?</span>
+        </div>
+        <div class="text-read-text-secondary text-[11px] flex items-center gap-1.5 flex-wrap">
+          <span>Enter</span>
+          <kbd class="px-1.5 py-0.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-accent font-bold text-[10px]">y</kbd>
+          <span>to confirm,</span>
+          <kbd class="px-1.5 py-0.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-tertiary font-bold text-[10px]">n</kbd>
+          <span>to decline:</span>
+        </div>
+        <div class="flex items-center gap-2 bg-read-bg-base border border-read-border px-3 py-2 rounded-[2px] focus-within:border-red-500 transition-colors">
+          <span class="text-red-500 font-bold">&gt;</span>
+          <input
+            type="text"
+            id="delete-terminal-input"
+            class="flex-1 bg-transparent text-read-text-primary text-xs focus:outline-none uppercase font-mono placeholder:text-read-text-tertiary"
+            placeholder="Type 'y' to confirm or 'n' to decline..."
+            maxlength="4"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <span id="delete-terminal-hint" class="text-[10px] text-read-text-tertiary font-mono hidden sm:inline">[Press Enter]</span>
+        </div>
+      </div>
+
+      <!-- Terminal Query Actions -->
+      <div class="flex items-center justify-between pt-2 border-t border-read-border text-xs font-mono">
+        <span class="text-[10px] text-read-text-tertiary">[Esc] or [n] = cancel</span>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="delete-modal-decline-btn"
+            class="px-3 py-1.5 bg-read-bg-base border border-read-border hover:border-read-border-strong text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer transition-colors"
+          >
+            [n] Decline
+          </button>
+          <button
+            type="button"
+            id="delete-modal-confirm-btn"
+            class="px-3 py-1.5 bg-red-500/15 border border-red-500/80 hover:bg-red-500/25 text-red-400 font-bold rounded-[2px] cursor-pointer transition-colors"
+          >
+            [y] Confirm Deletion
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Terminal-Style Trash Article Preview Modal -->
+  <div id="trash-preview-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 font-mono">
+    <div class="relative bg-read-bg-base border border-read-border-strong w-full max-w-5xl h-[88vh] flex flex-col rounded-none shadow-2xl overflow-hidden">
+      <!-- HUD Box Corner Frame -->
+      <div class="hud-frame" aria-hidden="true">
+        <span class="hud-corner hud-corner-tl text-read-accent"></span>
+        <span class="hud-corner hud-corner-tr text-read-accent"></span>
+        <span class="hud-corner hud-corner-bl text-read-accent"></span>
+        <span class="hud-corner hud-corner-br text-read-accent"></span>
+      </div>
+
+      <!-- Modal Top Bar -->
+      <div class="p-4 bg-read-bg-surface border-b border-read-border flex items-center justify-between gap-4 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="px-2 py-0.5 text-[10px] font-mono border border-red-500/60 text-red-400 bg-red-500/10 rounded-[2px] font-bold shrink-0">[TRASH PREVIEW]</span>
+          <div class="min-w-0">
+            <h3 id="trash-preview-title" class="text-sm sm:text-base font-bold text-read-text-primary truncate">Preview Trashed Article</h3>
+            <div id="trash-preview-path" class="text-[11px] text-read-text-tertiary truncate">Blogs/...</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            id="close-trash-preview-btn"
+            class="w-7 h-7 flex items-center justify-center bg-read-bg-base border border-read-border hover:border-read-border-strong text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer text-xs transition-colors"
+            title="Close Preview (Esc)"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- Subheader Toolbar: View Tabs, Word Stats & Action Shortcuts -->
+      <div class="px-4 py-2 bg-read-bg-surface/50 border-b border-read-border flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+        <!-- View Mode Switcher -->
+        <div class="flex items-center gap-1.5 p-0.5 bg-read-bg-base border border-read-border rounded-[2px]">
+          <button
+            type="button"
+            id="trash-tab-rendered-btn"
+            class="px-2.5 py-1 text-[11px] font-bold rounded-[2px] bg-read-accent text-read-bg-base cursor-pointer transition-all"
+          >
+            Rendered Preview
+          </button>
+          <button
+            type="button"
+            id="trash-tab-raw-btn"
+            class="px-2.5 py-1 text-[11px] text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer transition-all"
+          >
+            Raw Markdown &amp; Frontmatter
+          </button>
+        </div>
+
+        <!-- Telemetry & Expiration Badges -->
+        <div class="flex items-center gap-2 text-[11px]">
+          <span id="trash-preview-stats" class="text-read-text-secondary font-mono">0 words</span>
+          <span class="text-read-text-tertiary">•</span>
+          <span id="trash-preview-expires" class="text-amber-400 font-mono">Expires in ...</span>
+          <span id="trash-preview-audio-badge" class="hidden px-1.5 py-0.5 text-[9px] font-mono border border-purple-500/50 text-purple-300 bg-purple-500/10 rounded-[2px] font-bold">[Audio Archived]</span>
+        </div>
+
+        <!-- Modal Action Buttons (Restore / Purge) -->
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="trash-modal-restore-btn"
+            class="px-3 py-1 bg-emerald-500/15 border border-emerald-500/80 hover:bg-emerald-500/25 text-emerald-400 font-bold rounded-[2px] text-[11px] cursor-pointer transition-colors"
+            title="Restore this article back to Blogs/"
+          >
+            ⟲ Restore Post
+          </button>
+          <button
+            type="button"
+            id="trash-modal-purge-btn"
+            class="px-3 py-1 bg-red-500/10 border border-red-500/40 hover:border-red-500 hover:bg-red-500/20 text-red-400 rounded-[2px] text-[11px] cursor-pointer transition-colors"
+            title="Permanently remove from disk"
+          >
+            ✕ Purge
+          </button>
+        </div>
+      </div>
+
+      <!-- Preview Body Container -->
+      <div class="relative flex-1 min-h-0 overflow-hidden bg-read-bg-base">
+        <!-- Rendered HTML Pane -->
+        <div
+          id="trash-preview-rendered-body"
+          class="h-full overflow-y-auto p-6 sm:p-8 prose prose-invert max-w-none text-read-text-primary text-[13px] leading-relaxed select-text"
+        >
+          <p class="text-read-text-tertiary italic text-xs">Loading preview...</p>
+        </div>
+
+        <!-- Raw Markdown Pane -->
+        <div
+          id="trash-preview-raw-body"
+          class="hidden h-full overflow-y-auto p-4 sm:p-6 font-mono text-xs text-read-text-secondary select-text whitespace-pre-wrap leading-relaxed bg-read-bg-surface/30"
+        >
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="p-3 bg-read-bg-surface border-t border-read-border flex items-center justify-between text-[11px] text-read-text-tertiary shrink-0">
+        <div>
+          Tip: You can safely read trashed posts without altering their 7-day retention period.
+        </div>
+        <button
+          type="button"
+          id="trash-modal-close-footer-btn"
+          class="px-3 py-1 bg-read-bg-base border border-read-border hover:border-read-border-strong text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer transition-colors"
+        >
+          Close Preview
+        </button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -794,66 +1121,332 @@ const deployTargets = siteConfig.deployTargets || {};
       closeBannerBtn.onclick = () => statusBanner?.classList.add('hidden');
     }
 
-    // 1. Theme and Font Selection
+    // Initialize author profile inputs from stored profile if present
+    try {
+      const rawStoredProfile = localStorage.getItem('pomegranate_profile') || localStorage.getItem('profile_data');
+      if (rawStoredProfile) {
+        const p = JSON.parse(rawStoredProfile);
+        const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
+        const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
+        const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
+        const emailInp = document.getElementById('prof-author-email') as HTMLInputElement | null;
+        const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
+        const githubInp = document.getElementById('prof-author-github') as HTMLInputElement | null;
+        const twitterInp = document.getElementById('prof-author-twitter') as HTMLInputElement | null;
+        const instagramInp = document.getElementById('prof-author-instagram') as HTMLInputElement | null;
+        const facebookInp = document.getElementById('prof-author-facebook') as HTMLInputElement | null;
+        const linkedinInp = document.getElementById('prof-author-linkedin') as HTMLInputElement | null;
+        const youtubeInp = document.getElementById('prof-author-youtube') as HTMLInputElement | null;
+        if (nameInp && p.author) nameInp.value = p.author;
+        if (handleInp && p.handle) handleInp.value = p.handle;
+        if (roleInp && p.role !== undefined) roleInp.value = p.role;
+        if (emailInp && p.email !== undefined) emailInp.value = p.email;
+        if (bioInp && p.description !== undefined) bioInp.value = p.description;
+        if (githubInp && p.githubUrl !== undefined) githubInp.value = p.githubUrl;
+        if (twitterInp && p.twitterUrl !== undefined) twitterInp.value = p.twitterUrl;
+        if (instagramInp && p.instagramUrl !== undefined) instagramInp.value = p.instagramUrl;
+        if (facebookInp && p.facebookUrl !== undefined) facebookInp.value = p.facebookUrl;
+        if (linkedinInp && p.linkedinUrl !== undefined) linkedinInp.value = p.linkedinUrl;
+        if (youtubeInp && p.youtubeUrl !== undefined) youtubeInp.value = p.youtubeUrl;
+      }
+    } catch (_) {}
+
+    // Live persistence: keep typed profile inputs in localStorage draft so nothing is lost on reload or tab switch
+    const authorInputIds = [
+      'prof-author-name',
+      'prof-author-handle',
+      'prof-author-role',
+      'prof-author-email',
+      'prof-author-bio',
+      'prof-author-github',
+      'prof-author-twitter',
+      'prof-author-instagram',
+      'prof-author-facebook',
+      'prof-author-linkedin',
+      'prof-author-youtube',
+    ];
+    authorInputIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('input', () => {
+          try {
+            const currentRaw = localStorage.getItem('pomegranate_profile') || localStorage.getItem('profile_data') || '{}';
+            const p = JSON.parse(currentRaw);
+            const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
+            const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
+            const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
+            const emailInp = document.getElementById('prof-author-email') as HTMLInputElement | null;
+            const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
+            const githubInp = document.getElementById('prof-author-github') as HTMLInputElement | null;
+            const twitterInp = document.getElementById('prof-author-twitter') as HTMLInputElement | null;
+            const instagramInp = document.getElementById('prof-author-instagram') as HTMLInputElement | null;
+            const facebookInp = document.getElementById('prof-author-facebook') as HTMLInputElement | null;
+            const linkedinInp = document.getElementById('prof-author-linkedin') as HTMLInputElement | null;
+            const youtubeInp = document.getElementById('prof-author-youtube') as HTMLInputElement | null;
+
+            if (nameInp) p.author = nameInp.value;
+            if (handleInp) p.handle = handleInp.value;
+            if (roleInp) p.role = roleInp.value;
+            if (emailInp) p.email = emailInp.value;
+            if (bioInp) p.description = bioInp.value;
+            if (githubInp) p.githubUrl = githubInp.value;
+            if (twitterInp) p.twitterUrl = twitterInp.value;
+            if (instagramInp) p.instagramUrl = instagramInp.value;
+            if (facebookInp) p.facebookUrl = facebookInp.value;
+            if (linkedinInp) p.linkedinUrl = linkedinInp.value;
+            if (youtubeInp) p.youtubeUrl = youtubeInp.value;
+            localStorage.setItem('pomegranate_profile', JSON.stringify(p));
+            localStorage.setItem('profile_data', JSON.stringify(p));
+          } catch (_) {}
+        });
+      }
+    });
+
+    // Avatar upload and live preview
+    const avatarDropzone = document.getElementById('avatar-dropzone');
+    const avatarInput = document.getElementById('avatar-file-input') as HTMLInputElement | null;
+    const avatarPreviewImg = document.getElementById('author-avatar-preview') as HTMLImageElement | null;
+    const avatarFallback = document.getElementById('author-avatar-fallback');
+
+    async function handleAvatarUpload(file: File) {
+      if (!file || !file.type.startsWith('image/')) {
+        notify('Please select a valid image file (PNG, JPG, WebP, SVG, GIF)', true);
+        return;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        notify('Image size exceeds 8MB limit', true);
+        return;
+      }
+
+      function cropImageToSquare1x1(file: File, targetDimension = 512): Promise<{ dataUrl: string; filename: string }> {
+        return new Promise((resolve, reject) => {
+          if (file.type === 'image/svg+xml') {
+            const reader = new FileReader();
+            reader.onload = () => resolve({ dataUrl: reader.result as string, filename: file.name });
+            reader.onerror = () => reject(new Error('Failed to read SVG file'));
+            reader.readAsDataURL(file);
+            return;
+          }
+
+          const img = new Image();
+          const objectUrl = URL.createObjectURL(file);
+          img.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+            const canvas = document.createElement('canvas');
+            canvas.width = targetDimension;
+            canvas.height = targetDimension;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              reject(new Error('Canvas 2D context unavailable'));
+              return;
+            }
+
+            const srcW = img.naturalWidth || img.width;
+            const srcH = img.naturalHeight || img.height;
+            const minDim = Math.min(srcW, srcH);
+            const srcX = (srcW - minDim) / 2;
+            const srcY = (srcH - minDim) / 2;
+
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, srcX, srcY, minDim, minDim, 0, 0, targetDimension, targetDimension);
+
+            const isPng = file.type === 'image/png';
+            const outType = isPng ? 'image/png' : 'image/jpeg';
+            const outExt = isPng ? '.png' : '.jpg';
+            const dataUrl = canvas.toDataURL(outType, 0.92);
+            const baseName = file.name.replace(/\.[^/.]+$/, '');
+            resolve({ dataUrl, filename: `${baseName}-1x1${outExt}` });
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error('Failed to load image for 1:1 square crop'));
+          };
+          img.src = objectUrl;
+        });
+      }
+
+      notify('Cropping image to 1:1 square aspect ratio...');
+
+      try {
+        const { dataUrl, filename } = await cropImageToSquare1x1(file, 512);
+        if (avatarPreviewImg) {
+          avatarPreviewImg.src = dataUrl;
+          avatarPreviewImg.classList.remove('hidden');
+        }
+        if (avatarFallback) {
+          avatarFallback.classList.add('hidden');
+        }
+
+        notify('Uploading 1:1 square avatar to repository...');
+        const res = await fetch('/api/upload-logo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            image: dataUrl,
+            filename,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          const timestampedUrl = `${data.url}?t=${Date.now()}`;
+          if (avatarPreviewImg) {
+            avatarPreviewImg.src = timestampedUrl;
+          }
+          document.querySelectorAll('[data-profile-logo-img]').forEach((el) => {
+            (el as HTMLImageElement).src = timestampedUrl;
+            el.classList.remove('hidden');
+          });
+          document.querySelectorAll('[data-profile-logo-fallback]').forEach((el) => {
+            el.classList.add('hidden');
+          });
+          const profileAvatarFallback = document.getElementById('profile-avatar-fallback');
+          if (profileAvatarFallback) profileAvatarFallback.classList.add('hidden');
+
+          try {
+            const currentRaw = localStorage.getItem('pomegranate_profile') || localStorage.getItem('profile_data') || '{}';
+            const p = JSON.parse(currentRaw);
+            p.avatar = data.url;
+            p.logo = data.url;
+
+            // Defensively snapshot any typed text in author fields so nothing gets lost
+            const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
+            const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
+            const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
+            const emailInp = document.getElementById('prof-author-email') as HTMLInputElement | null;
+            const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
+            const githubInp = document.getElementById('prof-author-github') as HTMLInputElement | null;
+            const twitterInp = document.getElementById('prof-author-twitter') as HTMLInputElement | null;
+            const instagramInp = document.getElementById('prof-author-instagram') as HTMLInputElement | null;
+            const facebookInp = document.getElementById('prof-author-facebook') as HTMLInputElement | null;
+            const linkedinInp = document.getElementById('prof-author-linkedin') as HTMLInputElement | null;
+            const youtubeInp = document.getElementById('prof-author-youtube') as HTMLInputElement | null;
+
+            if (nameInp && nameInp.value) p.author = nameInp.value;
+            if (handleInp && handleInp.value) p.handle = handleInp.value;
+            if (roleInp && roleInp.value !== undefined) p.role = roleInp.value;
+            if (emailInp && emailInp.value !== undefined) p.email = emailInp.value;
+            if (bioInp && bioInp.value !== undefined) p.description = bioInp.value;
+            if (githubInp && githubInp.value !== undefined) p.githubUrl = githubInp.value;
+            if (twitterInp && twitterInp.value !== undefined) p.twitterUrl = twitterInp.value;
+            if (instagramInp && instagramInp.value !== undefined) p.instagramUrl = instagramInp.value;
+            if (facebookInp && facebookInp.value !== undefined) p.facebookUrl = facebookInp.value;
+            if (linkedinInp && linkedinInp.value !== undefined) p.linkedinUrl = linkedinInp.value;
+            if (youtubeInp && youtubeInp.value !== undefined) p.youtubeUrl = youtubeInp.value;
+            localStorage.setItem('pomegranate_profile', JSON.stringify(p));
+            localStorage.setItem('profile_data', JSON.stringify(p));
+            window.dispatchEvent(new CustomEvent('pomegranate:profile-updated', { detail: p }));
+          } catch (_) {}
+
+          notify('✔ 1:1 square avatar saved to repository and profile.json!');
+        } else {
+          notify(`Avatar upload failed: ${data.error || 'Server error'}`, true);
+        }
+      } catch (err: any) {
+        notify(`Crop/Upload error: ${err.message}`, true);
+      }
+    }
+
+    if (avatarDropzone && avatarInput) {
+      avatarDropzone.onclick = () => avatarInput.click();
+      avatarInput.onchange = () => {
+        if (avatarInput.files && avatarInput.files[0]) {
+          handleAvatarUpload(avatarInput.files[0]);
+        }
+      };
+
+      avatarDropzone.ondragover = (e) => {
+        e.preventDefault();
+        avatarDropzone.classList.add('border-read-accent', 'bg-read-accent/5');
+      };
+      avatarDropzone.ondragleave = () => {
+        avatarDropzone.classList.remove('border-read-accent', 'bg-read-accent/5');
+      };
+      avatarDropzone.ondrop = (e) => {
+        e.preventDefault();
+        avatarDropzone.classList.remove('border-read-accent', 'bg-read-accent/5');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleAvatarUpload(e.dataTransfer.files[0]);
+        }
+      };
+    }
+
+    // 1. Theme Selection
     const themeCards = document.querySelectorAll('.theme-card');
-    const fontCards = document.querySelectorAll('.font-card');
 
     function highlightActiveThemeAndFont() {
-      let currentTheme = document.documentElement.getAttribute('data-theme') || localStorage.getItem('pomegranate_theme');
+      let currentTheme =
+        localStorage.getItem('theme-pack') ||
+        localStorage.getItem('pomegranate_theme') ||
+        document.documentElement.getAttribute('data-theme');
       if (!currentTheme) {
         const legacyTheme = localStorage.getItem('blogly_theme');
         if (legacyTheme) {
           currentTheme = legacyTheme === 'blogly' ? 'pomegranate' : legacyTheme;
           try {
             localStorage.setItem('pomegranate_theme', currentTheme);
+            localStorage.setItem('theme-pack', currentTheme);
             localStorage.removeItem('blogly_theme');
           } catch {}
         }
       }
       if (!currentTheme) currentTheme = 'pomegranate';
 
-      let currentFont = document.documentElement.getAttribute('data-font') || localStorage.getItem('pomegranate_font');
-      if (!currentFont) {
-        const legacyFont = localStorage.getItem('blogly_font');
-        if (legacyFont) {
-          currentFont = legacyFont === 'monocraft' ? 'consolas' : legacyFont;
-          try {
-            localStorage.setItem('pomegranate_font', currentFont);
-            localStorage.removeItem('blogly_font');
-          } catch {}
-        }
-      }
-      if (!currentFont) currentFont = 'consolas';
-
       themeCards.forEach((c) => {
         const id = c.getAttribute('data-theme-id');
-        if (id === currentTheme) {
-          c.classList.add('border-read-accent', 'ring-1', 'ring-read-accent');
-        } else {
-          c.classList.remove('border-read-accent', 'ring-1', 'ring-read-accent');
-        }
-      });
+        const isActive = id === currentTheme;
+        const badge = c.querySelector('.theme-active-badge');
+        const check = c.querySelector('.theme-check-icon');
+        const footer = c.querySelector('.theme-active-footer');
+        const hudCorners = c.querySelectorAll('.hud-corner');
 
-      fontCards.forEach((c) => {
-        const id = c.getAttribute('data-font-id');
-        if (id === currentFont) {
-          c.classList.add('border-read-accent', 'ring-1', 'ring-read-accent');
+        if (isActive) {
+          c.classList.add('border-read-accent', 'bg-read-accent/10', 'is-active-theme');
+          c.classList.remove('border-read-border', 'bg-read-bg-base');
+          (c as HTMLElement).style.outline = '2px solid var(--read-accent)';
+          (c as HTMLElement).style.outlineOffset = '-1px';
+          c.setAttribute('aria-selected', 'true');
+          if (badge) badge.classList.remove('hidden');
+          if (check) check.classList.remove('hidden');
+          if (footer) footer.classList.remove('hidden');
+          hudCorners.forEach((hc) => {
+            (hc as HTMLElement).style.opacity = '1';
+          });
         } else {
-          c.classList.remove('border-read-accent', 'ring-1', 'ring-read-accent');
+          c.classList.remove('border-read-accent', 'bg-read-accent/10', 'is-active-theme');
+          c.classList.add('border-read-border', 'bg-read-bg-base');
+          (c as HTMLElement).style.outline = 'none';
+          (c as HTMLElement).style.outlineOffset = '0px';
+          c.setAttribute('aria-selected', 'false');
+          if (badge) badge.classList.add('hidden');
+          if (check) check.classList.add('hidden');
+          if (footer) footer.classList.add('hidden');
+          hudCorners.forEach((hc) => {
+            (hc as HTMLElement).style.opacity = '0.4';
+          });
         }
       });
     }
 
     highlightActiveThemeAndFont();
 
+    window.addEventListener('theme-pack-change', () => {
+      highlightActiveThemeAndFont();
+    });
+
     themeCards.forEach((card) => {
-      card.addEventListener('click', async () => {
+      card.addEventListener('click', async (e) => {
+        e.preventDefault();
         const themeId = card.getAttribute('data-theme-id') || 'pomegranate';
         document.documentElement.setAttribute('data-theme', themeId);
-        localStorage.setItem('pomegranate_theme', themeId);
-        localStorage.removeItem('blogly_theme');
+        try {
+          localStorage.setItem('theme-pack', themeId);
+          localStorage.setItem('pomegranate_theme', themeId);
+          localStorage.removeItem('blogly_theme');
+        } catch {}
         highlightActiveThemeAndFont();
         notify(`Switched theme to ${themeId}.`);
+        window.dispatchEvent(new CustomEvent('theme-pack-change', { detail: { theme: themeId } }));
 
         const currentFont = document.documentElement.getAttribute('data-font') || localStorage.getItem('pomegranate_font') || 'consolas';
         try {
@@ -861,26 +1454,6 @@ const deployTargets = siteConfig.deployTargets || {};
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ appearance: { theme: themeId, font: currentFont } }),
-          });
-        } catch {}
-      });
-    });
-
-    fontCards.forEach((card) => {
-      card.addEventListener('click', async () => {
-        const fontId = card.getAttribute('data-font-id') || 'consolas';
-        document.documentElement.setAttribute('data-font', fontId);
-        localStorage.setItem('pomegranate_font', fontId);
-        localStorage.removeItem('blogly_font');
-        highlightActiveThemeAndFont();
-        notify(`Switched typography font to ${fontId}.`);
-
-        const currentTheme = document.documentElement.getAttribute('data-theme') || localStorage.getItem('pomegranate_theme') || 'pomegranate';
-        try {
-          await fetch('/api/save-profile', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ appearance: { theme: currentTheme, font: fontId } }),
           });
         } catch {}
       });
@@ -922,6 +1495,11 @@ const deployTargets = siteConfig.deployTargets || {};
           map = JSON.parse(localStorage.getItem('pomegranate_features') || localStorage.getItem('blogly_features') || '{}');
         } catch {}
         map[key] = enabled;
+        if (key === 'destroyBlog') {
+          map['destroyPage'] = enabled;
+        } else if (key === 'destroyPage') {
+          map['destroyBlog'] = enabled;
+        }
         localStorage.setItem('pomegranate_features', JSON.stringify(map));
         localStorage.removeItem('blogly_features');
 
@@ -1006,8 +1584,16 @@ const deployTargets = siteConfig.deployTargets || {};
         const standalonePosts = blogs.filter((b: any) => b.type === 'standalone');
         const seriesPosts = blogs.filter((b: any) => b.type === 'series');
 
+        const seriesGroup: Record<string, any[]> = {};
+        seriesPosts.forEach((p: any) => {
+          const sName = p.seriesName || p.series || 'general';
+          if (!seriesGroup[sName]) seriesGroup[sName] = [];
+          seriesGroup[sName].push(p);
+        });
+        const seriesNames = Object.keys(seriesGroup);
+
         if (countStandaloneEl) countStandaloneEl.textContent = String(standalonePosts.length);
-        if (countSeriesEl) countSeriesEl.textContent = String(seriesPosts.length);
+        if (countSeriesEl) countSeriesEl.textContent = String(data.metrics?.totalSeries ?? seriesNames.length);
 
         const escapeHtml = (str: any) =>
           String(str || '')
@@ -1023,17 +1609,31 @@ const deployTargets = siteConfig.deployTargets || {};
             standaloneListEl.innerHTML = '<div class="text-xs text-read-text-tertiary p-3">No standalone articles found in Blogs/standalone/.</div>';
           } else {
             standaloneListEl.innerHTML = standalonePosts.map((p: any) => `
-              <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] flex items-center justify-between gap-3 text-xs">
-                <div class="space-y-0.5 truncate">
-                  <div class="font-bold text-read-text-primary truncate">${escapeHtml(p.title)}</div>
-                  <div class="text-[11px] text-read-text-tertiary truncate"><code>${escapeHtml(p.relPath)}</code> · ${escapeHtml(p.date || 'Unpublished')}</div>
+              <details class="group/row bg-read-bg-base border border-read-border rounded-[2px] text-xs transition-colors">
+                <summary class="p-3 flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden select-none hover:bg-read-bg-surface-raised/40 transition-colors">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-read-text-tertiary text-[10px] transition-transform group-open/row:rotate-90 inline-block shrink-0">▶</span>
+                    <span class="font-bold text-read-text-primary hover:text-read-accent transition-colors truncate">${escapeHtml(p.title)}</span>
+                    ${p.draft ? `<span class="px-1.5 py-0.5 text-[10px] font-mono border border-amber-500/70 text-amber-400 bg-amber-500/10 rounded-[2px] shrink-0 font-bold">[DRAFT]</span>` : ''}
+                    ${p.status === 'needs-attention' ? `<span class="px-1.5 py-0.5 text-[9px] font-mono border border-red-500/70 text-red-400 bg-red-500/10 rounded-[2px] shrink-0 font-bold" title="${escapeHtml(p.statusReason || '')}">[NEEDS ATTENTION]</span>` : ''}
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full ${p.draft ? 'bg-amber-400' : 'bg-emerald-400'} inline-block shrink-0" title="${p.draft ? 'Buffer Status: Draft (Local Staging Only)' : 'Buffer Status: Published'}"></span>
+                    <span class="text-[11px] text-read-text-tertiary hidden sm:inline font-mono">${escapeHtml(p.date || 'Unpublished')}</span>
+                    <div class="flex items-center gap-1.5 ml-2">
+                      <a href="${escapeHtml(p.url)}" target="_blank" class="px-2 py-0.5 bg-read-bg-surface border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] text-[11px]">View</a>
+                      <button type="button" data-edit-post="${escapeHtml(p.relPath)}" class="px-2 py-0.5 bg-read-bg-surface border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] text-[11px] cursor-pointer">Edit</button>
+                      <button type="button" data-delete-post="${escapeHtml(p.relPath)}" data-post-title="${escapeHtml(p.title)}" class="px-2 py-0.5 bg-read-bg-surface border border-red-500/30 hover:border-red-500 text-red-400 rounded-[2px] text-[11px] cursor-pointer">Delete</button>
+                    </div>
+                  </div>
+                </summary>
+                <div class="p-3 bg-read-bg-surface/60 border-t border-read-border/40 space-y-2 text-[11px] font-mono">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-read-text-secondary">
+                    <div><span class="text-[10px] text-read-text-tertiary uppercase">File Path:</span> <code class="text-read-accent block truncate">${escapeHtml(p.relPath)}</code></div>
+                    <div><span class="text-[10px] text-read-text-tertiary uppercase">Status:</span> ${p.status === 'needs-attention' ? `<span class="text-red-400 font-bold">${escapeHtml(p.statusReason || 'Needs Attention')}</span>` : '<span class="text-emerald-400 font-bold">Synchronized in local repository</span>'}</div>
+                  </div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <a href="${escapeHtml(p.url)}" target="_blank" class="px-2 py-1 bg-read-bg-surface border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] text-[11px]">View</a>
-                  <button type="button" data-edit-post="${escapeHtml(p.relPath)}" class="px-2 py-1 bg-read-bg-surface border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] text-[11px] cursor-pointer">Edit</button>
-                  <button type="button" data-delete-post="${escapeHtml(p.relPath)}" data-post-title="${escapeHtml(p.title)}" class="px-2 py-1 bg-read-bg-surface border border-red-500/30 hover:border-red-500 text-red-400 rounded-[2px] text-[11px] cursor-pointer">Delete</button>
-                </div>
-              </div>
+              </details>
             `).join('');
           }
         }
@@ -1063,6 +1663,7 @@ const deployTargets = siteConfig.deployTargets || {};
                       <div class="p-2 bg-read-bg-surface border border-read-border/70 rounded-[2px] flex items-center justify-between gap-2" data-series-file="${escapeHtml(ep.filename)}" data-ep-idx="${idx}">
                         <div class="truncate text-read-text-primary text-[11px]">
                           <span class="text-read-accent font-bold">[Ep ${ep.episode || idx + 1}]</span> ${escapeHtml(ep.title)}
+                          ${ep.draft ? `<span class="px-1.5 py-0.5 text-[9px] font-mono border border-amber-500/70 text-amber-400 bg-amber-500/10 rounded-[2px] ml-1 font-bold">[DRAFT]</span>` : ''}
                         </div>
                         <div class="flex items-center gap-1 shrink-0">
                           <button type="button" data-reorder-up="${escapeHtml(sName)}" data-file="${escapeHtml(ep.filename)}" class="px-1.5 py-0.5 bg-read-bg-base border border-read-border text-read-text-secondary hover:text-read-accent cursor-pointer ${idx === 0 ? 'opacity-30 pointer-events-none' : ''}">↑</button>
@@ -1083,17 +1684,51 @@ const deployTargets = siteConfig.deployTargets || {};
 
     loadPostsList();
 
+    // Prevent summary toggle on action buttons and links in standalone list
+    if (standaloneListEl) {
+      standaloneListEl.addEventListener('click', (e) => {
+        const target = e.target as HTMLElement;
+        const link = target.closest('a');
+        if (link && target.closest('summary')) {
+          e.preventDefault();
+          const href = link.getAttribute('href');
+          if (href) window.open(href, link.target || '_blank');
+          return;
+        }
+        const actionBtn = target.closest('[data-edit-post], [data-delete-post]');
+        if (actionBtn && target.closest('summary')) {
+          e.preventDefault();
+        }
+      });
+    }
+
+    // Auto-refresh posts list whenever a blog is saved or updated in FileUploadTab
+    // Auto-refresh posts and trash lists whenever a blog is saved or updated in FileUploadTab
+    window.addEventListener('pomegranate:blog-updated', () => {
+      loadPostsList();
+      loadTrashList();
+    });
+    if ((import.meta as any).hot) {
+      (import.meta as any).hot.on('pomegranate:posts-changed', () => {
+        loadPostsList();
+        loadTrashList();
+      });
+    }
+
     if (subtabStandaloneBtn && subtabSeriesBtn && standaloneListEl && seriesListEl) {
+      const activeSubtabClass = 'px-3 py-1 font-bold rounded-[2px] bg-read-accent text-read-bg-base cursor-pointer';
+      const inactiveSubtabClass = 'px-3 py-1 text-read-text-secondary hover:text-read-text-primary hover:bg-read-bg-surface rounded-[2px] cursor-pointer';
+
       subtabStandaloneBtn.onclick = () => {
-        subtabStandaloneBtn.className = 'px-3 py-1 font-bold rounded-[2px] bg-read-accent text-read-bg-base cursor-pointer';
-        subtabSeriesBtn.className = 'px-3 py-1 text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer';
+        subtabStandaloneBtn.className = activeSubtabClass;
+        subtabSeriesBtn.className = inactiveSubtabClass;
         standaloneListEl.classList.remove('hidden');
         seriesListEl.classList.add('hidden');
       };
 
       subtabSeriesBtn.onclick = () => {
-        subtabSeriesBtn.className = 'px-3 py-1 font-bold rounded-[2px] bg-read-accent text-read-bg-base cursor-pointer';
-        subtabStandaloneBtn.className = 'px-3 py-1 text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer';
+        subtabSeriesBtn.className = activeSubtabClass;
+        subtabStandaloneBtn.className = inactiveSubtabClass;
         seriesListEl.classList.remove('hidden');
         standaloneListEl.classList.add('hidden');
       };
@@ -1105,6 +1740,7 @@ const deployTargets = siteConfig.deployTargets || {};
       const downBtn = (e.target as HTMLElement).closest('[data-reorder-down]');
       const btn = upBtn || downBtn;
       if (!btn) return;
+      e.preventDefault();
 
       const sName = btn.getAttribute('data-reorder-up') || btn.getAttribute('data-reorder-down');
       const filename = btn.getAttribute('data-file');
@@ -1146,50 +1782,160 @@ const deployTargets = siteConfig.deployTargets || {};
       }
     });
 
-    // Delete post handler
-    document.addEventListener('click', async (e) => {
-      const btn = (e.target as HTMLElement).closest('[data-delete-post]');
-      if (!btn) return;
-      const relPath = btn.getAttribute('data-delete-post');
-      const title = btn.getAttribute('data-post-title') || 'this post';
-      if (!relPath) return;
+    // Terminal Delete Post Query Modal logic
+    let pendingDeletePath = '';
+    let pendingDeleteTitle = '';
 
-      if (!confirm(`Are you sure you want to delete "${title}" (${relPath})? This action removes the file from repository.`)) {
-        return;
+    const deleteModal = document.getElementById('delete-terminal-modal');
+    const deleteModalTitle = document.getElementById('delete-modal-title');
+    const deleteModalPath = document.getElementById('delete-modal-path');
+    const deleteTerminalInput = document.getElementById('delete-terminal-input') as HTMLInputElement | null;
+    const deleteConfirmBtn = document.getElementById('delete-modal-confirm-btn');
+    const deleteDeclineBtn = document.getElementById('delete-modal-decline-btn');
+    const closeDeleteModalBtn = document.getElementById('close-delete-modal-btn');
+
+    function openDeleteModal(relPath: string, title: string) {
+      if (!deleteModal) return;
+      pendingDeletePath = relPath;
+      pendingDeleteTitle = title;
+      if (deleteModalTitle) deleteModalTitle.textContent = title;
+      if (deleteModalPath) deleteModalPath.textContent = relPath;
+      if (deleteTerminalInput) deleteTerminalInput.value = '';
+      deleteModal.classList.remove('hidden');
+      setTimeout(() => {
+        deleteTerminalInput?.focus();
+      }, 50);
+    }
+
+    function closeDeleteModal() {
+      if (!deleteModal) return;
+      deleteModal.classList.add('hidden');
+      pendingDeletePath = '';
+      pendingDeleteTitle = '';
+      if (deleteTerminalInput) deleteTerminalInput.value = '';
+    }
+
+    async function executeBlogDeletion() {
+      if (!pendingDeletePath) return;
+      const relPath = pendingDeletePath;
+      const title = pendingDeleteTitle;
+
+      if (deleteConfirmBtn) {
+        deleteConfirmBtn.setAttribute('disabled', 'true');
+        deleteConfirmBtn.textContent = 'Purging...';
       }
 
       try {
+        notify(`Purging "${title}" and all related assets...`);
         const res = await fetch('/api/delete-blog', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ relPath }),
         });
         const data = await res.json();
+        closeDeleteModal();
+
         if (res.ok && data.success) {
-          notify(data.message || `Deleted ${relPath}`);
-          loadPostsList();
+          notify(data.message || `Deleted "${title}": Markdown source, audio (.mp3), subtitle timings (.json) and manifest entries removed.`);
+          await loadPostsList();
+          await loadTrashList();
+          window.dispatchEvent(new CustomEvent('pomegranate:blog-updated', { detail: { relPath, deleted: true } }));
         } else {
-          notify(`Delete error: ${data.error || 'Failed to delete'}`, true);
+          notify(`Delete error: ${data.error || 'Failed to delete blog'}`, true);
         }
       } catch (err: any) {
+        closeDeleteModal();
         notify(`Delete error: ${err.message}`, true);
+      } finally {
+        if (deleteConfirmBtn) {
+          deleteConfirmBtn.removeAttribute('disabled');
+          deleteConfirmBtn.textContent = '[y] Confirm Deletion';
+        }
       }
+    }
+
+    if (deleteConfirmBtn) deleteConfirmBtn.onclick = executeBlogDeletion;
+    if (deleteDeclineBtn) deleteDeclineBtn.onclick = closeDeleteModal;
+    if (closeDeleteModalBtn) closeDeleteModalBtn.onclick = closeDeleteModal;
+
+    if (deleteModal) {
+      deleteModal.addEventListener('click', (e) => {
+        if (e.target === deleteModal) closeDeleteModal();
+      });
+    }
+
+    if (deleteTerminalInput) {
+      deleteTerminalInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const val = deleteTerminalInput.value.trim().toLowerCase();
+          if (val === 'y' || val === 'yes') {
+            executeBlogDeletion();
+          } else if (val === 'n' || val === 'no') {
+            closeDeleteModal();
+          }
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeDeleteModal();
+        }
+      });
+
+      deleteTerminalInput.addEventListener('input', () => {
+        const val = deleteTerminalInput.value.trim().toLowerCase();
+        if (val === 'y') {
+          executeBlogDeletion();
+        } else if (val === 'n') {
+          closeDeleteModal();
+        }
+      });
+    }
+
+    // Modal global keyboard shortcuts: y/Y = confirm, n/N/Esc = decline
+    document.addEventListener('keydown', (e) => {
+      if (!deleteModal || deleteModal.classList.contains('hidden')) return;
+      if (e.key === 'Escape' || e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        closeDeleteModal();
+      } else if (e.key === 'y' || e.key === 'Y') {
+        if (document.activeElement !== deleteTerminalInput) {
+          e.preventDefault();
+          executeBlogDeletion();
+        }
+      }
+    });
+
+    // Delete post trigger from list
+    document.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('[data-delete-post]');
+      if (!btn) return;
+      e.preventDefault();
+      const relPath = btn.getAttribute('data-delete-post');
+      const title = btn.getAttribute('data-post-title') || 'this post';
+      if (!relPath) return;
+
+      openDeleteModal(relPath, title);
     });
 
     // Edit post in FileUploadTab
     document.addEventListener('click', async (e) => {
       const btn = (e.target as HTMLElement).closest('[data-edit-post]');
       if (!btn) return;
+      e.preventDefault();
       const relPath = btn.getAttribute('data-edit-post');
       if (!relPath) return;
 
       try {
+        notify(`Loading ${relPath}...`);
         const res = await fetch(`/api/get-blog?relPath=${encodeURIComponent(relPath)}`);
         const data = await res.json();
         if (res.ok && data.success) {
           // Switch to File Upload Tab
-          const uploadTabTrigger = (document.querySelector('[data-tab-id="file-upload"]') || document.querySelector('[data-tab-target="file-upload"]')) as HTMLElement | null;
-          if (uploadTabTrigger) uploadTabTrigger.click();
+          if (typeof (window as any).switchDashboardTab === 'function') {
+            (window as any).switchDashboardTab('file-upload');
+          } else {
+            const uploadTabTrigger = (document.querySelector('[data-tab-id="file-upload"]') || document.querySelector('[data-tab-target="file-upload"]')) as HTMLElement | null;
+            if (uploadTabTrigger) uploadTabTrigger.click();
+          }
 
           const rawInput = document.getElementById('raw-markdown-input') as HTMLTextAreaElement | null;
           const filenameInp = document.getElementById('meta-filename') as HTMLInputElement | null;
@@ -1200,22 +1946,34 @@ const deployTargets = siteConfig.deployTargets || {};
 
           if (rawInput) {
             rawInput.value = data.content || '';
-            rawInput.dispatchEvent(new Event('input'));
+            rawInput.setAttribute('data-editing-relpath', relPath);
+            if (data.mtime) {
+              rawInput.setAttribute('data-editing-mtime', String(data.mtime));
+            } else {
+              rawInput.removeAttribute('data-editing-mtime');
+            }
+            rawInput.dispatchEvent(new Event('input', { bubbles: true }));
           }
-          if (filenameInp && data.filename) {
-            filenameInp.value = data.filename;
+          if (filenameInp) {
+            filenameInp.value = data.filename || '';
+            filenameInp.dispatchEvent(new Event('input', { bubbles: true }));
           }
-          if (titleInp && data.title) {
-            titleInp.value = data.title;
+          if (titleInp) {
+            titleInp.value = data.title || '';
+            titleInp.dispatchEvent(new Event('input', { bubbles: true }));
           }
-          if (descInp && data.description) {
-            descInp.value = data.description;
+          if (descInp) {
+            descInp.value = data.description || '';
           }
-          if (tagsInp && data.tags) {
-            tagsInp.value = Array.isArray(data.tags) ? data.tags.join(', ') : data.tags;
+          if (tagsInp) {
+            tagsInp.value = Array.isArray(data.tags) ? data.tags.join(', ') : (data.tags || '');
           }
-          if (dateInp && data.pubDate) {
-            dateInp.value = String(data.pubDate).split('T')[0];
+          if (dateInp) {
+            dateInp.value = data.pubDate ? String(data.pubDate).split('T')[0] : new Date().toISOString().split('T')[0];
+          }
+          const draftInp = document.getElementById('meta-draft') as HTMLInputElement | null;
+          if (draftInp) {
+            draftInp.checked = Boolean(data.draft);
           }
 
           if (data.isSeries || relPath.startsWith('Blogs/series/')) {
@@ -1224,19 +1982,503 @@ const deployTargets = siteConfig.deployTargets || {};
             const seriesNameInp = document.getElementById('meta-series-name') as HTMLInputElement | null;
             const seriesPartInp = document.getElementById('meta-series-part') as HTMLInputElement | null;
             const seriesTotalInp = document.getElementById('meta-series-total') as HTMLInputElement | null;
-            if (seriesNameInp && data.seriesName) seriesNameInp.value = data.seriesName;
+            if (seriesNameInp && data.seriesName) {
+              seriesNameInp.value = data.seriesName;
+              seriesNameInp.dispatchEvent(new Event('input', { bubbles: true }));
+            }
             if (seriesPartInp && data.seriesPart) seriesPartInp.value = String(data.seriesPart);
             if (seriesTotalInp && data.seriesTotal) seriesTotalInp.value = String(data.seriesTotal);
           } else {
             const trackStandaloneBtn = document.getElementById('track-standalone-btn');
             if (trackStandaloneBtn) trackStandaloneBtn.click();
           }
+
+          // Update alert banner in FileUploadTab
+          const uploadAlertText = document.getElementById('upload-alert-text');
+          const uploadAlertBanner = document.getElementById('upload-alert-banner');
+          if (uploadAlertText && uploadAlertBanner) {
+            uploadAlertText.textContent = `Loaded "${data.filename}" for editing. Modify content or metadata and click "Save Post".`;
+            uploadAlertBanner.classList.remove('hidden', 'bg-red-500/10', 'border-red-500', 'text-red-400');
+            uploadAlertBanner.classList.add('bg-read-accent/10', 'border-read-accent', 'text-read-accent');
+          }
+
+          window.scrollTo({ top: 0, behavior: 'smooth' });
           notify(`Loaded ${relPath} into split editor.`);
+        } else {
+          notify(`Could not load post: ${data.error || 'Failed to fetch article'}`, true);
         }
       } catch (err: any) {
         notify(`Could not load post: ${err.message}`, true);
       }
     });
+    // ==========================================
+    // Trash Management (.trash/ buffer) Controller
+    // ==========================================
+    const trashListEl = document.getElementById('trash-items-list');
+    const trashCountBadgeEl = document.getElementById('trash-count-badge');
+    const emptyTrashBtn = document.getElementById('empty-trash-btn');
+    const refreshTrashBtn = document.getElementById('refresh-trash-btn');
+
+    function formatTimeAgo(ts: number): string {
+      const now = Date.now();
+      const diffSec = Math.floor((now - ts) / 1000);
+      if (diffSec < 60) return 'Just now';
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `${diffMin}m ago`;
+      const diffHours = Math.floor(diffMin / 60);
+      if (diffHours < 24) return `${diffHours}h ago`;
+      const diffDays = Math.floor(diffHours / 24);
+      return `${diffDays}d ago`;
+    }
+
+    function formatExpiration(expiresAt: number): { text: string; isExpired: boolean } {
+      const now = Date.now();
+      const diffMs = expiresAt - now;
+      if (diffMs <= 0) {
+        return { text: 'Expired (due for purge)', isExpired: true };
+      }
+      const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
+      const days = Math.floor(totalHours / 24);
+      const hours = totalHours % 24;
+      return { text: `Expires in ${days}d ${hours}h`, isExpired: false };
+    }
+
+    async function loadTrashList() {
+      if (!trashListEl) return;
+      try {
+        const res = await fetch('/api/list-trash');
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          trashListEl.innerHTML = `<div class="text-xs text-red-400 p-3">Failed to load trash: ${data.error || 'Server error'}</div>`;
+          return;
+        }
+
+        const entries: any[] = data.entries || [];
+        if (trashCountBadgeEl) {
+          trashCountBadgeEl.textContent = `${entries.length} ${entries.length === 1 ? 'item' : 'items'}`;
+        }
+
+        if (emptyTrashBtn) {
+          if (entries.length > 0) {
+            emptyTrashBtn.classList.remove('hidden');
+          } else {
+            emptyTrashBtn.classList.add('hidden');
+          }
+        }
+
+        const escapeHtml = (str: any) =>
+          String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+
+        if (entries.length === 0) {
+          trashListEl.innerHTML = `
+            <div class="p-4 bg-read-bg-base border border-read-border/70 rounded-[2px] text-center space-y-1">
+              <div class="font-mono text-xs text-read-text-secondary font-bold">[TRASH EMPTY]</div>
+              <div class="text-[11px] text-read-text-tertiary">The trash buffer is currently empty. Deleted articles and audio are kept here for 7 days before permanent removal.</div>
+            </div>
+          `;
+          return;
+        }
+
+        trashListEl.innerHTML = entries.map((entry) => {
+          const timeAgo = formatTimeAgo(entry.trashedAt);
+          const exp = formatExpiration(entry.expiresAt);
+          return `
+            <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors hover:border-read-border-focus" data-trash-entry="${escapeHtml(entry.id)}">
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-1.5 py-0.5 text-[10px] font-mono border border-red-500/60 text-red-400 bg-red-500/10 rounded-[2px] font-bold">[TRASHED]</span>
+                  <span class="font-bold text-read-text-primary text-sm truncate">${escapeHtml(entry.title)}</span>
+                  ${entry.hasAudio ? `<span class="px-1.5 py-0.5 text-[9px] font-mono border border-purple-500/50 text-purple-300 bg-purple-500/10 rounded-[2px] font-bold">[Audio Archived]</span>` : ''}
+                </div>
+                <div class="flex items-center gap-2 text-[11px] font-mono text-read-text-tertiary flex-wrap">
+                  <span>Path: <code class="text-read-accent">${escapeHtml(entry.originalRelPath)}</code></span>
+                  <span>•</span>
+                  <span>Deleted: ${timeAgo}</span>
+                  <span>•</span>
+                  <span class="${exp.isExpired ? 'text-red-400 font-bold' : 'text-amber-400 font-bold'}">${exp.text}</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  data-preview-trash-id="${escapeHtml(entry.id)}"
+                  data-trash-title="${escapeHtml(entry.title)}"
+                  class="px-2.5 py-1 bg-read-bg-surface border border-read-border hover:border-read-accent text-read-text-primary hover:text-read-accent rounded-[2px] text-[11px] font-mono font-medium cursor-pointer transition-colors"
+                  title="Read archived Markdown in preview modal"
+                >
+                  👁 Preview
+                </button>
+                <button
+                  type="button"
+                  data-restore-trash-id="${escapeHtml(entry.id)}"
+                  data-trash-title="${escapeHtml(entry.title)}"
+                  class="px-2.5 py-1 bg-read-bg-surface border border-emerald-500/40 hover:border-emerald-500 text-emerald-400 hover:bg-emerald-500/10 rounded-[2px] text-[11px] font-mono font-bold cursor-pointer transition-colors"
+                  title="Restore this article back to Blogs/"
+                >
+                  ⟲ Restore
+                </button>
+                <button
+                  type="button"
+                  data-purge-trash-id="${escapeHtml(entry.id)}"
+                  data-trash-title="${escapeHtml(entry.title)}"
+                  class="px-2.5 py-1 bg-read-bg-surface border border-red-500/30 hover:border-red-500 text-red-400 hover:bg-red-500/10 rounded-[2px] text-[11px] font-mono cursor-pointer transition-colors"
+                  title="Permanently remove this file from disk"
+                >
+                  ✕ Purge
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err: any) {
+        if (trashListEl) {
+          trashListEl.innerHTML = `<div class="text-xs text-red-400 p-3">Error fetching trash: ${err.message}</div>`;
+        }
+      }
+    }
+
+    loadTrashList();
+
+    if (refreshTrashBtn) {
+      refreshTrashBtn.onclick = () => {
+        loadTrashList();
+      };
+    }
+
+    if (emptyTrashBtn) {
+      emptyTrashBtn.onclick = async () => {
+        if (!confirm('Are you sure you want to permanently delete ALL items in the trash buffer? This cannot be undone.')) {
+          return;
+        }
+        try {
+          notify('Emptying trash buffer...');
+          const res = await fetch('/api/empty-trash', { method: 'POST' });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            notify(data.message || 'Trash emptied.');
+            loadTrashList();
+          } else {
+            notify(`Failed to empty trash: ${data.error || 'Server error'}`, true);
+          }
+        } catch (err: any) {
+          notify(`Empty trash error: ${err.message}`, true);
+        }
+      };
+    }
+    // Markdown rendering helper for Trash Preview
+    function renderMarkdownToHtml(markdown: string): string {
+      if (!markdown || !markdown.trim()) {
+        return '<p class="text-read-text-tertiary italic text-xs">No content in this writeup.</p>';
+      }
+
+      // Strip frontmatter if present
+      let content = markdown;
+      if (content.startsWith('---')) {
+        const endFm = content.indexOf('---', 3);
+        if (endFm !== -1) {
+          content = content.slice(endFm + 3).trim();
+        }
+      }
+
+      const esc = (str: string) =>
+        str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+      // Handle code blocks first
+      const codeBlocks: string[] = [];
+      content = content.replace(/```([a-zA-Z0-9_-]*)\r?\n([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = codeBlocks.length;
+        const langBadge = lang ? `<span class="text-xs text-read-accent font-mono block pb-1 border-b border-read-border mb-2">${esc(lang)}</span>` : '';
+        codeBlocks.push(
+          `<pre class="bg-read-bg-surface border border-read-border p-3.5 my-3 rounded-[2px] overflow-x-auto text-xs font-mono">${langBadge}<code>${esc(code.trim())}</code></pre>`
+        );
+        return `__CODE_BLOCK_${idx}__`;
+      });
+
+      // Handle inline code
+      const inlineCodes: string[] = [];
+      content = content.replace(/`([^`]+)`/g, (_, code) => {
+        const idx = inlineCodes.length;
+        inlineCodes.push(`<code class="px-1.5 py-0.5 bg-read-bg-surface border border-read-border rounded-[2px] text-read-accent font-mono text-xs">${esc(code)}</code>`);
+        return `__INLINE_CODE_${idx}__`;
+      });
+
+      content = esc(content);
+
+      // Headers
+      content = content.replace(/^######\s+(.+)$/gm, '<h6 class="text-xs font-bold text-read-text-primary mt-3 mb-1.5">$1</h6>');
+      content = content.replace(/^#####\s+(.+)$/gm, '<h5 class="text-sm font-bold text-read-text-primary mt-3.5 mb-1.5">$1</h5>');
+      content = content.replace(/^####\s+(.+)$/gm, '<h4 class="text-base font-bold text-read-text-primary mt-4 mb-2">$1</h4>');
+      content = content.replace(/^###\s+(.+)$/gm, '<h3 class="text-lg font-bold text-read-text-primary mt-5 mb-2">$1</h3>');
+      content = content.replace(/^##\s+(.+)$/gm, '<h2 class="text-xl font-bold text-read-text-primary mt-6 mb-3 pb-1 border-b border-read-border">$1</h2>');
+      content = content.replace(/^#\s+(.+)$/gm, '<h1 class="text-2xl font-bold text-read-text-primary mt-6 mb-3 pb-2 border-b border-read-border">$1</h1>');
+
+      // Blockquotes
+      content = content.replace(/^&gt;\s+(.+)$/gm, '<blockquote class="border-l-2 border-read-accent pl-3.5 my-2.5 text-read-text-secondary italic font-mono text-xs">$1</blockquote>');
+
+      // Horizontal Rule
+      content = content.replace(/^---$/gm, '<hr class="border-t border-read-border my-5" />');
+
+      // Bold & Italics
+      content = content.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-read-text-primary">$1</strong>');
+      content = content.replace(/\*([^*]+)\*/g, '<em class="italic text-read-text-secondary">$1</em>');
+
+      // Links
+      content = content.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline underline-offset-4">$1 ↗</a>');
+
+      // Unordered lists
+      content = content.replace(/^-\s+(.+)$/gm, '<li class="ml-4 list-disc text-read-text-primary text-xs leading-relaxed my-0.5">$1</li>');
+
+      // Paragraphs
+      const lines = content.split(/\r?\n\r?\n/);
+      content = lines
+        .map((para) => {
+          para = para.trim();
+          if (!para) return '';
+          if (
+            para.startsWith('<h') ||
+            para.startsWith('<blockquote') ||
+            para.startsWith('<pre') ||
+            para.startsWith('<li') ||
+            para.startsWith('<hr')
+          ) {
+            return para;
+          }
+          return `<p class="my-2.5 text-read-text-primary text-[13px] leading-relaxed">${para}</p>`;
+        })
+        .join('\n');
+
+      // Restore code blocks and inline code
+      inlineCodes.forEach((codeHtml, idx) => {
+        content = content.replace(`__INLINE_CODE_${idx}__`, codeHtml);
+      });
+      codeBlocks.forEach((blockHtml, idx) => {
+        content = content.replace(`__CODE_BLOCK_${idx}__`, blockHtml);
+      });
+
+      return content;
+    }
+
+    // ==========================================
+    // Trash Article Preview Modal Controller
+    // ==========================================
+    const trashPreviewModal = document.getElementById('trash-preview-modal');
+    const trashPreviewTitle = document.getElementById('trash-preview-title');
+    const trashPreviewPath = document.getElementById('trash-preview-path');
+    const trashPreviewStats = document.getElementById('trash-preview-stats');
+    const trashPreviewExpires = document.getElementById('trash-preview-expires');
+    const trashPreviewAudioBadge = document.getElementById('trash-preview-audio-badge');
+    const trashPreviewRenderedBody = document.getElementById('trash-preview-rendered-body');
+    const trashPreviewRawBody = document.getElementById('trash-preview-raw-body');
+    const trashTabRenderedBtn = document.getElementById('trash-tab-rendered-btn');
+    const trashTabRawBtn = document.getElementById('trash-tab-raw-btn');
+    const trashModalRestoreBtn = document.getElementById('trash-modal-restore-btn');
+    const trashModalPurgeBtn = document.getElementById('trash-modal-purge-btn');
+    const closeTrashPreviewBtn = document.getElementById('close-trash-preview-btn');
+    const trashModalCloseFooterBtn = document.getElementById('trash-modal-close-footer-btn');
+
+    function openTrashPreviewModal() {
+      if (!trashPreviewModal) return;
+      trashPreviewModal.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      switchTrashPreviewTab('rendered');
+    }
+
+    function closeTrashPreviewModal() {
+      if (!trashPreviewModal) return;
+      trashPreviewModal.classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+
+    function switchTrashPreviewTab(tab: 'rendered' | 'raw') {
+      if (tab === 'rendered') {
+        trashPreviewRenderedBody?.classList.remove('hidden');
+        trashPreviewRawBody?.classList.add('hidden');
+        if (trashTabRenderedBtn && trashTabRawBtn) {
+          trashTabRenderedBtn.className = 'px-2.5 py-1 text-[11px] font-bold rounded-[2px] bg-read-accent text-read-bg-base cursor-pointer transition-all';
+          trashTabRawBtn.className = 'px-2.5 py-1 text-[11px] text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer transition-all';
+        }
+      } else {
+        trashPreviewRenderedBody?.classList.add('hidden');
+        trashPreviewRawBody?.classList.remove('hidden');
+        if (trashTabRenderedBtn && trashTabRawBtn) {
+          trashTabRawBtn.className = 'px-2.5 py-1 text-[11px] font-bold rounded-[2px] bg-read-accent text-read-bg-base cursor-pointer transition-all';
+          trashTabRenderedBtn.className = 'px-2.5 py-1 text-[11px] text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer transition-all';
+        }
+      }
+    }
+
+    trashTabRenderedBtn?.addEventListener('click', () => switchTrashPreviewTab('rendered'));
+    trashTabRawBtn?.addEventListener('click', () => switchTrashPreviewTab('raw'));
+    closeTrashPreviewBtn?.addEventListener('click', closeTrashPreviewModal);
+    trashModalCloseFooterBtn?.addEventListener('click', closeTrashPreviewModal);
+
+    trashPreviewModal?.addEventListener('click', (e) => {
+      if (e.target === trashPreviewModal) {
+        closeTrashPreviewModal();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && trashPreviewModal && !trashPreviewModal.classList.contains('hidden')) {
+        closeTrashPreviewModal();
+      }
+    });
+
+    async function previewTrashArticle(trashId: string, title: string) {
+      if (trashPreviewTitle) trashPreviewTitle.textContent = title;
+      if (trashPreviewPath) trashPreviewPath.textContent = 'Loading archived source...';
+      if (trashPreviewRenderedBody) {
+        trashPreviewRenderedBody.innerHTML = '<div class="text-xs font-mono text-read-text-tertiary italic p-6">Loading archived post from .trash/ buffer...</div>';
+      }
+      if (trashPreviewRawBody) {
+        trashPreviewRawBody.textContent = 'Loading...';
+      }
+      if (trashPreviewAudioBadge) {
+        trashPreviewAudioBadge.classList.add('hidden');
+      }
+
+      openTrashPreviewModal();
+
+      try {
+        const res = await fetch(`/api/get-trash-content?trashId=${encodeURIComponent(trashId)}`);
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          if (trashPreviewRenderedBody) {
+            trashPreviewRenderedBody.innerHTML = `<div class="p-6 text-xs text-red-400 font-mono">Failed to load preview: ${data.error || 'Unknown error'}</div>`;
+          }
+          return;
+        }
+
+        if (trashPreviewTitle) trashPreviewTitle.textContent = data.title || title;
+        if (trashPreviewPath) trashPreviewPath.textContent = data.originalRelPath || 'Blogs/...';
+
+        const exp = formatExpiration(data.expiresAt);
+        if (trashPreviewExpires) {
+          trashPreviewExpires.textContent = exp.text;
+          trashPreviewExpires.className = exp.isExpired ? 'text-red-400 font-mono font-bold' : 'text-amber-400 font-mono font-bold';
+        }
+
+        if (trashPreviewAudioBadge) {
+          if (data.hasAudio) {
+            trashPreviewAudioBadge.classList.remove('hidden');
+          } else {
+            trashPreviewAudioBadge.classList.add('hidden');
+          }
+        }
+
+        const rawContent = data.content || '';
+        const words = rawContent.trim() ? rawContent.trim().split(/\s+/).length : 0;
+        const readMins = Math.ceil(words / 200) || 1;
+        if (trashPreviewStats) {
+          trashPreviewStats.textContent = `${words} words · ~${readMins} min read`;
+        }
+
+        if (trashPreviewRawBody) {
+          trashPreviewRawBody.textContent = rawContent;
+        }
+
+        if (trashPreviewRenderedBody) {
+          trashPreviewRenderedBody.innerHTML = renderMarkdownToHtml(rawContent);
+        }
+
+        // Setup action buttons inside modal
+        if (trashModalRestoreBtn) {
+          trashModalRestoreBtn.setAttribute('data-restore-trash-id', trashId);
+          trashModalRestoreBtn.setAttribute('data-trash-title', data.title || title);
+        }
+        if (trashModalPurgeBtn) {
+          trashModalPurgeBtn.setAttribute('data-purge-trash-id', trashId);
+          trashModalPurgeBtn.setAttribute('data-trash-title', data.title || title);
+        }
+      } catch (err: any) {
+        if (trashPreviewRenderedBody) {
+          trashPreviewRenderedBody.innerHTML = `<div class="p-6 text-xs text-red-400 font-mono">Error reading preview: ${err.message}</div>`;
+        }
+      }
+    }
+
+
+    // Restore, Purge & Preview individual trash items
+    document.addEventListener('click', async (e) => {
+      const previewBtn = (e.target as HTMLElement).closest('[data-preview-trash-id]');
+      if (previewBtn) {
+        e.preventDefault();
+        const trashId = previewBtn.getAttribute('data-preview-trash-id');
+        const title = previewBtn.getAttribute('data-trash-title') || 'article';
+        if (trashId) {
+          previewTrashArticle(trashId, title);
+        }
+        return;
+      }
+
+      const restoreBtn = (e.target as HTMLElement).closest('[data-restore-trash-id]');
+      if (restoreBtn) {
+        e.preventDefault();
+        const trashId = restoreBtn.getAttribute('data-restore-trash-id');
+        const title = restoreBtn.getAttribute('data-trash-title') || 'article';
+        if (!trashId) return;
+
+        try {
+          notify(`Restoring "${title}" from trash...`);
+          const res = await fetch('/api/restore-blog', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ trashId }),
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            notify(data.message || `Restored "${title}" back to ${data.restoredPath || 'Blogs/'}`);
+            closeTrashPreviewModal();
+            loadPostsList();
+            loadTrashList();
+            window.dispatchEvent(new CustomEvent('pomegranate:blog-updated'));
+          } else {
+            notify(`Restore error: ${data.error || 'Failed to restore'}`, true);
+          }
+        } catch (err: any) {
+          notify(`Restore error: ${err.message}`, true);
+        }
+        return;
+      }
+
+      const purgeBtn = (e.target as HTMLElement).closest('[data-purge-trash-id]');
+      if (purgeBtn) {
+        e.preventDefault();
+        const trashId = purgeBtn.getAttribute('data-purge-trash-id');
+        const title = purgeBtn.getAttribute('data-trash-title') || 'article';
+        if (!trashId) return;
+
+        if (!confirm(`Permanently remove "${title}" from disk? This cannot be recovered.`)) {
+          return;
+        }
+
+        try {
+          notify(`Purging "${title}" permanently...`);
+          const res = await fetch('/api/delete-trash-entry', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ trashId }),
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            notify(data.message || `Permanently deleted "${title}".`);
+            closeTrashPreviewModal();
+            loadTrashList();
+          } else {
+            notify(`Purge error: ${data.error || 'Failed to purge'}`, true);
+          }
+        } catch (err: any) {
+          notify(`Purge error: ${err.message}`, true);
+        }
+        return;
+      }
+    });
+
 
     // 5. Global Actions in Settings
     document.addEventListener('click', async (e) => {
@@ -1247,11 +2489,15 @@ const deployTargets = siteConfig.deployTargets || {};
       if (action === 'reset-appearance') {
         document.documentElement.setAttribute('data-theme', 'pomegranate');
         document.documentElement.setAttribute('data-font', 'consolas');
-        localStorage.setItem('pomegranate_theme', 'pomegranate');
-        localStorage.setItem('pomegranate_font', 'consolas');
-        localStorage.removeItem('blogly_theme');
-        localStorage.removeItem('blogly_font');
+        try {
+          localStorage.setItem('theme-pack', 'pomegranate');
+          localStorage.setItem('pomegranate_theme', 'pomegranate');
+          localStorage.setItem('pomegranate_font', 'consolas');
+          localStorage.removeItem('blogly_theme');
+          localStorage.removeItem('blogly_font');
+        } catch {}
         highlightActiveThemeAndFont();
+        window.dispatchEvent(new CustomEvent('theme-pack-change', { detail: { theme: 'pomegranate' } }));
         notify('Appearance reset to Pomegranate default palette & Consolas font.');
         try {
           await fetch('/api/save-profile', {
@@ -1299,6 +2545,34 @@ const deployTargets = siteConfig.deployTargets || {};
           const data = await res.json();
           if (res.ok && data.success) {
             notify('Successfully saved profile.json!');
+            const updatedProfile = data.profile || parsed;
+            try {
+              localStorage.setItem('pomegranate_profile', JSON.stringify(updatedProfile));
+              localStorage.setItem('profile_data', JSON.stringify(updatedProfile));
+            } catch (_) {}
+            window.dispatchEvent(new CustomEvent('pomegranate:profile-updated', { detail: updatedProfile }));
+            const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
+            const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
+            const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
+            const emailInp = document.getElementById('prof-author-email') as HTMLInputElement | null;
+            const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
+            const githubInp = document.getElementById('prof-author-github') as HTMLInputElement | null;
+            const twitterInp = document.getElementById('prof-author-twitter') as HTMLInputElement | null;
+            const instagramInp = document.getElementById('prof-author-instagram') as HTMLInputElement | null;
+            const facebookInp = document.getElementById('prof-author-facebook') as HTMLInputElement | null;
+            const linkedinInp = document.getElementById('prof-author-linkedin') as HTMLInputElement | null;
+            const youtubeInp = document.getElementById('prof-author-youtube') as HTMLInputElement | null;
+            if (nameInp && updatedProfile.author !== undefined) nameInp.value = updatedProfile.author;
+            if (handleInp && updatedProfile.handle !== undefined) handleInp.value = updatedProfile.handle;
+            if (roleInp && updatedProfile.role !== undefined) roleInp.value = updatedProfile.role;
+            if (emailInp && updatedProfile.email !== undefined) emailInp.value = updatedProfile.email;
+            if (bioInp && updatedProfile.description !== undefined) bioInp.value = updatedProfile.description;
+            if (githubInp && updatedProfile.githubUrl !== undefined) githubInp.value = updatedProfile.githubUrl;
+            if (twitterInp && updatedProfile.twitterUrl !== undefined) twitterInp.value = updatedProfile.twitterUrl;
+            if (instagramInp && updatedProfile.instagramUrl !== undefined) instagramInp.value = updatedProfile.instagramUrl;
+            if (facebookInp && updatedProfile.facebookUrl !== undefined) facebookInp.value = updatedProfile.facebookUrl;
+            if (linkedinInp && updatedProfile.linkedinUrl !== undefined) linkedinInp.value = updatedProfile.linkedinUrl;
+            if (youtubeInp && updatedProfile.youtubeUrl !== undefined) youtubeInp.value = updatedProfile.youtubeUrl;
           } else {
             notify(`Save failed: ${data.error || 'Invalid configuration'}`, true);
           }
@@ -1313,6 +2587,10 @@ const deployTargets = siteConfig.deployTargets || {};
         const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
         const githubInp = document.getElementById('prof-author-github') as HTMLInputElement | null;
         const twitterInp = document.getElementById('prof-author-twitter') as HTMLInputElement | null;
+        const instagramInp = document.getElementById('prof-author-instagram') as HTMLInputElement | null;
+        const facebookInp = document.getElementById('prof-author-facebook') as HTMLInputElement | null;
+        const linkedinInp = document.getElementById('prof-author-linkedin') as HTMLInputElement | null;
+        const youtubeInp = document.getElementById('prof-author-youtube') as HTMLInputElement | null;
 
         const payload = {
           author: nameInp?.value || '',
@@ -1322,6 +2600,10 @@ const deployTargets = siteConfig.deployTargets || {};
           description: bioInp?.value || '',
           githubUrl: githubInp?.value || '',
           twitterUrl: twitterInp?.value || '',
+          instagramUrl: instagramInp?.value || '',
+          facebookUrl: facebookInp?.value || '',
+          linkedinUrl: linkedinInp?.value || '',
+          youtubeUrl: youtubeInp?.value || '',
         };
 
         try {
@@ -1333,6 +2615,101 @@ const deployTargets = siteConfig.deployTargets || {};
           const data = await res.json();
           if (res.ok && data.success) {
             notify('Saved author profile details to repository!');
+            const updatedProfile = data.profile || payload;
+            try {
+              localStorage.setItem('pomegranate_profile', JSON.stringify(updatedProfile));
+              localStorage.setItem('profile_data', JSON.stringify(updatedProfile));
+            } catch (_) {}
+            window.dispatchEvent(new CustomEvent('pomegranate:profile-updated', { detail: updatedProfile }));
+
+            // Reflect instantly on all on-page profile elements
+            document.querySelectorAll('[data-profile-author]').forEach((el) => {
+              el.textContent = payload.author || payload.handle || 'User';
+            });
+            document.querySelectorAll('[data-status-key="AUTHOR"]').forEach((el) => {
+              el.textContent = payload.author || 'User';
+            });
+            document.querySelectorAll('[data-profile-role]').forEach((el) => {
+              el.textContent = payload.role;
+              if (payload.role) el.classList.remove('hidden');
+              else el.classList.add('hidden');
+            });
+            document.querySelectorAll('[data-profile-bio]').forEach((el) => {
+              el.textContent = payload.description || 'No description provided yet.';
+            });
+            document.querySelectorAll('[data-profile-handle]').forEach((el) => {
+              el.textContent = payload.handle;
+            });
+            document.querySelectorAll('[data-profile-github]').forEach((el) => {
+              if (payload.githubUrl) {
+                el.setAttribute('href', payload.githubUrl);
+                el.classList.remove('hidden');
+              } else {
+                el.classList.add('hidden');
+              }
+            });
+            document.querySelectorAll('[data-profile-github-text]').forEach((el) => {
+              el.textContent = payload.handle;
+            });
+            document.querySelectorAll('[data-profile-twitter]').forEach((el) => {
+              if (payload.twitterUrl) {
+                el.setAttribute('href', payload.twitterUrl);
+                el.classList.remove('hidden');
+              } else {
+                el.classList.add('hidden');
+              }
+            });
+            document.querySelectorAll('[data-profile-instagram]').forEach((el) => {
+              if (payload.instagramUrl) {
+                el.setAttribute('href', payload.instagramUrl);
+                el.classList.remove('hidden');
+              } else {
+                el.classList.add('hidden');
+              }
+            });
+            document.querySelectorAll('[data-profile-facebook]').forEach((el) => {
+              if (payload.facebookUrl) {
+                el.setAttribute('href', payload.facebookUrl);
+                el.classList.remove('hidden');
+              } else {
+                el.classList.add('hidden');
+              }
+            });
+            document.querySelectorAll('[data-profile-linkedin]').forEach((el) => {
+              if (payload.linkedinUrl) {
+                el.setAttribute('href', payload.linkedinUrl);
+                el.classList.remove('hidden');
+              } else {
+                el.classList.add('hidden');
+              }
+            });
+            document.querySelectorAll('[data-profile-youtube]').forEach((el) => {
+              if (payload.youtubeUrl) {
+                el.setAttribute('href', payload.youtubeUrl);
+                el.classList.remove('hidden');
+              } else {
+                el.classList.add('hidden');
+              }
+            });
+            document.querySelectorAll('[data-profile-email]').forEach((el) => {
+              if (payload.email) {
+                el.setAttribute('href', `mailto:${payload.email}`);
+                el.classList.remove('hidden');
+                const emailText = el.querySelector('[data-profile-email-text]');
+                if (emailText) emailText.textContent = payload.email;
+              } else {
+                el.classList.add('hidden');
+              }
+            });
+            const deployRepo = document.getElementById('deploy-remote-repo');
+            if (deployRepo && payload.githubUrl) {
+              deployRepo.setAttribute('href', payload.githubUrl);
+              deployRepo.textContent = payload.githubUrl;
+            }
+            const rawEl = document.getElementById('raw-config-editor') as HTMLTextAreaElement | null;
+            if (rawEl && data.profile) {
+              rawEl.value = JSON.stringify(data.profile, null, 2);
+            }
           } else {
             notify(`Save failed: ${data.error || 'Unknown error'}`, true);
           }
@@ -1364,7 +2741,21 @@ const deployTargets = siteConfig.deployTargets || {};
         localStorage.removeItem('pomegranate_groq_api_key');
         localStorage.removeItem('blogly_groq_api_key');
       } else if (action === 'rerun-wizard') {
-        window.location.href = '/profile/?onboarding=true';
+        const wizardOverlay = document.getElementById('onboarding-wizard-overlay');
+        if (wizardOverlay) {
+          wizardOverlay.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+          const step1 = document.getElementById('wizard-step-1');
+          const steps = document.querySelectorAll('.wizard-step');
+          steps.forEach((s) => s.classList.add('hidden'));
+          if (step1) step1.classList.remove('hidden');
+          const indicator = document.getElementById('wizard-step-indicator');
+          if (indicator) indicator.textContent = 'Step 1 of 4';
+          const bar = document.getElementById('wizard-progress-bar');
+          if (bar) (bar as HTMLElement).style.width = '25%';
+          notify('Opened Setup Wizard.');
+        } else {
+          window.location.href = '/profile/?onboarding=true';
+        }
       } else if (action === 'open-device-flow') {
         openDeviceFlowModal();
       } else if (action === 'close-device-flow-modal') {
@@ -1383,22 +2774,21 @@ const deployTargets = siteConfig.deployTargets || {};
         enableOrSyncPages();
       } else if (action === 'deploy-vercel') {
         const repoUrl =
-          remoteRepoWebUrl || (document.getElementById('deploy-remote-repo') as HTMLAnchorElement | null)?.href || '';
-        if (!repoUrl || repoUrl === '#' || repoUrl.includes('harishkannanjs/glyph.sh') || repoUrl.includes('harishkannanjs/Pomegranate')) {
-          notify('Please configure or connect your personal GitHub repository remote before deploying to Vercel.', true);
-          return;
-        }
+          remoteRepoWebUrl ||
+          (document.getElementById('deploy-remote-repo') as HTMLAnchorElement | null)?.href ||
+          'https://github.com/harishkannanjs/glyph.sh';
         window.open(`https://vercel.com/new/clone?repository-url=${encodeURIComponent(repoUrl)}`, '_blank');
+        notify('Opened Vercel Deployment in new tab ↗');
       } else if (action === 'deploy-netlify') {
         const repoUrl =
-          remoteRepoWebUrl || (document.getElementById('deploy-remote-repo') as HTMLAnchorElement | null)?.href || '';
-        if (!repoUrl || repoUrl === '#' || repoUrl.includes('harishkannanjs/glyph.sh') || repoUrl.includes('harishkannanjs/Pomegranate')) {
-          notify('Please configure or connect your personal GitHub repository remote before deploying to Netlify.', true);
-          return;
-        }
+          remoteRepoWebUrl ||
+          (document.getElementById('deploy-remote-repo') as HTMLAnchorElement | null)?.href ||
+          'https://github.com/harishkannanjs/glyph.sh';
         window.open(`https://app.netlify.com/start/deploy?repository=${encodeURIComponent(repoUrl)}`, '_blank');
+        notify('Opened Netlify Deployment in new tab ↗');
       } else if (action === 'deploy-cloudflare') {
         window.open('https://dash.cloudflare.com/?to=/:account/pages/new', '_blank');
+        notify('Opened Cloudflare Pages Dashboard in new tab ↗');
       } else if (action === 'save-target-vercel') {
         saveDeployTargetUrl('vercel');
       } else if (action === 'save-target-netlify') {

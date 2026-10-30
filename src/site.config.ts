@@ -18,6 +18,8 @@ export interface FeaturesConfig {
   readingProgressBar?: boolean;
   relatedPosts?: boolean;
   highlighter?: boolean;
+  destroyPage?: boolean;
+  destroyBlog?: boolean;
 }
 
 export interface PrivacyConfig {
@@ -29,6 +31,12 @@ export interface DeployTargetsConfig {
   vercel?: string;
   netlify?: string;
   cloudflare?: string;
+}
+
+export interface AppearanceConfig {
+  theme?: string;
+  mode?: 'light' | 'dark';
+  font?: string;
 }
 
 export interface SiteConfig {
@@ -45,6 +53,10 @@ export interface SiteConfig {
   siteUrl: string;
   githubUrl: string;
   twitterUrl: string;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  linkedinUrl?: string;
+  youtubeUrl?: string;
   email: string;
   postsPerPage: number;
   giscus: GiscusConfig;
@@ -52,6 +64,7 @@ export interface SiteConfig {
   privacy?: PrivacyConfig;
   deployTargets?: DeployTargetsConfig;
   onboardingCompleted?: boolean;
+  appearance?: AppearanceConfig;
 }
 
 function extractGithubUsername(githubUrl?: string, handle?: string): string {
@@ -81,6 +94,10 @@ export const siteConfig: SiteConfig = {
   siteUrl: profileData.siteUrl || "https://example.com",
   githubUrl: profileData.githubUrl || "",
   twitterUrl: profileData.twitterUrl || "",
+  instagramUrl: profileData.instagramUrl || "",
+  facebookUrl: profileData.facebookUrl || "",
+  linkedinUrl: profileData.linkedinUrl || "",
+  youtubeUrl: profileData.youtubeUrl || "",
   email: profileData.email || "",
   postsPerPage: profileData.postsPerPage || 10,
   giscus: (profileData as any).giscus || {
@@ -100,6 +117,8 @@ export const siteConfig: SiteConfig = {
     readingProgressBar: true,
     relatedPosts: true,
     highlighter: true,
+    destroyPage: true,
+    destroyBlog: true,
     ...((profileData as any).features || {}),
   },
   privacy: {
@@ -109,6 +128,12 @@ export const siteConfig: SiteConfig = {
   },
   deployTargets: (profileData as any).deployTargets || {},
   onboardingCompleted: Boolean((profileData as any).onboardingCompleted),
+  appearance: {
+    theme: 'pomegranate',
+    mode: 'dark',
+    font: 'consolas',
+    ...((profileData as any).appearance || {}),
+  },
 };
 
 /**
