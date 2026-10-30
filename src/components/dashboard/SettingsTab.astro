@@ -225,6 +225,74 @@ const deployTargets = siteConfig.deployTargets || {};
         })}
       </div>
     </Panel>
+
+    <Panel title="Color Mode & System Preference">
+      <p class="text-xs text-read-text-secondary mb-4">
+        Choose your interface color mode or enable automatic synchronization with your operating system's light/dark schedule.
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" id="color-mode-selector">
+        <!-- 1. System Mode Option -->
+        <button
+          type="button"
+          data-mode-pref="system"
+          class="mode-pref-card relative border border-read-border hover:border-read-accent p-3.5 rounded-none cursor-pointer transition-all bg-read-bg-base select-none text-left group"
+        >
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="font-bold text-xs text-read-text-primary group-hover:text-read-accent transition-colors">
+              System
+            </span>
+            <span class="mode-check-icon hidden text-read-accent text-xs font-bold leading-none" aria-hidden="true">✓</span>
+          </div>
+          <p class="text-[11px] text-read-text-secondary">
+            Syncs with OS (automatic day/night transitions).
+          </p>
+          <div class="mt-2 text-[10px] font-mono text-read-accent mode-active-badge hidden">
+            [ ACTIVE / AUTO-SYNC ]
+          </div>
+        </button>
+
+        <!-- 2. Dark Mode Option -->
+        <button
+          type="button"
+          data-mode-pref="dark"
+          class="mode-pref-card relative border border-read-border hover:border-read-accent p-3.5 rounded-none cursor-pointer transition-all bg-read-bg-base select-none text-left group"
+        >
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="font-bold text-xs text-read-text-primary group-hover:text-read-accent transition-colors">
+              Dark
+            </span>
+            <span class="mode-check-icon hidden text-read-accent text-xs font-bold leading-none" aria-hidden="true">✓</span>
+          </div>
+          <p class="text-[11px] text-read-text-secondary">
+            High-contrast dark terminal palette locked.
+          </p>
+          <div class="mt-2 text-[10px] font-mono text-read-accent mode-active-badge hidden">
+            [ ACTIVE ]
+          </div>
+        </button>
+
+        <!-- 3. Light Mode Option -->
+        <button
+          type="button"
+          data-mode-pref="light"
+          class="mode-pref-card relative border border-read-border hover:border-read-accent p-3.5 rounded-none cursor-pointer transition-all bg-read-bg-base select-none text-left group"
+        >
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="font-bold text-xs text-read-text-primary group-hover:text-read-accent transition-colors">
+              Light
+            </span>
+            <span class="mode-check-icon hidden text-read-accent text-xs font-bold leading-none" aria-hidden="true">✓</span>
+          </div>
+          <p class="text-[11px] text-read-text-secondary">
+            High-legibility light paper palette locked.
+          </p>
+          <div class="mt-2 text-[10px] font-mono text-read-accent mode-active-badge hidden">
+            [ ACTIVE ]
+          </div>
+        </button>
+      </div>
+    </Panel>
   </section>
 
   <!-- 2. Reader Features Toggles List -->
@@ -1457,6 +1525,112 @@ const deployTargets = siteConfig.deployTargets || {};
           });
         } catch {}
       });
+    });
+
+    // 1b. Color Mode Preference (System / Dark / Light)
+    const modeCards = document.querySelectorAll('.mode-pref-card');
+
+    function highlightActiveColorMode() {
+      const savedMode = localStorage.getItem('mode') || localStorage.getItem('theme') || 'dark';
+      modeCards.forEach((c) => {
+        const pref = c.getAttribute('data-mode-pref');
+        const isActive = pref === savedMode;
+        const check = c.querySelector('.mode-check-icon');
+        const badge = c.querySelector('.mode-active-badge');
+
+        if (isActive) {
+          c.classList.add('border-read-accent', 'bg-read-accent/10');
+          c.classList.remove('border-read-border', 'bg-read-bg-base');
+          (c as HTMLElement).style.outline = '2px solid var(--read-accent)';
+          (c as HTMLElement).style.outlineOffset = '-1px';
+          if (check) check.classList.remove('hidden');
+          if (badge) badge.classList.remove('hidden');
+        } else {
+          c.classList.remove('border-read-accent', 'bg-read-accent/10');
+          c.classList.add('border-read-border', 'bg-read-bg-base');
+          (c as HTMLElement).style.outline = 'none';
+          (c as HTMLElement).style.outlineOffset = '0px';
+          if (check) check.classList.add('hidden');
+          if (badge) badge.classList.add('hidden');
+        }
+      });
+    }
+
+    function updateColorModePreference(pref: string, notifyUser = true) {
+      let isDark: boolean;
+      if (pref === 'system') {
+        isDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      } else {
+        isDark = pref !== 'light';
+      }
+
+      const activeResolvedMode = isDark ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-mode', activeResolvedMode);
+      document.documentElement.setAttribute('data-mode-preference', pref);
+
+      if (isDark) {
+        document.documentElement.classList.add('dark');
+        document.documentElement.classList.remove('light');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.add('light');
+      }
+
+      try {
+        localStorage.setItem('mode', pref);
+        localStorage.setItem('theme', pref);
+      } catch {}
+
+      highlightActiveColorMode();
+
+      // Dispatch global theme-change event
+      window.dispatchEvent(
+        new CustomEvent('theme-change', {
+          detail: { theme: activeResolvedMode, mode: activeResolvedMode, preference: pref },
+        })
+      );
+
+      if (notifyUser) {
+        if (pref === 'system') {
+          notify(`Color mode set to System (currently ${activeResolvedMode}). Automatically syncs with OS & day/night schedule.`);
+        } else {
+          notify(`Color mode set to ${pref === 'dark' ? 'Dark' : 'Light'} Mode.`);
+        }
+      }
+
+      // Persist to profile.json via /api/save-profile
+      const currentTheme = document.documentElement.getAttribute('data-theme') || 'pomegranate';
+      const currentFont = document.documentElement.getAttribute('data-font') || 'consolas';
+      fetch('/api/save-profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appearance: { theme: currentTheme, font: currentFont, mode: pref } }),
+      }).catch(() => {});
+    }
+
+    highlightActiveColorMode();
+
+    modeCards.forEach((card) => {
+      card.addEventListener('click', (e) => {
+        e.preventDefault();
+        const pref = card.getAttribute('data-mode-pref') || 'dark';
+        updateColorModePreference(pref, true);
+      });
+    });
+
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        const currentPref = localStorage.getItem('mode') || localStorage.getItem('theme');
+        if (currentPref === 'system') {
+          updateColorModePreference('system', false);
+        } else {
+          highlightActiveColorMode();
+        }
+      });
+    }
+
+    window.addEventListener('theme-change', () => {
+      highlightActiveColorMode();
     });
 
     // 2. Feature Toggles

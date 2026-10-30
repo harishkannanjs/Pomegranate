@@ -35,7 +35,7 @@ export interface DeployTargetsConfig {
 
 export interface AppearanceConfig {
   theme?: string;
-  mode?: 'light' | 'dark';
+  mode?: 'light' | 'dark' | 'system';
   font?: string;
 }
 

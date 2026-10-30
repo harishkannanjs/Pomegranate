@@ -42,7 +42,11 @@ const dashboardTabs = [
   title="Pomegranate Dashboard"
   activePath="/profile"
   theme={profileData.appearance?.theme || siteConfig.appearance?.theme || 'pomegranate'}
-  mode={profileData.appearance?.mode === 'light' ? 'light' : siteConfig.appearance?.mode || 'dark'}
+  mode={
+    (profileData.appearance?.mode as 'light' | 'dark' | 'system') ||
+    siteConfig.appearance?.mode ||
+    'dark'
+  }
 >
   <OnboardingWizard initialProfile={profileData} />
   <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 font-mono space-y-6">

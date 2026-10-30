@@ -100,21 +100,28 @@
     function initTheme() {
       const themeToggleBtn = document.getElementById('theme-toggle');
 
-      const htmlMode = document.documentElement.getAttribute('data-mode');
-      const isHtmlLight = document.documentElement.classList.contains('light') || htmlMode === 'light';
-      const currentTheme = localStorage.getItem('mode') || localStorage.getItem('theme') || (isHtmlLight ? 'light' : 'dark');
-      const isLight = currentTheme === 'light';
-
-      document.documentElement.setAttribute('data-mode', isLight ? 'light' : 'dark');
-      if (isLight) {
-        document.documentElement.classList.remove('dark');
-        document.documentElement.classList.add('light');
+      const savedMode = localStorage.getItem('mode') || localStorage.getItem('theme');
+      let isDark;
+      if (savedMode === 'system') {
+        isDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      } else if (savedMode) {
+        isDark = savedMode !== 'light';
       } else {
-        document.documentElement.classList.add('dark');
-        document.documentElement.classList.remove('light');
+        const htmlMode = document.documentElement.getAttribute('data-mode');
+        isDark = htmlMode ? htmlMode !== 'light' : !document.documentElement.classList.contains('light');
       }
 
-      updateToggleState(isLight ? 'light' : 'dark');
+      const activeMode = isDark ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-mode', activeMode);
+      if (isDark) {
+        document.documentElement.classList.add('dark');
+        document.documentElement.classList.remove('light');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.add('light');
+      }
+
+      updateToggleState(activeMode);
 
       if (themeToggleBtn && !themeToggleBtn._themeBound) {
         themeToggleBtn._themeBound = true;
@@ -138,7 +145,11 @@
           updateToggleState(nextTheme);
 
           // Dispatch custom event for giscus, mermaid, or other synced components
-          window.dispatchEvent(new CustomEvent('theme-change', { detail: { theme: nextTheme, mode: nextTheme } }));
+          window.dispatchEvent(
+            new CustomEvent('theme-change', {
+              detail: { theme: nextTheme, mode: nextTheme, preference: nextTheme },
+            })
+          );
         });
       }
     }
