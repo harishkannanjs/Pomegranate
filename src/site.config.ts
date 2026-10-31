@@ -1,4 +1,5 @@
 import profileData from '../profile.json';
+import { deriveHomeConfig, type HomeConfig } from './lib/config';
 
 export interface GiscusConfig {
   enabled: boolean;
@@ -65,6 +66,7 @@ export interface SiteConfig {
   deployTargets?: DeployTargetsConfig;
   onboardingCompleted?: boolean;
   appearance?: AppearanceConfig;
+  home: HomeConfig;
 }
 
 function extractGithubUsername(githubUrl?: string, handle?: string): string {
@@ -134,6 +136,7 @@ export const siteConfig: SiteConfig = {
     font: 'consolas',
     ...((profileData as any).appearance || {}),
   },
+  home: deriveHomeConfig(profileData as Record<string, unknown>),
 };
 
 /**
