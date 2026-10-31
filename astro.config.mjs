@@ -4,6 +4,7 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import { rehypeWordSync } from './src/lib/audio/rehype-word-sync.ts';
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,9 +13,32 @@ import { promisify } from 'node:util';
 import { exec as execCb, execSync } from 'node:child_process';
 import yaml from 'js-yaml';
 import { slug as githubSlug } from 'github-slugger';
+import { generateAudioForPost, getAudioManifest, saveAudioManifest } from './src/lib/audio/pipeline.ts';
+import { moveToTrash, purgeExpiredTrash, listTrash, deletePermanently, emptyAllTrash, readTrashContent } from './src/lib/trash.ts';
+import { applyTagsToMarkdown } from './src/lib/batch.ts';
+import {
+  patchAstroDataStore,
+  patchViteModuleRunnerTimeout,
+  patchViteServerTransport,
+} from './scripts/patch-astro.js';
+import {
+  readAllPosts,
+  parsePostFile,
+  computeMetrics,
+  seriesList,
+  atomicWriteFile,
+  validatePostFrontmatter,
+  deletePost,
+  restorePost,
+  reorderSeries,
+  onPostsChange,
+} from './src/lib/posts/index.ts';
+// Ensure Astro 5 data-store has Windows EPERM resilience and Vite has robust transport timeout
+patchAstroDataStore();
+patchViteModuleRunnerTimeout();
+patchViteServerTransport();
 
 const exec = promisify(execCb);
-
 let site = 'https://example.github.io';
 let productionBase = undefined;
 
@@ -194,6 +218,44 @@ function profileDevMiddleware() {
         next();
       });
 
+      const invalidateBlogRoutes = async () => {
+        try {
+          const routesToInvalidate = [
+            path.resolve(process.cwd(), 'src', 'pages', 'blog', '[...slug].astro'),
+            path.resolve(process.cwd(), 'src', 'pages', 'index.astro'),
+            path.resolve(process.cwd(), 'src', 'pages', 'about.astro'),
+          ];
+
+          if (server.moduleGraph) {
+            for (const rPath of routesToInvalidate) {
+              const mod = server.moduleGraph.getModuleById(rPath);
+              if (mod) {
+                server.moduleGraph.invalidateModule(mod);
+              }
+            }
+          }
+
+          if (server.ws) {
+            server.ws.send({
+              type: 'custom',
+              event: 'pomegranate:posts-changed',
+              data: { timestamp: Date.now() },
+            });
+          }
+        } catch {}
+      };
+
+      onPostsChange((event) => {
+        if (server.ws) {
+          server.ws.send({
+            type: 'custom',
+            event: 'pomegranate:posts-changed',
+            data: event,
+          });
+        }
+        invalidateBlogRoutes().catch(() => {});
+      });
+
       const registerApi = (endpoint, handler) => {
         server.middlewares.use(endpoint, handler);
         if (productionBase) {
@@ -238,6 +300,17 @@ function profileDevMiddleware() {
                 } catch {}
               }
               const merged = { ...existing, ...data };
+              if (data.githubUrl) {
+                const match = String(data.githubUrl).match(/github\.com\/([a-zA-Z0-9_-]+)/);
+                if (match && match[1]) {
+                  merged.githubUsername = match[1];
+                }
+              } else if (data.handle) {
+                merged.githubUsername = String(data.handle).replace(/^@/, '');
+              }
+              if (data.handle && !data.twitterHandle) {
+                merged.twitterHandle = String(data.handle);
+              }
               if (data.giscus && typeof existing.giscus === 'object') {
                 merged.giscus = { ...existing.giscus, ...data.giscus };
               }
@@ -339,11 +412,11 @@ function profileDevMiddleware() {
               profileData.avatar = logoUrl;
               profileData.logo = logoUrl;
               fs.writeFileSync(profilePath, JSON.stringify(profileData, null, 2) + '\n', 'utf-8');
-
               res.writeHead(200, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({
                 success: true,
                 url: logoUrl,
+                profile: profileData,
                 message: `Logo saved to repository at public/${logoFilename} and updated in profile.json!`
               }));
             } catch (err) {
@@ -388,89 +461,30 @@ function profileDevMiddleware() {
       registerApi('/api/series-info', (req, res) => {
         if (req.method === 'GET') {
           try {
-            const seriesDir = path.resolve(process.cwd(), 'Blogs', 'series');
+            const allRecords = readAllPosts();
+            const groups = seriesList(allRecords, true);
             const result = {};
-            if (fs.existsSync(seriesDir)) {
-              const folders = fs.readdirSync(seriesDir, { withFileTypes: true })
-                .filter((d) => d.isDirectory())
-                .map((d) => d.name);
 
-              for (const folder of folders) {
-                const folderPath = path.join(seriesDir, folder);
-                const files = fs.readdirSync(folderPath)
-                  .filter((f) => /\.(md|mdx)$/i.test(f))
-                  .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
-
-                const episodes = {};
-                let maxEp = 0;
-                let maxSeriesTotal = 0;
-                let lastlyUpdatedTotal = 0;
-                let latestFileMtime = 0;
-
-                for (let i = 0; i < files.length; i++) {
-                  const file = files[i];
-                  const filePath = path.join(folderPath, file);
-                  let fileMtime = 0;
-                  try {
-                    const st = fs.statSync(filePath);
-                    fileMtime = st.mtimeMs || 0;
-                  } catch {}
-
-                  let epNum = getFileEpisode(filePath, file);
-                  if (epNum === null) {
-                    epNum = i + 1;
-                  }
-                  if (epNum > maxEp) maxEp = epNum;
-
-                  let title = file.replace(/\.(md|mdx)$/i, '');
-                  try {
-                    const raw = fs.readFileSync(filePath, 'utf-8');
-                    const frontmatterMatch = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-                    if (frontmatterMatch) {
-                      const parsed = yaml.load(frontmatterMatch[1]);
-                      if (parsed && parsed.title) title = parsed.title;
-                      if (parsed && parsed.seriesTotal) {
-                        const t = parseInt(parsed.seriesTotal, 10);
-                        if (!isNaN(t) && t > 0) {
-                          if (t > maxSeriesTotal) maxSeriesTotal = t;
-                          if (fileMtime >= latestFileMtime) {
-                            latestFileMtime = fileMtime;
-                            lastlyUpdatedTotal = t;
-                          }
-                        }
-                      }
-                    } else {
-                      const h1Match = raw.match(/^#\s+(.+)$/m);
-                      if (h1Match) title = h1Match[1].trim();
-                    }
-                  } catch {}
-
-                  episodes[epNum] = {
-                    episode: epNum,
-                    filename: file,
-                    title: title,
-                  };
-                }
-
-                const displayName = folder
-                  .split(/[-_]+/)
-                  .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-                  .join(' ');
-
-                const establishedTotal = Math.max(
-                  lastlyUpdatedTotal || maxSeriesTotal || 1,
-                  maxEp,
-                  Object.keys(episodes).length
-                );
-
-                result[folder] = {
-                  name: folder,
-                  displayName,
-                  totalEpisodes: establishedTotal,
-                  nextEpisode: maxEp + 1,
-                  episodes,
+            for (const group of groups) {
+              const episodes = {};
+              let maxEp = 0;
+              for (const post of group.posts) {
+                const epNum = post.seriesPart || 1;
+                if (epNum > maxEp) maxEp = epNum;
+                episodes[epNum] = {
+                  episode: epNum,
+                  filename: path.basename(post.filePath),
+                  title: post.title,
                 };
               }
+
+              result[group.slug] = {
+                name: group.slug,
+                displayName: group.name,
+                totalEpisodes: Math.max(group.total, maxEp, Object.keys(episodes).length),
+                nextEpisode: maxEp + 1,
+                episodes,
+              };
             }
 
             res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -496,9 +510,9 @@ function profileDevMiddleware() {
               req.destroy();
             }
           });
-          req.on('end', () => {
+          req.on('end', async () => {
             try {
-              const { type, seriesName, episode, totalEpisodes, filename, content, title, tags: explicitTags, pubDate: explicitPubDate, description: explicitDescription } = JSON.parse(body);
+              const { type, seriesName, episode, totalEpisodes, filename, content, title, tags: explicitTags, pubDate: explicitPubDate, description: explicitDescription, oldRelPath, expectedMtime, draft: explicitDraft } = JSON.parse(body);
 
               if (!filename || typeof filename !== 'string') {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -648,14 +662,26 @@ function profileDevMiddleware() {
               if (title && typeof title === 'string' && title.trim()) {
                 frontmatter.title = title.trim();
               }
-              if (explicitDescription && typeof explicitDescription === 'string' && explicitDescription.trim()) {
-                frontmatter.description = explicitDescription.trim();
+              if (typeof explicitDescription === 'string') {
+                if (explicitDescription.trim()) {
+                  frontmatter.description = explicitDescription.trim();
+                } else {
+                  delete frontmatter.description;
+                }
               }
               if (explicitPubDate && typeof explicitPubDate === 'string' && explicitPubDate.trim()) {
                 frontmatter.pubDate = explicitPubDate.trim();
               }
-              if (explicitTags && Array.isArray(explicitTags) && explicitTags.length > 0) {
-                frontmatter.tags = explicitTags.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim());
+              if (Array.isArray(explicitTags)) {
+                const cleanedTags = explicitTags.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim());
+                if (cleanedTags.length > 0) {
+                  frontmatter.tags = cleanedTags;
+                } else if (type !== 'series') {
+                  frontmatter.tags = ['standalone'];
+                }
+              }
+              if (explicitDraft !== undefined) {
+                frontmatter.draft = Boolean(explicitDraft);
               }
 
               // Ensure title exists
@@ -683,10 +709,72 @@ function profileDevMiddleware() {
                 frontmatter.tags = type === 'series' ? [cleanSeries, `episode-${episodeNum}`] : ['standalone'];
               }
 
-              const finalContent = `---\n${yaml.dump(frontmatter, { lineWidth: -1 }).trim()}\n---\n\n${bodyContent.trimStart()}`;
+              // Ensure description exists and is non-empty to satisfy blogSchema requirement
+              if (!frontmatter.description || typeof frontmatter.description !== 'string' || !frontmatter.description.trim()) {
+                const headingDesc = bodyContent.match(/^#\s+.+\r?\n\r?\n>\s+(.+)$/m);
+                if (headingDesc && headingDesc[1].trim()) {
+                  frontmatter.description = headingDesc[1].trim();
+                } else {
+                  const firstP = bodyContent
+                    .replace(/^#+.*$/gm, '')
+                    .split(/\n\s*\n/)
+                    .map((p) => p.replace(/<[^>]*>/g, '').replace(/[#*`~_\[\]()]/g, '').trim())
+                    .filter((p) => p.length > 5)[0];
+                  frontmatter.description = firstP
+                    ? (firstP.slice(0, 160).trim() + (firstP.length > 160 ? '...' : ''))
+                    : `Notes and article on ${frontmatter.title || cleanFilename}.`;
+                }
+              }
 
               const targetFilePath = path.resolve(targetDir, cleanFilename);
-              fs.writeFileSync(targetFilePath, finalContent, 'utf-8');
+              if (expectedMtime && fs.existsSync(targetFilePath)) {
+                try {
+                  const currentStat = fs.statSync(targetFilePath);
+                  if (Math.abs(currentStat.mtimeMs - expectedMtime) > 1500) {
+                    res.writeHead(409, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ error: 'Conflict: This post was modified externally since you loaded it. Please reload to review changes.' }));
+                    return;
+                  }
+                } catch {}
+              }
+
+              const validation = validatePostFrontmatter(frontmatter);
+              if (!validation.success) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: `Validation error: ${validation.errors?.join('; ')}` }));
+                return;
+              }
+
+              const finalContent = `---\n${yaml.dump(frontmatter, { lineWidth: -1 }).trim()}\n---\n\n${bodyContent.trimStart()}`;
+              await atomicWriteFile(targetFilePath, finalContent);
+              // If editing an existing post and renamed, remove previous file cleanly
+              if (oldRelPath && typeof oldRelPath === 'string') {
+                const normOld = path.normalize(oldRelPath).replace(/\\/g, '/');
+                if (normOld.toLowerCase().startsWith('blogs/standalone/') || normOld.toLowerCase().startsWith('blogs/series/')) {
+                  const oldAbs = path.resolve(process.cwd(), normOld);
+                  if (fs.existsSync(oldAbs) && oldAbs !== targetFilePath) {
+                    try { fs.unlinkSync(oldAbs); } catch {}
+                    // Clean up old audio entry if renamed
+                    try {
+                      const oldBase = path.basename(normOld).replace(/\.(md|mdx)$/i, '');
+                      const oldSlug = normOld.toLowerCase().includes('/series/')
+                        ? `series/${githubSlug(normOld.split('/')[2] || '')}/${githubSlug(oldBase)}`
+                        : `standalone/${githubSlug(oldBase)}`;
+                      if (oldSlug !== postSlug) {
+                        const manifest = getAudioManifest();
+                        if (manifest[oldSlug]) {
+                          delete manifest[oldSlug];
+                          saveAudioManifest(manifest);
+                        }
+                        const oldAudioPath = path.resolve(process.cwd(), 'public', 'audio', `${oldBase}.mp3`);
+                        if (fs.existsSync(oldAudioPath)) {
+                          try { fs.unlinkSync(oldAudioPath); } catch {}
+                        }
+                      }
+                    } catch {}
+                  }
+                }
+              }
 
               // Synchronize seriesTotal across all files in this series folder
               if (type === 'series') {
@@ -719,6 +807,27 @@ function profileDevMiddleware() {
                 ? `series/${githubSlug(cleanSeries)}/${fileSlug}`
                 : `standalone/${fileSlug}`;
 
+              // Generate Piper neural TTS audio narration and subtitle timing blocks
+              let audioMeta = null;
+              try {
+                audioMeta = await generateAudioForPost(postSlug, finalContent);
+                if (audioMeta) {
+                  const rawSlug = type === 'series'
+                    ? `series/${cleanSeries}/${rawBase}`
+                    : `standalone/${rawBase}`;
+                  if (rawSlug !== postSlug) {
+                    const manifest = getAudioManifest();
+                    manifest[rawSlug] = audioMeta;
+                    saveAudioManifest(manifest);
+                  }
+                }
+              } catch (audioErr) {
+                console.error('[Piper TTS] Failed to generate audio for', postSlug, audioErr);
+              }
+
+              // Invalidate route cache so Astro dev server matches new slug immediately without 404
+              await invalidateBlogRoutes();
+
               res.writeHead(200, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({
                 success: true,
@@ -731,6 +840,9 @@ function profileDevMiddleware() {
                 series: cleanSeries,
                 episode: episodeNum,
                 totalEpisodes: frontmatter.seriesTotal,
+                audioGenerated: !!audioMeta,
+                hasSubtitles: !!(audioMeta?.blocks && audioMeta.blocks.length > 0),
+                mtime: fs.existsSync(targetFilePath) ? fs.statSync(targetFilePath).mtimeMs : undefined,
               }));
             } catch (err) {
               res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -742,6 +854,66 @@ function profileDevMiddleware() {
           res.end(JSON.stringify({ error: 'Method not allowed' }));
         }
       });
+      registerApi('/api/bootstrap-starter-post', async (req, res) => {
+        if (req.method === 'POST') {
+          try {
+            const blogsRoot = path.resolve(process.cwd(), 'Blogs');
+            const standaloneDir = path.join(blogsRoot, 'standalone');
+            if (!fs.existsSync(standaloneDir)) {
+              fs.mkdirSync(standaloneDir, { recursive: true });
+            }
+
+            const starterFilename = 'first-article.md';
+            const starterPath = path.join(standaloneDir, starterFilename);
+            const todayStr = new Date().toISOString().split('T')[0];
+
+            const starterContent = `---
+title: "Welcome to Pomegranate"
+description: "A starter research article demonstrating interactive markdown, KaTeX math, code blocks, and neural audio narration."
+pubDate: ${todayStr}
+tags: ["getting-started", "research"]
+draft: true
+---
+
+# Welcome to Pomegranate
+
+Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade publishing platform designed for engineers, researchers, and systems developers.
+
+## Features at a Glance
+
+- **Draft Staging**: Posts with \`draft: true\` are staged in your local dashboard for preview and editing, but excluded from public feeds until you publish.
+- **Interactive Diagrams**: Embed \`<Mermaid />\` diagrams and terminal replays via \`<Asciinema />\`.
+- **Mathematical Typography**: Write inline math like $E = mc^2$ or block formulas seamlessly with KaTeX.
+- **Neural Narration**: Local Piper neural text-to-speech with subtitle timing.
+
+## Next Steps
+
+1. Edit this file directly in \`Blogs/standalone/first-article.md\` or in the local dashboard split editor.
+2. Change \`draft: false\` when you are ready to publish to your public blog feed!
+`;
+
+            fs.writeFileSync(starterPath, starterContent, 'utf-8');
+
+            await invalidateBlogRoutes();
+
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              success: true,
+              message: 'Starter draft created successfully at Blogs/standalone/first-article.md!',
+              relPath: 'Blogs/standalone/first-article.md',
+              slug: 'standalone/first-article',
+              title: 'Welcome to Pomegranate',
+            }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: err.message || 'Failed to create starter article' }));
+          }
+        } else {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
 
       registerApi('/api/convert-file', async (req, res) => {
         if (req.method === 'POST') {
@@ -822,117 +994,13 @@ function profileDevMiddleware() {
         }
       });
 
-      registerApi('/api/list-blogs', (req, res) => {
+      registerApi('/api/posts-index', (req, res) => {
         if (req.method === 'GET') {
           try {
-            const blogsRoot = path.resolve(process.cwd(), 'Blogs');
-            const blogs = [];
-
-            // Scan standalone directory
-            const standaloneDir = path.join(blogsRoot, 'standalone');
-            if (fs.existsSync(standaloneDir)) {
-              const files = fs.readdirSync(standaloneDir)
-                .filter((f) => /\.(md|mdx)$/i.test(f))
-                .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-
-              for (const file of files) {
-                const filePath = path.join(standaloneDir, file);
-                let title = file.replace(/\.(md|mdx)$/i, '');
-                let date = '';
-                try {
-                  const raw = fs.readFileSync(filePath, 'utf-8');
-                  const fmMatch = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-                  if (fmMatch) {
-                    const parsed = yaml.load(fmMatch[1]);
-                    if (parsed && parsed.title) title = parsed.title;
-                    if (parsed && parsed.pubDate) date = String(parsed.pubDate).split('T')[0];
-                  } else {
-                    const h1 = raw.match(/^#\s+(.+)$/m);
-                    if (h1) title = h1[1].trim();
-                  }
-                } catch {}
-
-                const rawBase = file.replace(/\.(md|mdx)$/i, '');
-                const fileSlug = githubSlug(rawBase);
-                const postSlug = `standalone/${fileSlug}`;
-
-                blogs.push({
-                  type: 'standalone',
-                  relPath: `Blogs/standalone/${file}`,
-                  directory: 'Blogs/standalone',
-                  filename: file,
-                  title,
-                  date,
-                  slug: postSlug,
-                  url: currentBase ? `${currentBase}/blog/${postSlug}` : `/blog/${postSlug}`,
-                });
-              }
-            }
-
-            // Scan series directory
-            const seriesDir = path.join(blogsRoot, 'series');
-            if (fs.existsSync(seriesDir)) {
-              const seriesFolders = fs.readdirSync(seriesDir, { withFileTypes: true })
-                .filter((d) => d.isDirectory())
-                .map((d) => d.name)
-                .sort();
-
-              for (const folder of seriesFolders) {
-                const folderPath = path.join(seriesDir, folder);
-                const files = fs.readdirSync(folderPath)
-                  .filter((f) => /\.(md|mdx)$/i.test(f))
-                  .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
-
-                for (let i = 0; i < files.length; i++) {
-                  const file = files[i];
-                  const filePath = path.join(folderPath, file);
-                  let epNum = getFileEpisode(filePath, file);
-                  if (epNum === null) epNum = i + 1;
-                  let title = file.replace(/\.(md|mdx)$/i, '');
-                  let date = '';
-
-                  let totalEpCount = epNum;
-                  try {
-                    const raw = fs.readFileSync(filePath, 'utf-8');
-                    const fmMatch = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-                    if (fmMatch) {
-                      const parsed = yaml.load(fmMatch[1]);
-                      if (parsed && parsed.title) title = parsed.title;
-                      if (parsed && parsed.pubDate) date = String(parsed.pubDate).split('T')[0];
-                      if (parsed && parsed.seriesTotal) {
-                        const st = parseInt(parsed.seriesTotal, 10);
-                        if (!isNaN(st)) totalEpCount = st;
-                      }
-                    } else {
-                      const h1 = raw.match(/^#\s+(.+)$/m);
-                      if (h1) title = h1[1].trim();
-                    }
-                  } catch {}
-
-                  const rawBase = file.replace(/\.(md|mdx)$/i, '');
-                  const folderSlug = githubSlug(folder);
-                  const fileSlug = githubSlug(rawBase);
-                  const postSlug = `series/${folderSlug}/${fileSlug}`;
-
-                  blogs.push({
-                    type: 'series',
-                    seriesName: folder,
-                    relPath: `Blogs/series/${folder}/${file}`,
-                    directory: `Blogs/series/${folder}`,
-                    filename: file,
-                    episode: epNum,
-                    totalEpisodes: totalEpCount,
-                    title,
-                    date,
-                    slug: postSlug,
-                    url: currentBase ? `${currentBase}/blog/${postSlug}` : `/blog/${postSlug}`,
-                  });
-                }
-              }
-            }
-
+            const allRecords = readAllPosts();
+            const metrics = computeMetrics(allRecords);
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ success: true, blogs }));
+            res.end(JSON.stringify({ success: true, posts: allRecords, metrics }));
           } catch (err) {
             res.writeHead(500, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: err.message }));
@@ -943,13 +1011,54 @@ function profileDevMiddleware() {
         }
       });
 
+      registerApi('/api/list-blogs', (req, res) => {
+        if (req.method === 'GET') {
+          try {
+            const allRecords = readAllPosts();
+            const metrics = computeMetrics(allRecords);
+            const blogs = allRecords.map((post) => {
+              const filename = path.basename(post.filePath);
+              const dir = path.dirname(post.filePath).replace(/\\/g, '/');
+              return {
+                type: post.track,
+                seriesName: post.series || (post.track === 'series' ? dir.split('/').pop() : undefined),
+                relPath: post.filePath,
+                directory: dir,
+                filename,
+                episode: post.seriesPart,
+                totalEpisodes: post.seriesTotal,
+                title: post.title,
+                date: post.pubDate ? post.pubDate.toISOString().split('T')[0] : '',
+                slug: post.slug,
+                url: currentBase ? `${currentBase}/blog/${post.slug}` : `/blog/${post.slug}`,
+                draft: post.draft,
+                status: post.status,
+                statusReason: post.statusReason,
+              };
+            });
+
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: true, blogs, metrics }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: err.message }));
+          }
+        } else {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
+      // Auto-purge any trash expired past 7 days on development start
+      purgeExpiredTrash().catch(() => {});
+
       registerApi('/api/delete-blog', (req, res) => {
         if (req.method === 'POST') {
           let body = '';
           req.on('data', (chunk) => {
             body += chunk;
           });
-          req.on('end', () => {
+          req.on('end', async () => {
             try {
               const { relPath } = JSON.parse(body);
               if (!relPath || typeof relPath !== 'string') {
@@ -958,7 +1067,6 @@ function profileDevMiddleware() {
                 return;
               }
 
-              // Normalize and security check path
               const normalized = path.normalize(relPath).replace(/\\/g, '/');
               if (
                 (!normalized.startsWith('Blogs/standalone/') && !normalized.startsWith('Blogs/series/')) ||
@@ -970,36 +1078,301 @@ function profileDevMiddleware() {
                 return;
               }
 
-              const absolutePath = path.resolve(process.cwd(), normalized);
-              const blogsRoot = path.resolve(process.cwd(), 'Blogs');
-
-              if (!absolutePath.startsWith(blogsRoot)) {
-                res.writeHead(403, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'Access denied outside Blogs directory' }));
-                return;
-              }
-
-              if (!fs.existsSync(absolutePath)) {
-                res.writeHead(404, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: `File not found on disk: ${normalized}` }));
-                return;
-              }
-
-              const stat = fs.statSync(absolutePath);
-              if (stat.isDirectory()) {
+              const delResult = await deletePost(normalized);
+              if (!delResult.success) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'Cannot delete directory; only files may be deleted' }));
+                res.end(JSON.stringify({ error: delResult.error }));
                 return;
               }
 
-              // Delete only the file alone, keeping parent folder and siblings untouched!
-              fs.unlinkSync(absolutePath);
+              await invalidateBlogRoutes();
+
+              const postTitle = path.basename(normalized).replace(/\.(md|mdx)$/i, '');
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({
+                success: true,
+                message: `Moved "${postTitle}" to Trash (retained for 7 days).`,
+                deletedPath: normalized,
+                trashId: delResult.trashId,
+                title: postTitle,
+              }));
+            } catch (err) {
+              res.writeHead(500, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: err.message }));
+            }
+          });
+        } else {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
+      registerApi('/api/restore-blog', (req, res) => {
+        if (req.method === 'POST') {
+          let body = '';
+          req.on('data', (chunk) => { body += chunk; });
+          req.on('end', async () => {
+            try {
+              const { trashId } = JSON.parse(body);
+              if (!trashId || typeof trashId !== 'string') {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: 'Missing or invalid trashId' }));
+                return;
+              }
+
+              const restoreResult = await restorePost(trashId);
+              if (!restoreResult.success) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: restoreResult.error }));
+                return;
+              }
+
+              await invalidateBlogRoutes();
 
               res.writeHead(200, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({
                 success: true,
-                message: `Successfully deleted file "${path.basename(normalized)}" from repository. Directory structure preserved.`,
-                deletedPath: normalized,
+                message: `Restored post from Trash.`,
+                restoredPath: restoreResult.restoredPath,
+              }));
+            } catch (err) {
+              res.writeHead(500, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: err.message }));
+            }
+          });
+        } else {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+      registerApi('/api/list-trash', async (req, res) => {
+        if (req.method === 'GET') {
+          try {
+            const entries = await listTrash();
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              success: true,
+              count: entries.length,
+              entries: entries.map((e) => ({
+                id: e.id,
+                originalRelPath: e.originalRelPath,
+                storedFileName: e.storedFileName,
+                title: e.title,
+                trashedAt: e.trashedAt,
+                expiresAt: e.expiresAt,
+                hasAudio: Array.isArray(e.audioFiles) && e.audioFiles.length > 0,
+                postSlug: e.postSlug || '',
+              })),
+            }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: err.message }));
+          }
+        } else {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
+      registerApi('/api/get-trash-content', async (req, res) => {
+        if (req.method === 'GET') {
+          try {
+            const urlObj = new URL(req.url, 'http://localhost');
+            const trashId = urlObj.searchParams.get('trashId');
+            if (!trashId || typeof trashId !== 'string') {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'Missing or invalid trashId parameter' }));
+              return;
+            }
+
+            const result = await readTrashContent(trashId);
+            if (!result) {
+              res.writeHead(404, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'Trash entry not found or file missing' }));
+              return;
+            }
+
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                success: true,
+                id: result.id,
+                title: result.entry.title,
+                originalRelPath: result.entry.originalRelPath,
+                trashedAt: result.entry.trashedAt,
+                expiresAt: result.entry.expiresAt,
+                hasAudio: Array.isArray(result.entry.audioFiles) && result.entry.audioFiles.length > 0,
+                postSlug: result.entry.postSlug || '',
+                content: result.content,
+              })
+            );
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: err.message }));
+          }
+        } else {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
+      registerApi('/api/delete-trash-entry', (req, res) => {
+        if (req.method === 'POST') {
+          let body = '';
+          req.on('data', (chunk) => { body += chunk; });
+          req.on('end', async () => {
+            try {
+              const { trashId } = JSON.parse(body);
+              if (!trashId || typeof trashId !== 'string') {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: 'Missing or invalid trashId' }));
+                return;
+              }
+
+              const success = await deletePermanently(trashId);
+              if (!success) {
+                res.writeHead(404, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: 'Trash entry not found or already deleted' }));
+                return;
+              }
+
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({
+                success: true,
+                message: 'Article permanently deleted from trash.',
+              }));
+            } catch (err) {
+              res.writeHead(500, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: err.message }));
+            }
+          });
+        } else {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
+      registerApi('/api/empty-trash', (req, res) => {
+        if (req.method === 'POST') {
+          (async () => {
+            try {
+              const purgedCount = await emptyAllTrash();
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({
+                success: true,
+                count: purgedCount,
+                message: `Emptied ${purgedCount} article(s) from trash.`,
+              }));
+            } catch (err) {
+              res.writeHead(500, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: err.message }));
+            }
+          })();
+        } else {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
+
+      registerApi('/api/bulk-delete-blogs', (req, res) => {
+        if (req.method === 'POST') {
+          let body = '';
+          req.on('data', (chunk) => { body += chunk; });
+          req.on('end', async () => {
+            try {
+              const { relPaths } = JSON.parse(body);
+              if (!Array.isArray(relPaths) || relPaths.length === 0) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: 'Missing or empty relPaths array' }));
+                return;
+              }
+
+              const trashed = [];
+              const trashIds = [];
+
+              for (const relPath of relPaths) {
+                const normalized = path.normalize(relPath).replace(/\\/g, '/');
+                const absPath = path.resolve(process.cwd(), normalized);
+                if (fs.existsSync(absPath)) {
+                  let title = path.basename(normalized).replace(/\.(md|mdx)$/i, '');
+                  try {
+                    const raw = fs.readFileSync(absPath, 'utf-8');
+                    const fm = raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+                    if (fm) {
+                      const parsed = yaml.load(fm[1]);
+                      if (parsed?.title) title = parsed.title;
+                    }
+                  } catch {}
+
+                  const entry = await moveToTrash(normalized, { title });
+                  trashed.push({ relPath: normalized, title, trashId: entry.id });
+                  trashIds.push(entry.id);
+                }
+              }
+
+              await invalidateBlogRoutes();
+
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({
+                success: true,
+                count: trashed.length,
+                trashed,
+                trashIds,
+                message: `Moved ${trashed.length} article(s) to Trash.`,
+              }));
+            } catch (err) {
+              res.writeHead(500, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: err.message }));
+            }
+          });
+        } else {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
+      registerApi('/api/bulk-tag-blogs', (req, res) => {
+        if (req.method === 'POST') {
+          let body = '';
+          req.on('data', (chunk) => { body += chunk; });
+          req.on('end', async () => {
+            try {
+              const { relPaths, tags, tag } = JSON.parse(body);
+              if (!Array.isArray(relPaths) || relPaths.length === 0) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: 'Missing or empty relPaths array' }));
+                return;
+              }
+
+              const tagsToAdd = Array.isArray(tags) ? tags : (tag ? [tag] : []);
+              if (tagsToAdd.length === 0) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: 'No tags provided' }));
+                return;
+              }
+
+              const updated = [];
+              for (const relPath of relPaths) {
+                const normalized = path.normalize(relPath).replace(/\\/g, '/');
+                const absPath = path.resolve(process.cwd(), normalized);
+                if (fs.existsSync(absPath)) {
+                  const content = fs.readFileSync(absPath, 'utf-8');
+                  const modified = applyTagsToMarkdown(content, tagsToAdd);
+                  fs.writeFileSync(absPath, modified, 'utf-8');
+                  updated.push(normalized);
+                }
+              }
+
+              await invalidateBlogRoutes();
+
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({
+                success: true,
+                count: updated.length,
+                updated,
+                tagsAdded: tagsToAdd,
+                message: `Successfully tagged ${updated.length} article(s).`,
               }));
             } catch (err) {
               res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -1038,33 +1411,25 @@ function profileDevMiddleware() {
         }
         try {
           const content = fs.readFileSync(absPath, 'utf-8');
-          let frontmatter = {};
-          const fmMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-          if (fmMatch) {
-            try {
-              frontmatter = yaml.load(fmMatch[1]) || {};
-            } catch {}
-          }
-          const isSeries = normalized.startsWith('Blogs/series/');
-          let sName = '';
-          if (isSeries) {
-            const parts = normalized.split('/');
-            sName = parts[2] || '';
-          }
+          const st = fs.statSync(absPath);
+          const record = parsePostFile(absPath);
+
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({
             success: true,
             relPath: normalized,
             filename: path.basename(normalized),
             content,
-            isSeries,
-            seriesName: frontmatter.series || sName,
-            seriesPart: frontmatter.seriesPart,
-            seriesTotal: frontmatter.seriesTotal,
-            title: frontmatter.title,
-            description: frontmatter.description,
-            tags: frontmatter.tags,
-            pubDate: frontmatter.pubDate,
+            isSeries: record.track === 'series',
+            seriesName: record.series || '',
+            seriesPart: record.seriesPart || 1,
+            seriesTotal: record.seriesTotal || 1,
+            title: record.title,
+            description: record.description,
+            tags: record.tags,
+            pubDate: record.pubDate ? record.pubDate.toISOString().split('T')[0] : '',
+            draft: Boolean(record.draft),
+            mtime: st.mtimeMs,
           }));
         } catch (err) {
           res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -1072,11 +1437,11 @@ function profileDevMiddleware() {
         }
       });
 
-      registerApi('/api/reorder-series', (req, res) => {
+      registerApi('/api/reorder-series', async (req, res) => {
         if (req.method === 'POST') {
           let body = '';
           req.on('data', (c) => { body += c; });
-          req.on('end', () => {
+          req.on('end', async () => {
             try {
               const { seriesName, episodeOrder } = JSON.parse(body || '{}');
               if (!seriesName || !Array.isArray(episodeOrder) || episodeOrder.length === 0) {
@@ -1084,50 +1449,21 @@ function profileDevMiddleware() {
                 res.end(JSON.stringify({ error: 'seriesName and episodeOrder array are required' }));
                 return;
               }
-              const cleanSeries = seriesName.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
-              const seriesDir = path.resolve(process.cwd(), 'Blogs', 'series', cleanSeries);
-              if (!fs.existsSync(seriesDir)) {
-                res.writeHead(404, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: `Series folder "${cleanSeries}" not found` }));
-                return;
-              }
-              const allSeriesFiles = fs.readdirSync(seriesDir).filter((f) => /\.(md|mdx)$/i.test(f));
-              if (episodeOrder.length !== allSeriesFiles.length) {
+              const filenames = episodeOrder.map((item) => typeof item === 'string' ? item : item.filename);
+              const result = await reorderSeries(seriesName, filenames);
+              if (!result.success) {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({
-                  error: `Incomplete episode list: received ${episodeOrder.length} episodes, but series directory contains ${allSeriesFiles.length} files.`
-                }));
+                res.end(JSON.stringify({ error: result.error }));
                 return;
               }
-              const totalCount = allSeriesFiles.length;
-              const frontmatterRegex = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
-              episodeOrder.forEach((item, index) => {
-                const filename = typeof item === 'string' ? item : item.filename;
-                const newEpisodeNum = index + 1;
-                const filePath = path.join(seriesDir, path.basename(filename));
-                if (fs.existsSync(filePath)) {
-                  const raw = fs.readFileSync(filePath, 'utf-8');
-                  const fmMatch = raw.match(frontmatterRegex);
-                  let frontmatter = {};
-                  let bodyContent = raw;
-                  if (fmMatch) {
-                    try {
-                      frontmatter = yaml.load(fmMatch[1]) || {};
-                    } catch {}
-                    bodyContent = raw.slice(fmMatch[0].length);
-                  }
-                  frontmatter.seriesPart = newEpisodeNum;
-                  frontmatter.seriesTotal = totalCount;
-                  let tags = Array.isArray(frontmatter.tags) ? frontmatter.tags : [];
-                  tags = tags.filter((t) => typeof t === 'string' && !/^episode-\d+$/i.test(t));
-                  tags.push(`episode-${newEpisodeNum}`);
-                  frontmatter.tags = tags;
-                  const updated = `---\n${yaml.dump(frontmatter, { lineWidth: -1 }).trim()}\n---\n\n${bodyContent.trimStart()}`;
-                  fs.writeFileSync(filePath, updated, 'utf-8');
-                }
-              });
+              await invalidateBlogRoutes();
               res.writeHead(200, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ success: true, message: `Reordered ${totalCount} episodes in series "${cleanSeries}".` }));
+              res.end(JSON.stringify({
+                success: true,
+                message: `Successfully reordered ${filenames.length} episodes in series "${seriesName}".`,
+                seriesName,
+                count: filenames.length,
+              }));
             } catch (err) {
               res.writeHead(500, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({ error: err.message }));
@@ -1521,10 +1857,20 @@ function profileDevMiddleware() {
               lastCommit = stdout.trim();
             } catch {}
 
+            let branches = [branch, 'master', 'main'];
+            try {
+              const { stdout } = await exec('git branch --format="%(refname:short)"', { cwd });
+              const list = stdout.split(/\r?\n/).map((b) => b.trim()).filter(Boolean);
+              if (list.length > 0) {
+                branches = Array.from(new Set([branch, ...list, 'master', 'main']));
+              }
+            } catch {}
+
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
               success: true,
               branch,
+              branches,
               remote,
               changedFiles,
               unpushedCommits,
@@ -1554,7 +1900,9 @@ function profileDevMiddleware() {
                 payload = JSON.parse(body || '{}');
               } catch {}
               const customMsg = typeof payload.message === 'string' ? payload.message.trim() : '';
-              const targetBranch = (payload.branch === 'main' || payload.branch === 'master') ? payload.branch : 'master';
+              const targetBranch = (typeof payload.branch === 'string' && /^[a-zA-Z0-9_\-\.\/]+$/.test(payload.branch.trim()))
+                ? payload.branch.trim()
+                : 'master';
               const targetRepo = typeof payload.repoUrl === 'string' ? payload.repoUrl.trim() : '';
               const cwd = process.cwd();
 
@@ -1572,11 +1920,19 @@ function profileDevMiddleware() {
                 }
               }
 
-              // 2. Switch/rename branch to targetBranch (main or master)
+              // 2. Switch/rename branch to targetBranch (if needed and safe)
+              let currentBranch = '';
               try {
-                await exec(`git branch -M ${targetBranch}`, { cwd });
-              } catch (bErr) {
-                console.warn('git branch -M warning:', bErr.message);
+                const { stdout } = await exec('git branch --show-current', { cwd });
+                currentBranch = stdout.trim();
+              } catch {}
+
+              if (currentBranch && currentBranch !== targetBranch && (targetBranch === 'main' || targetBranch === 'master')) {
+                try {
+                  await exec(`git branch -M ${targetBranch}`, { cwd });
+                } catch (bErr) {
+                  console.warn('git branch -M warning:', bErr.message);
+                }
               }
 
               // 3. Stage all changes
@@ -1739,6 +2095,10 @@ export default defineConfig({
   site: site,
   base: base,
   output: 'static',
+  server: {
+    host: true,
+    port: 4321,
+  },
   devToolbar: {
     enabled: false,
   },
@@ -1754,11 +2114,39 @@ export default defineConfig({
         wrap: true,
       },
       remarkPlugins: [remarkMath],
-      rehypePlugins: [rehypeKatex],
+      rehypePlugins: [rehypeKatex, rehypeWordSync],
     }),
     sitemap(),
   ],
   vite: {
+    server: {
+      watch: {
+        ignored: [
+          '**/profile.json',
+          '**/public/**',
+          '**/.astro/**',
+          '**/Blogs/**',
+          '**/blogs/**',
+          '**/.trash/**',
+          '**/.git/**',
+          (filePath) => {
+            const normalized = String(filePath || '').replace(/\\/g, '/');
+            return (
+              normalized.includes('/.trash/') ||
+              normalized.includes('/.git/') ||
+              normalized.includes('/Blogs/') ||
+              normalized.includes('/blogs/') ||
+              normalized.includes('/public/') ||
+              normalized.startsWith('public/') ||
+              normalized.endsWith('/profile.json') ||
+              normalized === 'profile.json' ||
+              normalized.includes('/.astro/') ||
+              normalized.startsWith('.astro/')
+            );
+          },
+        ],
+      },
+    },
     plugins: [tailwindcss(), profileDevMiddleware()],
   },
   markdown: {
@@ -1771,6 +2159,6 @@ export default defineConfig({
       wrap: true,
     },
     remarkPlugins: [remarkMath],
-    rehypePlugins: [rehypeKatex],
+    rehypePlugins: [rehypeKatex, rehypeWordSync],
   },
 });

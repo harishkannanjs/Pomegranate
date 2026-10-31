@@ -1,7 +1,8 @@
 @import "./theme-tokens.css";
 @import "katex/dist/katex.min.css";
 @import "tailwindcss";
-
+@source "../**/*.{astro,html,js,jsx,md,mdx,svelte,ts,tsx,vue}";
+@source "../../Blogs/**/*.{md,mdx}";
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -336,7 +337,7 @@ html.reader-mode-active .reader-mode-hide {
 }
 
 /* Ensure Table of Contents rail is visible and eye-comfort styled on desktop in reader mode */
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   html.reader-mode-active aside.toc-rail,
   html.reader-mode-active #toc-rail {
     display: block !important;
@@ -344,10 +345,32 @@ html.reader-mode-active .reader-mode-hide {
 }
 
 html.reader-mode-active .toc-rail > div {
-  top: 2rem !important;
-  max-height: calc(100vh - 4rem) !important;
   background-color: var(--color-surface-container-low) !important;
   border-color: var(--color-outline-variant) !important;
+}
+
+/* Table of Contents Rail: Fixed in the rightest middle of the screen */
+@media (min-width: 1280px) {
+  #toc-rail.toc-rail {
+    position: fixed !important;
+    right: 1.5rem !important;
+    top: calc(50% + 1.5rem) !important;
+    transform: translateY(-50%) !important;
+    z-index: 30 !important;
+  }
+}
+
+@media (min-width: 1536px) {
+  #toc-rail.toc-rail {
+    right: 2rem !important;
+  }
+}
+
+/* Blog post article: centered layout matching Reading Mode alignment */
+#blog-post-article {
+  max-width: 720px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
 }
 
 /* Recenter article container and remove header offset when header is hidden */
@@ -370,3 +393,306 @@ html.reader-mode-active article h5[id],
 html.reader-mode-active article h6[id] {
   scroll-margin-top: 2rem !important;
 }
+
+/* Precise Geometric HUD Corner Accents (100% Cartesian Pixel-Perfect) */
+.hud-corner {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  pointer-events: none;
+  user-select: none;
+  z-index: 10;
+  box-sizing: border-box !important;
+  display: block;
+  line-height: 0;
+  font-size: 0;
+  margin: 0 !important;
+  margin-block: 0 !important;
+  margin-block-start: 0 !important;
+  margin-block-end: 0 !important;
+  margin-inline: 0 !important;
+  margin-inline-start: 0 !important;
+  margin-inline-end: 0 !important;
+  padding: 0 !important;
+}
+.hud-corner-tl {
+  top: -1px;
+  left: -1px;
+  border-top: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+}
+.hud-corner-tr {
+  top: -1px;
+  right: -1px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+}
+.hud-corner-bl {
+  bottom: -1px;
+  left: -1px;
+  border-bottom: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+}
+.hud-corner-br {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+}
+
+/* 2px border variant (for 2px bordered panels/boxes like Panel.astro TUI mode) */
+.hud-corner-2px.hud-corner-tl {
+  top: -2px;
+  left: -2px;
+  width: 7px;
+  height: 7px;
+  border-top-width: 2.5px;
+  border-left-width: 2.5px;
+}
+.hud-corner-2px.hud-corner-tr {
+  top: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-top-width: 2.5px;
+  border-right-width: 2.5px;
+}
+.hud-corner-2px.hud-corner-bl {
+  bottom: -2px;
+  left: -2px;
+  width: 7px;
+  height: 7px;
+  border-bottom-width: 2.5px;
+  border-left-width: 2.5px;
+}
+.hud-corner-2px.hud-corner-br {
+  bottom: -2px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-bottom-width: 2.5px;
+  border-right-width: 2.5px;
+}
+
+/* HUD Box Corner Frame Overlay (Mathematically Clamps to Exact Outer Border Box) */
+.hud-frame,
+.hud-frame-2px {
+  position: absolute;
+  inset: -1px !important;
+  pointer-events: none;
+  user-select: none;
+  z-index: 10;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  margin-block: 0 !important;
+  margin-block-start: 0 !important;
+  margin-block-end: 0 !important;
+  margin-inline: 0 !important;
+  margin-inline-start: 0 !important;
+  margin-inline-end: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+}
+
+.hud-frame-2px {
+  inset: -2px !important;
+}
+
+.hud-frame > .hud-corner-tl,
+.hud-frame-2px > .hud-corner-tl {
+  top: 0;
+  left: 0;
+}
+
+.hud-frame > .hud-corner-tr,
+.hud-frame-2px > .hud-corner-tr {
+  top: 0;
+  right: 0;
+}
+
+.hud-frame > .hud-corner-bl,
+.hud-frame-2px > .hud-corner-bl {
+  bottom: 0;
+  left: 0;
+}
+
+.hud-frame > .hud-corner-br,
+.hud-frame-2px > .hud-corner-br {
+  bottom: 0;
+  right: 0;
+}
+
+/* ==========================================================================
+   Modern Terminal-Grade Scrollbar Styling (Minimal, Precision Cartesian)
+   ========================================================================== */
+
+/* Universal Terminal Scrollbar Utility & Defaults */
+pre,
+.terminal-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--outline-variant) transparent;
+}
+
+pre:hover,
+.terminal-scrollbar:hover {
+  scrollbar-color: var(--primary) transparent;
+}
+
+/* WebKit / Chromium / Edge / Safari custom terminal scroller */
+pre::-webkit-scrollbar,
+.terminal-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+pre::-webkit-scrollbar-track,
+.terminal-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+pre::-webkit-scrollbar-thumb,
+.terminal-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--outline-variant);
+  border-radius: 0px;
+  transition: background-color 0.15s ease;
+}
+
+pre::-webkit-scrollbar-thumb:hover,
+.terminal-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--primary);
+}
+
+pre::-webkit-scrollbar-corner,
+.terminal-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+pre::-webkit-scrollbar-button,
+.terminal-scrollbar::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+
+/* Sidebar bottom fade mask for smooth scroll dissolution */
+.sidebar-fade-mask {
+  mask-image: linear-gradient(to bottom, black 85%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 85%, transparent 100%);
+}
+/* ==========================================================================
+   Omarchy-Style View Transition Theme Wipe (Reverse-Engineered Reference)
+   ========================================================================== */
+
+@property --theme-wipe {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+::view-transition {
+  pointer-events: none;
+  filter: none;
+  position: fixed;
+  inset: 0;
+  overflow: clip;
+}
+
+::view-transition-group(root) {
+  animation: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+::view-transition-image-pair(root) {
+  animation: none;
+  inset: 0;
+  overflow: hidden;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+  opacity: 1;
+  object-fit: none;
+  object-position: 0 0;
+  filter: none;
+  width: 100%;
+  height: 100%;
+  animation: none;
+  inset: 0;
+}
+
+::view-transition-new(root) {
+  z-index: 0;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+  -webkit-mask-image: linear-gradient(
+    100deg,
+    #000 0,
+    #000 calc(50% - var(--theme-wipe) + 1px),
+    #0000 calc(50% - var(--theme-wipe) + 1px),
+    #0000 calc(50% + var(--theme-wipe) - 1px),
+    #000 calc(50% + var(--theme-wipe) - 1px),
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    100deg,
+    #000 0,
+    #000 calc(50% - var(--theme-wipe) + 1px),
+    #0000 calc(50% - var(--theme-wipe) + 1px),
+    #0000 calc(50% + var(--theme-wipe) - 1px),
+    #000 calc(50% + var(--theme-wipe) - 1px),
+    #000 100%
+  );
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-source-type: alpha;
+  mask-mode: alpha;
+  animation: 0.2s cubic-bezier(0.7, 0, 1, 1) both theme-split-wipe;
+}
+
+:root.theme-wipe-frosted::view-transition-old(root) {
+  filter: blur(4px);
+}
+
+@keyframes theme-split-wipe {
+  0% {
+    --theme-wipe: 0px;
+  }
+  to {
+    --theme-wipe: 80%;
+  }
+}
+
+/* Reduced motion: bypass animation cleanly */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+}
+
+/* Astro ClientRouter navigation isolation */
+:root[data-astro-transition]::view-transition-old(root) {
+  opacity: 0;
+  animation: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Instantaneous token swap transition suppression */
+.no-transitions,
+.no-transitions *,
+.no-transitions *::before,
+.no-transitions *::after {
+  transition: none !important;
+}
+

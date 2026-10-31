@@ -1,9 +1,16 @@
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-
+import {
+  patchAstroDataStore,
+  patchViteModuleRunnerTimeout,
+  patchViteServerTransport,
+} from '../scripts/patch-astro.js';
 export default async function setup() {
   const rootDir = process.cwd();
+  patchAstroDataStore();
+  patchViteModuleRunnerTimeout();
+  patchViteServerTransport();
   const dotAstroStore = path.resolve(rootDir, '.astro', 'data-store.json');
   const cacheStore = path.resolve(rootDir, 'node_modules', '.astro', 'data-store.json');
 
@@ -12,7 +19,7 @@ export default async function setup() {
     if (fs.existsSync(storeFile)) {
       try {
         const content = fs.readFileSync(storeFile, 'utf-8');
-        if (content.includes('welcome-to-glyph')) {
+        if (content.includes('astro-version') || content.includes('"blog"')) {
           hasValidStore = true;
           break;
         }
@@ -32,6 +39,12 @@ export default async function setup() {
   // Sync the store file to .astro/data-store.json so Vitest finds it
   if (fs.existsSync(cacheStore)) {
     fs.mkdirSync(path.dirname(dotAstroStore), { recursive: true });
-    fs.copyFileSync(cacheStore, dotAstroStore);
+    try {
+      fs.copyFileSync(cacheStore, dotAstroStore);
+    } catch {
+      try {
+        fs.writeFileSync(dotAstroStore, fs.readFileSync(cacheStore));
+      } catch {}
+    }
   }
 }
