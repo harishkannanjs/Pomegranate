@@ -1,11 +1,21 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { generateOgImage } from '@/lib/og-image';
+import { siteConfig } from '@/site.config';
+import { isSectionEnabled } from '@/lib/config';
 
 export async function getStaticPaths() {
   const isProd = import.meta.env.PROD;
-  const posts = await getCollection('blog', ({ data }) => (isProd ? !data.draft : true));
+  const rawPosts = await getCollection('blog', ({ data }) => (isProd ? !data.draft : true));
+  const standaloneOn = isSectionEnabled(siteConfig, 'standalone');
+  const seriesOn = isSectionEnabled(siteConfig, 'series');
 
+  const posts = rawPosts.filter((p) => {
+    const isSeries = Boolean(p.data.series);
+    if (isSeries && !seriesOn) return false;
+    if (!isSeries && !standaloneOn) return false;
+    return true;
+  });
   const paths: { params: { slug: string }; props: { post: (typeof posts)[0] } }[] = [];
   const registered = new Set<string>();
 

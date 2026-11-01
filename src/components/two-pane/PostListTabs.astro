@@ -1,8 +1,8 @@
 ---
 import type { CollectionEntry } from 'astro:content';
-import { getRelativePath } from '@/site.config';
+import { siteConfig, getRelativePath } from '@/site.config';
 import { getReadingTime } from '@/lib/reading-time';
-
+import { isSectionEnabled } from '@/lib/config';
 interface Props {
   allPosts: CollectionEntry<'blog'>[];
   activeSlug?: string;
@@ -31,6 +31,10 @@ for (const posts of seriesMap.values()) {
 function normalizeSlug(id: string): string {
   return id.replace(/\.(md|mdx)$/, '');
 }
+
+const standaloneEnabled = isSectionEnabled(siteConfig, 'standalone');
+const seriesEnabled = isSectionEnabled(siteConfig, 'series');
+const showBothTabs = standaloneEnabled && seriesEnabled;
 ---
 
 <nav aria-label="Posts catalogue" class="relative bg-surface-container-low border border-outline-variant rounded-none font-mono text-[12px] flex flex-col h-auto max-h-[calc(100vh-13.5rem)]">
@@ -43,45 +47,55 @@ function normalizeSlug(id: string): string {
   </div>
 
   <!-- Tab Control Header -->
-  <div role="tablist" aria-label="Catalogue sections" class="flex items-center border-b border-outline-variant/60 bg-surface/40 p-1 gap-1 shrink-0">
-    <button
-      type="button"
-      role="tab"
-      id="tab-btn-standalone"
-      aria-selected="true"
-      aria-controls="panel-standalone"
-      tabindex="0"
-      class="tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-none transition-colors cursor-pointer"
-    >
-      [ Standalone ({standalonePosts.length}) ]
-    </button>
-    <button
-      type="button"
-      role="tab"
-      id="tab-btn-series"
-      aria-selected="false"
-      aria-controls="panel-series"
-      tabindex="-1"
-      class="tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-none transition-colors cursor-pointer"
-    >
-      [ Series ({seriesMap.size}) ]
-    </button>
-  </div>
-
+  {showBothTabs ? (
+    <div role="tablist" aria-label="Catalogue sections" class="flex items-center border-b border-outline-variant/60 bg-surface/40 p-1 gap-1 shrink-0">
+      <button
+        type="button"
+        role="tab"
+        id="tab-btn-standalone"
+        aria-selected="true"
+        aria-controls="panel-standalone"
+        tabindex="0"
+        class="tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-none transition-colors cursor-pointer"
+      >
+        [ Standalone ({standalonePosts.length}) ]
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-btn-series"
+        aria-selected="false"
+        aria-controls="panel-series"
+        tabindex="-1"
+        class="tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-none transition-colors cursor-pointer"
+      >
+        [ Series ({seriesMap.size}) ]
+      </button>
+    </div>
+  ) : standaloneEnabled ? (
+    <div class="flex items-center justify-between px-3 py-2 border-b border-outline-variant/60 bg-surface/40 text-[11px] font-bold text-primary shrink-0">
+      <span>[ Standalone ({standalonePosts.length}) ]</span>
+    </div>
+  ) : seriesEnabled ? (
+    <div class="flex items-center justify-between px-3 py-2 border-b border-outline-variant/60 bg-surface/40 text-[11px] font-bold text-primary shrink-0">
+      <span>[ Series ({seriesMap.size}) ]</span>
+    </div>
+  ) : null}
   <!-- Tab Panels Container -->
   <div class="flex-1 min-h-0 overflow-y-auto terminal-scrollbar p-2 space-y-2">
     <!-- Standalone Posts Panel -->
-    <div
-      role="tabpanel"
-      id="panel-standalone"
-      aria-labelledby="tab-btn-standalone"
-      class="space-y-1.5"
-    >
-      {standalonePosts.length === 0 ? (
-        <div class="p-4 text-center text-outline text-[11px]">
-          [0 posts] No standalone essays published yet.
-        </div>
-      ) : (
+    {standaloneEnabled && (
+      <div
+        role="tabpanel"
+        id="panel-standalone"
+        aria-labelledby="tab-btn-standalone"
+        class="space-y-1.5"
+      >
+        {standalonePosts.length === 0 ? (
+          <div class="p-4 text-center text-outline text-[11px]">
+            [0 posts] No standalone essays published yet.
+          </div>
+        ) : (
         <div class="grid grid-cols-1 gap-1">
           {standalonePosts.map((post) => {
             const slug = normalizeSlug(post.id);
@@ -127,21 +141,22 @@ function normalizeSlug(id: string): string {
             );
           })}
         </div>
-      )}
-    </div>
-
+        )}
+      </div>
+    )}
     <!-- Series Posts Panel -->
-    <div
-      role="tabpanel"
-      id="panel-series"
-      aria-labelledby="tab-btn-series"
-      class="hidden space-y-3"
-    >
-      {seriesMap.size === 0 ? (
-        <div class="p-4 text-center text-outline text-[11px]">
-          [0 series] No multi-part series published yet.
-        </div>
-      ) : (
+    {seriesEnabled && (
+      <div
+        role="tabpanel"
+        id="panel-series"
+        aria-labelledby="tab-btn-series"
+        class={showBothTabs ? 'hidden space-y-3' : 'space-y-3'}
+      >
+        {seriesMap.size === 0 ? (
+          <div class="p-4 text-center text-outline text-[11px]">
+            [0 series] No multi-part series published yet.
+          </div>
+        ) : (
         Array.from(seriesMap.entries()).map(([seriesName, posts]) => (
           <div class="border border-outline-variant/50 p-2 bg-surface/30 rounded-none space-y-1.5">
             <div class="flex items-center justify-between text-[11px] font-bold text-primary pb-1 border-b border-outline-variant/40">
@@ -188,10 +203,15 @@ function normalizeSlug(id: string): string {
             </div>
           </div>
         ))
-      )}
-    </div>
+        )}
+      </div>
+    )}
+    {!standaloneEnabled && !seriesEnabled && (
+      <div class="p-4 text-center text-outline text-[11px]">
+        No catalogue sections currently enabled.
+      </div>
+    )}
   </div>
-
   <!-- Keyboard-Hint Footer Line -->
   <div class="p-2 border-t border-outline-variant/60 bg-surface/40 text-[10px] text-outline font-mono flex items-center justify-between shrink-0 select-none">
     <span>

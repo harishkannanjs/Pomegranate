@@ -18,7 +18,7 @@ import { getReadingTime } from '@/lib/reading-time';
 import { getSeriesInfo } from '@/lib/series';
 import { siteConfig, getRelativePath } from '@/site.config';
 import { getAudioMetadata, getAudioTimings } from '@/lib/audio/pipeline';
-
+import { isSectionEnabled } from '@/lib/config';
 interface Props {
   post?: CollectionEntry<'blog'> | null;
   allPosts: CollectionEntry<'blog'>[];
@@ -33,8 +33,9 @@ const { post = null, allPosts = [], headings = [], prevPost = null, nextPost = n
 
 const slug = post ? post.id.replace(/\.(md|mdx)$/, '') : '';
 const reading = post ? getReadingTime(post.body || '') : { text: '1 min read', minutes: 1, words: 0 };
-const seriesInfo = post ? getSeriesInfo(post, allPosts) : null;
-
+const isSeriesOn = isSectionEnabled(siteConfig, 'series');
+const isStandaloneOn = isSectionEnabled(siteConfig, 'standalone');
+const seriesInfo = post && isSeriesOn ? getSeriesInfo(post, allPosts) : null;
 const pubDateStr = post?.data.pubDate ? new Date(post.data.pubDate).toISOString().split('T')[0] : '';
 const updatedDateStr = post?.data.updatedDate
   ? new Date(post.data.updatedDate).toISOString().split('T')[0]
@@ -138,7 +139,9 @@ const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
                   <span>
                     {seriesInfo
                       ? `Series: ${seriesInfo.name} [Part ${seriesInfo.currentPart} of ${seriesInfo.totalParts}]`
-                      : 'Standalone Essay · Latest Blog'}
+                      : isStandaloneOn
+                        ? 'Standalone Essay · Latest Blog'
+                        : 'Article · Latest Blog'}
                   </span>
                 </div>
 

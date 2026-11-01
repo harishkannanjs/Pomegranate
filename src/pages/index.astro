@@ -1,13 +1,25 @@
 ---
 import { getCollection, render } from 'astro:content';
 import BlogPostLayout from '@/layouts/BlogPostLayout.astro';
+import { siteConfig } from '@/site.config';
+import { isSectionEnabled } from '@/lib/config';
 
 const isProd = import.meta.env.PROD;
 const rawPosts = await getCollection('blog', ({ data }) => {
   return isProd ? !data.draft : true;
 });
 
-const allPosts = rawPosts.slice().sort((a, b) => {
+const standaloneOn = isSectionEnabled(siteConfig, 'standalone');
+const seriesOn = isSectionEnabled(siteConfig, 'series');
+
+const filteredPosts = rawPosts.filter((p) => {
+  const isSeries = Boolean(p.data.series);
+  if (isSeries && !seriesOn) return false;
+  if (!isSeries && !standaloneOn) return false;
+  return true;
+});
+
+const allPosts = filteredPosts.slice().sort((a, b) => {
   const timeA = a.data.pubDate instanceof Date ? a.data.pubDate.getTime() : new Date(a.data.pubDate).getTime();
   const timeB = b.data.pubDate instanceof Date ? b.data.pubDate.getTime() : new Date(b.data.pubDate).getTime();
   return (timeB || 0) - (timeA || 0);
