@@ -43,6 +43,8 @@ jobs:
 
       - name: Security Gate - Verify Dashboard Structurally Absent from Build Output
         run: |
+          test ! -d dist/settings
+          test ! -f dist/settings/index.html
           test ! -d dist/profile
           test ! -f dist/profile/index.html
           ! grep -rn "FileUploadTab" dist/

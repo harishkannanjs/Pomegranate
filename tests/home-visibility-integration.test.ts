@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import AuthorBox from '../src/components/two-pane/AuthorBox.astro';
 import PostListTabs from '../src/components/two-pane/PostListTabs.astro';
-import BlogPostLayout from '../src/layouts/BlogPostLayout.astro';
 import { siteConfig } from '../src/site.config';
 import type { CollectionEntry } from 'astro:content';
 
@@ -43,7 +42,9 @@ describe('Public Site Section & Feature Gating Integration Tests', () => {
     expect(html).toContain('data-profile-github');
     expect(html).toContain('articles');
     expect(html).toContain('series');
-    expect(html).toContain('2</span> articles · <span class="text-primary font-bold">1</span> series');
+    expect(html).toContain(
+      '2</span> articles · <span class="text-primary font-bold">1</span> series'
+    );
   });
 
   it('renders PostListTabs with both tabs in default configuration', async () => {

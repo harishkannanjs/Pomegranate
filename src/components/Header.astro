@@ -11,10 +11,10 @@ interface Props {
 
 const { activePath = '/', isDev = import.meta.env.DEV } = Astro.props;
 const homeUrl = getRelativePath('/');
-const targetProfileUrl = isDev ? getRelativePath('/profile/') : getRelativePath('/about/');
-const isProfileActive = isDev
-  ? activePath === '/profile' || activePath === '/profile/' || activePath === targetProfileUrl || activePath.startsWith(targetProfileUrl)
-  : activePath === '/about' || activePath === '/about/' || activePath === targetProfileUrl || activePath.startsWith(targetProfileUrl);
+const targetSettingsUrl = getRelativePath('/settings/');
+const isSettingsActive = isDev
+  ? activePath === '/settings' || activePath === '/settings/' || activePath === targetSettingsUrl || activePath.startsWith(targetSettingsUrl)
+  : false;
 ---
 
 <header class="sticky top-2 sm:top-3 z-40 w-full px-2 sm:px-4 font-mono text-[13px] transition-colors select-none">
@@ -69,36 +69,37 @@ const isProfileActive = isDev
         <ThemePackSelector />
         <ThemeToggle />
 
-        <a
-          href={targetProfileUrl}
-          id="header-settings-link"
-          class={`header-settings-btn header-nav-btn group flex items-center justify-center w-7 h-7 rounded-[2px] transition-all border cursor-pointer select-none active:scale-90 ${
-            isProfileActive
-              ? 'border-primary text-primary bg-surface-container shadow-xs'
-              : 'border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary bg-surface-container-low'
-          }`}
-          title={isDev ? 'Dashboard' : 'About'}
-          aria-label={isDev ? 'Dashboard & Settings' : 'Settings & About Author'}
-        >
-          <!-- Settings Gear Icon -->
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            width="15"
-            height="15"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110 group-hover:rotate-45"
-            aria-hidden="true"
+        {isDev && (
+          <a
+            href={targetSettingsUrl}
+            id="header-settings-link"
+            class={`header-settings-btn header-nav-btn group flex items-center justify-center w-7 h-7 rounded-[2px] transition-all border cursor-pointer select-none active:scale-90 ${
+              isSettingsActive
+                ? 'border-primary text-primary bg-surface-container shadow-xs'
+                : 'border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary bg-surface-container-low'
+            }`}
+            title="Settings"
+            aria-label="Settings"
           >
-            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-        </a>
-      </div>
+            <!-- Settings Gear Icon -->
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110 group-hover:rotate-45"
+              aria-hidden="true"
+            >
+              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </a>
+        )}
     </div>
   </div>
 
@@ -117,20 +118,22 @@ const isProfileActive = isDev
     }
   </style>
 
-  <script is:inline>
-    const settingsLink = document.getElementById('header-settings-link');
-    if (settingsLink) {
-      settingsLink.addEventListener('click', (e) => {
-        if (typeof window !== 'undefined' && typeof window.switchDashboardTab === 'function') {
-          e.preventDefault();
-          window.switchDashboardTab('settings');
-          try {
-            const url = new URL(window.location.href);
-            url.searchParams.set('tab', 'settings');
-            window.history.pushState({}, '', url);
-          } catch {}
-        }
-      });
-    }
-  </script>
+  {isDev && (
+    <script is:inline>
+      const settingsLink = document.getElementById('header-settings-link');
+      if (settingsLink) {
+        settingsLink.addEventListener('click', (e) => {
+          if (typeof window !== 'undefined' && typeof window.switchDashboardTab === 'function') {
+            e.preventDefault();
+            window.switchDashboardTab('settings');
+            try {
+              const url = new URL(window.location.href);
+              url.searchParams.set('tab', 'settings');
+              window.history.pushState({}, '', url);
+            } catch {}
+          }
+        });
+      }
+    </script>
+  )}
 </header>

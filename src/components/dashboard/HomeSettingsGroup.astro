@@ -10,7 +10,6 @@ import {
   PLATFORM_LABELS,
   PLATFORM_PLACEHOLDERS,
   normalizeSocialValue,
-  validateSocialValue,
 } from '@/lib/config';
 
 interface Props {
@@ -357,11 +356,11 @@ const homeConfig = siteConfig.home;
       const bothOff = !sectionStandaloneToggle.checked && !sectionSeriesToggle.checked;
       if (bothOff) {
         sectionsGuard.classList.remove('hidden');
-        saveButtons.forEach(function (b) { (b as HTMLButtonElement).disabled = true; });
+        saveButtons.forEach(function (b) { b.disabled = true; });
         return false;
       } else {
         sectionsGuard.classList.add('hidden');
-        saveButtons.forEach(function (b) { (b as HTMLButtonElement).disabled = false; });
+        saveButtons.forEach(function (b) { b.disabled = false; });
         return true;
       }
     }
@@ -527,7 +526,7 @@ const homeConfig = siteConfig.home;
         if (!checkSectionsGuard()) return;
 
         let hasError = false;
-        const currentSocial: Record<string, { enabled: boolean; value: string }> = {};
+        const currentSocial = {};
 
         platforms.forEach(function (platform) {
           const toggle = document.querySelector(`[data-social-toggle="${platform}"]`);
@@ -567,8 +566,8 @@ const homeConfig = siteConfig.home;
 
         try {
           saveButtons.forEach(function (b) {
-            (b as HTMLButtonElement).disabled = true;
-            (b as HTMLButtonElement).textContent = 'Saving...';
+            b.disabled = true;
+            b.textContent = 'Saving...';
           });
 
           const res = await fetch('/api/save-profile', {
@@ -593,8 +592,8 @@ const homeConfig = siteConfig.home;
           alert('Error saving settings: ' + err.message);
         } finally {
           saveButtons.forEach(function (b) {
-            (b as HTMLButtonElement).disabled = false;
-            (b as HTMLButtonElement).textContent = 'Save Home Settings';
+            b.disabled = false;
+            b.textContent = 'Save Home Settings';
           });
         }
       });

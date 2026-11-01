@@ -2936,7 +2936,7 @@ const deployTargets = siteConfig.deployTargets || {};
           if (bar) (bar as HTMLElement).style.width = '25%';
           notify('Opened Setup Wizard.');
         } else {
-          window.location.href = '/profile/?onboarding=true';
+          window.location.href = '/settings/?onboarding=true';
         }
       } else if (action === 'open-device-flow') {
         openDeviceFlowModal();

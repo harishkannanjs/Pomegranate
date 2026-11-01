@@ -1,0 +1,206 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import FileUploadTab from '@/components/dashboard/FileUploadTab.astro';
+import SettingsTab from '@/components/dashboard/SettingsTab.astro';
+import TabBar from '@/components/chrome/TabBar.astro';
+import OnboardingWizard from '@/components/dashboard/OnboardingWizard.astro';
+import profileData from '../../profile.json';
+import { siteConfig } from '@/site.config';
+import StatusBar from '@/components/patterns/StatusBar.astro';
+
+const dashboardTabs = [
+  { id: 'settings', label: 'Settings', active: true },
+  { id: 'file-upload', label: 'File Upload', active: false },
+];
+---
+
+<BaseLayout
+  title="Settings"
+  activePath="/settings"
+  theme={profileData.appearance?.theme || siteConfig.appearance?.theme || 'pomegranate'}
+  mode={
+    (profileData.appearance?.mode as 'light' | 'dark' | 'system') ||
+    siteConfig.appearance?.mode ||
+    'dark'
+  }
+>
+  <OnboardingWizard initialProfile={profileData} />
+  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 font-mono space-y-6">
+    <!-- Persistent Top Status Bar -->
+    <StatusBar
+      title="Settings"
+      badge="DEV // LOCALHOST"
+      pills={[
+        { key: 'AUTHOR', value: siteConfig.author || 'User' },
+        { key: 'ACCESS', value: 'LOCAL_ONLY', accent: true },
+        { key: 'ENGINE', value: 'ASTRO 5 STATIC' },
+        { key: 'STORAGE', value: 'LOCAL_STORAGE' },
+        { key: 'STATUS', value: 'ONLINE', accent: true },
+      ]}
+    />
+
+    <!-- Dashboard Navigation & Mode-Aware TabBar -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-read-border">
+      <div class="flex items-center gap-2">
+        <span
+          class="w-1 h-3.5 bg-read-accent rounded-[1px] inline-block shrink-0"
+          aria-hidden="true"
+        ></span>
+        <h2 class="text-xs font-mono font-bold uppercase tracking-wider text-read-text-primary">
+          Control Navigation
+        </h2>
+        <span class="text-[11px] text-read-text-tertiary">(Settings · File Upload)</span>
+      </div>
+      <TabBar tabs={dashboardTabs} />
+    </div>
+
+    <!-- Tab 1: Settings Tab (Appearance, Features, Posts, Deploy, Privacy, Advanced) -->
+    <div id="tab-content-settings">
+      <SettingsTab />
+    </div>
+
+    <!-- Tab 2: File Upload Tab (Split Editor + Seam) -->
+    <div id="tab-content-file-upload" class="hidden">
+      <FileUploadTab />
+    </div>
+  </div>
+</BaseLayout>
+
+<script>
+  function initDashboardNavigation() {
+    const tabTriggers = document.querySelectorAll('[data-tab-id]');
+    const tabPanels: Record<string, HTMLElement | null> = {
+      settings: document.getElementById('tab-content-settings'),
+      'file-upload': document.getElementById('tab-content-file-upload'),
+    };
+
+    function switchActiveTab(targetId: string) {
+      if (!tabPanels[targetId]) {
+        targetId = 'settings';
+      }
+
+      localStorage.setItem('pomegranate_active_tab', targetId);
+      localStorage.removeItem('blogly_active_tab');
+
+      tabTriggers.forEach((btn) => {
+        const id = btn.getAttribute('data-tab-id');
+        const isActive = id === targetId;
+
+        // TUI mode styling
+        if (btn.classList.contains('chrome-tui-inline') || btn.closest('.chrome-tui-inline')) {
+          if (isActive) {
+            btn.classList.add(
+              'bg-read-accent-fill',
+              'text-[#FDF8F5]',
+              'border-read-accent-fill',
+              'font-bold'
+            );
+            btn.classList.remove(
+              'border-read-border-strong',
+              'text-read-text-secondary',
+              'hover:text-read-text-primary',
+              'hover:bg-read-bg-surface-raised'
+            );
+          } else {
+            btn.classList.remove(
+              'bg-read-accent-fill',
+              'text-[#FDF8F5]',
+              'border-read-accent-fill',
+              'font-bold'
+            );
+            btn.classList.add(
+              'border-read-border-strong',
+              'text-read-text-secondary',
+              'hover:text-read-text-primary',
+              'hover:bg-read-bg-surface-raised'
+            );
+          }
+        }
+
+        // Standard mode styling
+        if (isActive) {
+          btn.classList.add('bg-read-bg-surface', 'text-read-accent', 'shadow-sm', 'font-semibold');
+          btn.classList.remove(
+            'text-read-text-secondary',
+            'hover:text-read-text-primary',
+            'hover:bg-read-bg-surface/50'
+          );
+        } else {
+          btn.classList.remove(
+            'bg-read-bg-surface',
+            'text-read-accent',
+            'shadow-sm',
+            'font-semibold'
+          );
+          btn.classList.add(
+            'text-read-text-secondary',
+            'hover:text-read-text-primary',
+            'hover:bg-read-bg-surface/50'
+          );
+        }
+      });
+
+      for (const [panelId, panelEl] of Object.entries(tabPanels)) {
+        if (panelEl) {
+          if (panelId === targetId) {
+            panelEl.classList.remove('hidden');
+          } else {
+            panelEl.classList.add('hidden');
+          }
+        }
+      }
+
+      window.dispatchEvent(
+        new CustomEvent('pomegranate:tab-switched', { detail: { tabId: targetId } })
+      );
+      window.dispatchEvent(new Event('resize'));
+    }
+
+    (window as any).switchDashboardTab = switchActiveTab;
+    window.addEventListener('pomegranate:switch-tab', (e: any) => {
+      if (e.detail?.tabId) {
+        switchActiveTab(e.detail.tabId);
+      }
+    });
+
+    tabTriggers.forEach((trigger) => {
+      trigger.addEventListener('click', (e) => {
+        e.preventDefault();
+        const tabId = trigger.getAttribute('data-tab-id');
+        if (tabId) {
+          switchActiveTab(tabId);
+        }
+      });
+    });
+
+    // Support query param or localStorage tab memory
+    const urlParams = new URLSearchParams(window.location.search);
+    const queryTab = urlParams.get('tab');
+    const defaultTab = 'settings';
+    let storedTab = localStorage.getItem('pomegranate_active_tab');
+    if (!storedTab) {
+      const legacyTab = localStorage.getItem('blogly_active_tab');
+      if (legacyTab) {
+        storedTab = legacyTab;
+        try {
+          localStorage.setItem('pomegranate_active_tab', legacyTab);
+          localStorage.removeItem('blogly_active_tab');
+        } catch {}
+      }
+    }
+    const initialTab =
+      queryTab && tabPanels[queryTab]
+        ? queryTab
+        : storedTab && tabPanels[storedTab]
+          ? storedTab
+          : defaultTab;
+    switchActiveTab(initialTab);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initDashboardNavigation);
+  } else {
+    initDashboardNavigation();
+  }
+  document.addEventListener('astro:page-load', initDashboardNavigation);
+</script>
