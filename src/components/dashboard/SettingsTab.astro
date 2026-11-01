@@ -6,6 +6,7 @@ import Panel from '@/components/chrome/Panel.astro';
 import Toggle from '@/components/chrome/Toggle.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
 import CornerPanel from '@/components/patterns/CornerPanel.astro';
+import HomeSettingsGroup from './HomeSettingsGroup.astro';
 
 const themes = getAllThemes();
 
@@ -147,6 +148,10 @@ const deployTargets = siteConfig.deployTargets || {};
           </div>
         </Panel>
       </section>
+
+      <!-- Home Page Visibility & Sections Controls -->
+      <HomeSettingsGroup />
+
 
       <!-- 1. Appearance Section -->
       <section class="space-y-4">
@@ -1183,6 +1188,9 @@ const deployTargets = siteConfig.deployTargets || {};
       } else {
         statusBanner.classList.add('bg-read-accent/10', 'border-read-accent', 'text-read-accent');
       }
+    }
+    if (typeof window !== 'undefined') {
+      (window as unknown as { notifySettingsStatus?: (msg: string, isError?: boolean) => void }).notifySettingsStatus = notify;
     }
 
     if (closeBannerBtn) {

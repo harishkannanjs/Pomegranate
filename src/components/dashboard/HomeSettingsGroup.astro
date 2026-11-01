@@ -1,0 +1,643 @@
+---
+import Button from '@/components/chrome/Button.astro';
+import Input from '@/components/chrome/Input.astro';
+import Panel from '@/components/chrome/Panel.astro';
+import Toggle from '@/components/chrome/Toggle.astro';
+import { siteConfig, getRelativePath } from '@/site.config';
+import { readAllPosts } from '@/lib/posts';
+import {
+  SOCIAL_PLATFORMS,
+  PLATFORM_LABELS,
+  PLATFORM_PLACEHOLDERS,
+  normalizeSocialValue,
+  validateSocialValue,
+} from '@/lib/config';
+
+interface Props {
+  posts?: import('@/lib/posts').PostRecord[];
+}
+
+const { posts = readAllPosts() } = Astro.props;
+
+const standalonePosts = posts.filter((p) => p.track === 'standalone');
+const seriesPosts = posts.filter((p) => p.track === 'series' && Boolean(p.series));
+
+const seriesNames = new Set(seriesPosts.map((p) => p.series).filter(Boolean));
+
+const homeConfig = siteConfig.home;
+---
+
+<section class="space-y-4" id="home-visibility-settings-group">
+  <div class="flex items-center justify-between pb-2 border-b border-read-border">
+    <div class="flex items-center gap-2">
+      <span class="text-read-accent font-bold">|</span>
+      <h2 class="text-base font-bold text-read-text-primary">Home Page &amp; Visibility Controls</h2>
+    </div>
+    <a
+      href={getRelativePath('/')}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="text-[11px] text-read-accent hover:underline flex items-center gap-1 font-mono"
+    >
+      <span>Open home page</span>
+      <span>↗</span>
+    </a>
+  </div>
+
+  <div class="space-y-4 text-xs font-mono">
+    <!-- Notice Banner -->
+    <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] text-[11px] text-read-text-secondary leading-relaxed flex items-start gap-2">
+      <span class="text-read-accent font-bold select-none">&gt;</span>
+      <div>
+        <span class="text-read-text-primary font-semibold">Author Visibility Matrix:</span>
+        Control which sections, counts, and social channels are rendered on your public home page.
+        Changes appear on your local dev server instantly and on your published site after you push or deploy.
+      </div>
+    </div>
+
+    <!-- 1. Content Sections Visibility -->
+    <Panel title="Sections Visibility (Standalone &amp; Series)">
+      <div class="space-y-4 p-1">
+        <p class="text-[11px] text-read-text-secondary">
+          Toggle publication tracks on or off. At least one section must remain enabled.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Standalone Toggle Card -->
+          <div
+            class="p-3 border rounded-[2px] bg-read-bg-surface flex flex-col justify-between space-y-2 border-read-border"
+            data-section-card="standalone"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="font-bold text-[13px] text-read-text-primary block">Standalone Essays</span>
+                <span class="text-[10px] text-read-text-tertiary">Single independent articles</span>
+              </div>
+              <Toggle
+                id="toggle-section-standalone"
+                name="standalone-section"
+                checked={homeConfig.sections.standalone.enabled}
+                aria-label="Toggle Standalone Section"
+              />
+            </div>
+            <div class="pt-2 border-t border-read-border/50 flex items-center justify-between text-[11px]">
+              <span class="text-read-text-secondary">Available Posts:</span>
+              <span class="text-read-accent font-bold" id="standalone-posts-count-badge">
+                {standalonePosts.length} posts
+              </span>
+            </div>
+          </div>
+
+          <!-- Series Toggle Card -->
+          <div
+            class="p-3 border rounded-[2px] bg-read-bg-surface flex flex-col justify-between space-y-2 border-read-border"
+            data-section-card="series"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="font-bold text-[13px] text-read-text-primary block">Multi-Part Series</span>
+                <span class="text-[10px] text-read-text-tertiary">Grouped sequential episodes</span>
+              </div>
+              <Toggle
+                id="toggle-section-series"
+                name="series-section"
+                checked={homeConfig.sections.series.enabled}
+                aria-label="Toggle Series Section"
+              />
+            </div>
+            <div class="pt-2 border-t border-read-border/50 flex items-center justify-between text-[11px]">
+              <span class="text-read-text-secondary">Available Series:</span>
+              <span class="text-read-accent font-bold" id="series-posts-count-badge">
+                {seriesPosts.length} posts ({seriesNames.size} series)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div
+          id="sections-guard-warning"
+          class="hidden p-2.5 bg-red-500/10 border border-red-500/40 text-red-400 text-[11px] rounded-[2px]"
+          role="alert"
+        >
+          <strong>Cannot disable both sections:</strong> A blog requires at least one visible section (Standalone or Series).
+        </div>
+      </div>
+    </Panel>
+
+    <!-- 2. Author Box Metrics Counts -->
+    <Panel title="Author Box Metrics (Public Counters)">
+      <div class="space-y-4 p-1">
+        <p class="text-[11px] text-read-text-secondary">
+          Display or hide numerical summary counters in the home author box.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Articles Count Toggle -->
+          <div class="p-3 border border-read-border rounded-[2px] bg-read-bg-surface flex items-center justify-between gap-3">
+            <div>
+              <span class="font-bold text-[12px] text-read-text-primary block">Articles Count</span>
+              <span class="text-[10px] text-read-text-tertiary">e.g. "3 articles"</span>
+            </div>
+            <Toggle
+              id="toggle-count-articles"
+              name="count-articles"
+              checked={homeConfig.counts.articles.enabled}
+              aria-label="Toggle Articles Count"
+            />
+          </div>
+
+          <!-- Series Count Toggle -->
+          <div
+            class={`p-3 border border-read-border rounded-[2px] bg-read-bg-surface flex items-center justify-between gap-3 ${
+              !homeConfig.sections.series.enabled ? 'opacity-60' : ''
+            }`}
+            id="series-count-wrapper"
+          >
+            <div>
+              <span class="font-bold text-[12px] text-read-text-primary block">Series Count</span>
+              <span class="text-[10px] text-read-text-tertiary" id="series-count-hint">
+                {homeConfig.sections.series.enabled ? 'e.g. "2 series"' : 'Disabled (Series section is off)'}
+              </span>
+            </div>
+            <Toggle
+              id="toggle-count-series"
+              name="count-series"
+              checked={homeConfig.counts.series.enabled && homeConfig.sections.series.enabled}
+              disabled={!homeConfig.sections.series.enabled}
+              aria-label="Toggle Series Count"
+            />
+          </div>
+        </div>
+      </div>
+    </Panel>
+
+    <!-- 3. Social Media Links & Visibility -->
+    <Panel title="Social Channels &amp; Network Links">
+      <div class="space-y-4 p-1">
+        <p class="text-[11px] text-read-text-secondary">
+          Toggle individual social channels on or off. Disabling a channel hides its icon from the public site while safely preserving its stored URL.
+        </p>
+
+        <div class="space-y-3" id="social-links-list">
+          {SOCIAL_PLATFORMS.map((platform) => {
+            const item = homeConfig.social[platform] || { enabled: false, value: '' };
+            const label = PLATFORM_LABELS[platform];
+            const placeholder = PLATFORM_PLACEHOLDERS[platform];
+            const toggleId = `toggle-social-${platform}`;
+            const inputId = `input-social-${platform}`;
+            const errorId = `error-social-${platform}`;
+            const previewId = `preview-social-${platform}`;
+            const normalized = normalizeSocialValue(platform, item.value);
+
+            return (
+              <div
+                class="p-2.5 border border-read-border rounded-[2px] bg-read-bg-surface space-y-2 transition-colors"
+                data-platform-row={platform}
+              >
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <!-- Left: Toggle & Platform Name -->
+                  <div class="flex items-center gap-3">
+                    <Toggle
+                      id={toggleId}
+                      name={`social-${platform}`}
+                      checked={item.enabled}
+                      aria-label={`Toggle ${label} icon`}
+                      data-social-toggle={platform}
+                    />
+                    <label for={inputId} class="font-bold text-xs text-read-text-primary cursor-pointer select-none">
+                      {label}
+                    </label>
+                  </div>
+
+                  <!-- Right: Normalized preview badge -->
+                  <div class="text-[10px] font-mono truncate max-w-xs text-read-text-tertiary" id={previewId}>
+                    {normalized ? (
+                      <span class="truncate">Preview: <span class="text-read-accent">{normalized}</span></span>
+                    ) : (
+                      <span>No URL configured</span>
+                    )}
+                  </div>
+                </div>
+
+                <!-- Input & Validation Row -->
+                <div class="space-y-1">
+                  <Input
+                    id={inputId}
+                    value={item.value}
+                    placeholder={placeholder}
+                    data-social-input={platform}
+                    class="w-full text-xs"
+                  />
+                  <div
+                    id={errorId}
+                    class="text-[10px] text-red-400 font-mono hidden"
+                    aria-live="polite"
+                    data-social-error={platform}
+                  ></div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </Panel>
+
+    <!-- Save & Reset Action Controls -->
+    <div class="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="text-[11px] text-read-text-tertiary flex items-center gap-1.5" id="home-settings-dirty-indicator">
+        <span class="w-2 h-2 rounded-full bg-read-border inline-block" id="dirty-dot"></span>
+        <span id="dirty-status-text">All changes saved</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <Button variant="secondary" data-action="reset-home-settings" id="btn-reset-home-settings">
+          Reset to Saved
+        </Button>
+        <Button variant="primary" data-action="save-home-settings" id="btn-save-home-settings">
+          Save Home Settings
+        </Button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Warning & Confirmation Dialog for Disabling Sections with Existing Posts -->
+  <dialog
+    id="section-disable-confirm-modal"
+    class="p-4 bg-read-bg-surface border-2 border-amber-500 rounded-[2px] shadow-2xl font-mono text-xs max-w-md w-full backdrop:bg-black/70 text-read-text-primary m-auto"
+  >
+    <div class="space-y-3">
+      <div class="flex items-center gap-2 text-amber-400 font-bold text-sm">
+        <span>⚠</span>
+        <span id="confirm-modal-title">Confirm Disabling Section</span>
+      </div>
+
+      <p class="text-[11px] text-read-text-secondary leading-relaxed" id="confirm-modal-message">
+        Are you sure you want to disable this section?
+      </p>
+
+      <div class="max-h-36 overflow-y-auto border border-read-border p-2 bg-read-bg-base text-[10px] space-y-1" id="confirm-modal-posts-list">
+      </div>
+
+      <div class="pt-2 flex justify-end gap-2">
+        <button
+          type="button"
+          id="btn-cancel-disable-section"
+          class="px-3 py-1 bg-read-bg-base border border-read-border hover:border-read-accent text-read-text-primary rounded-[2px] cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          id="btn-confirm-disable-section"
+          class="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-black font-bold rounded-[2px] cursor-pointer"
+        >
+          Turn Off Section
+        </button>
+      </div>
+    </div>
+  </dialog>
+</section>
+
+<script is:inline define:vars={{ initialHomeConfig: homeConfig, standalonePostsData: standalonePosts.map(p => ({ title: p.title })), seriesPostsData: seriesPosts.map(p => ({ title: p.title })) }}>
+  (function () {
+    const sectionStandaloneToggle = document.getElementById('toggle-section-standalone');
+    const sectionSeriesToggle = document.getElementById('toggle-section-series');
+    const countArticlesToggle = document.getElementById('toggle-count-articles');
+    const countSeriesToggle = document.getElementById('toggle-count-series');
+    const seriesCountWrapper = document.getElementById('series-count-wrapper');
+    const seriesCountHint = document.getElementById('series-count-hint');
+    const sectionsGuard = document.getElementById('sections-guard-warning');
+    const confirmModal = document.getElementById('section-disable-confirm-modal');
+    const confirmTitle = document.getElementById('confirm-modal-title');
+    const confirmMessage = document.getElementById('confirm-modal-message');
+    const confirmPostsList = document.getElementById('confirm-modal-posts-list');
+    const btnConfirmDisable = document.getElementById('btn-confirm-disable-section');
+    const btnCancelDisable = document.getElementById('btn-cancel-disable-section');
+    const saveButtons = document.querySelectorAll('[data-action="save-home-settings"]');
+    const resetButtons = document.querySelectorAll('[data-action="reset-home-settings"]');
+    const dirtyDot = document.getElementById('dirty-dot');
+    const dirtyText = document.getElementById('dirty-status-text');
+
+    let savedState = JSON.parse(JSON.stringify(initialHomeConfig));
+    let pendingSectionToDisable = null;
+
+    function markDirty(isDirty) {
+      if (dirtyDot && dirtyText) {
+        if (isDirty) {
+          dirtyDot.classList.remove('bg-read-border');
+          dirtyDot.classList.add('bg-amber-400');
+          dirtyText.textContent = 'Unsaved changes';
+        } else {
+          dirtyDot.classList.remove('bg-amber-400');
+          dirtyDot.classList.add('bg-read-border');
+          dirtyText.textContent = 'All changes saved';
+        }
+      }
+    }
+
+    // Sync Series Count enabled/disabled state with Series section toggle
+    function syncSeriesCountState() {
+      if (!sectionSeriesToggle || !countSeriesToggle || !seriesCountWrapper || !seriesCountHint) return;
+      const seriesSectionOn = sectionSeriesToggle.checked;
+      if (!seriesSectionOn) {
+        countSeriesToggle.checked = false;
+        countSeriesToggle.disabled = true;
+        seriesCountWrapper.classList.add('opacity-60');
+        seriesCountHint.textContent = 'Disabled (Series section is off)';
+      } else {
+        countSeriesToggle.disabled = false;
+        seriesCountWrapper.classList.remove('opacity-60');
+        seriesCountHint.textContent = 'e.g. "2 series"';
+      }
+    }
+
+    // Guard: Standalone & Series cannot both be off
+    function checkSectionsGuard() {
+      if (!sectionStandaloneToggle || !sectionSeriesToggle || !sectionsGuard) return true;
+      const bothOff = !sectionStandaloneToggle.checked && !sectionSeriesToggle.checked;
+      if (bothOff) {
+        sectionsGuard.classList.remove('hidden');
+        saveButtons.forEach(function (b) { (b as HTMLButtonElement).disabled = true; });
+        return false;
+      } else {
+        sectionsGuard.classList.add('hidden');
+        saveButtons.forEach(function (b) { (b as HTMLButtonElement).disabled = false; });
+        return true;
+      }
+    }
+
+    // Confirm dialog flow for disabling sections with posts
+    function promptSectionDisable(sectionName, posts, toggleEl) {
+      if (!confirmModal || posts.length === 0) {
+        toggleEl.checked = false;
+        syncSeriesCountState();
+        checkSectionsGuard();
+        markDirty(true);
+        return;
+      }
+
+      pendingSectionToDisable = { sectionName, toggleEl };
+      confirmTitle.textContent = `Turn off ${sectionName === 'standalone' ? 'Standalone' : 'Series'} section?`;
+      confirmMessage.textContent = `${posts.length} posts in this section will not be published on the public site while it is off:`;
+      confirmPostsList.innerHTML = '';
+      posts.forEach(function (p) {
+        const item = document.createElement('div');
+        item.textContent = `• ${p.title}`;
+        confirmPostsList.appendChild(item);
+      });
+
+      confirmModal.showModal();
+    }
+
+    if (btnCancelDisable) {
+      btnCancelDisable.onclick = function () {
+        if (pendingSectionToDisable) {
+          pendingSectionToDisable.toggleEl.checked = true;
+          pendingSectionToDisable = null;
+        }
+        confirmModal.close();
+      };
+    }
+
+    if (btnConfirmDisable) {
+      btnConfirmDisable.onclick = function () {
+        if (pendingSectionToDisable) {
+          pendingSectionToDisable.toggleEl.checked = false;
+          syncSeriesCountState();
+          checkSectionsGuard();
+          markDirty(true);
+          pendingSectionToDisable = null;
+        }
+        confirmModal.close();
+      };
+    }
+
+    // Section Toggle Listeners
+    if (sectionStandaloneToggle) {
+      sectionStandaloneToggle.addEventListener('change', function () {
+        if (!sectionStandaloneToggle.checked) {
+          if (!sectionSeriesToggle.checked) {
+            sectionStandaloneToggle.checked = true;
+            checkSectionsGuard();
+            return;
+          }
+          if (standalonePostsData.length > 0) {
+            sectionStandaloneToggle.checked = true; // revert until confirmed
+            promptSectionDisable('standalone', standalonePostsData, sectionStandaloneToggle);
+            return;
+          }
+        }
+        checkSectionsGuard();
+        markDirty(true);
+      });
+    }
+
+    if (sectionSeriesToggle) {
+      sectionSeriesToggle.addEventListener('change', function () {
+        if (!sectionSeriesToggle.checked) {
+          if (!sectionStandaloneToggle.checked) {
+            sectionSeriesToggle.checked = true;
+            checkSectionsGuard();
+            return;
+          }
+          if (seriesPostsData.length > 0) {
+            sectionSeriesToggle.checked = true; // revert until confirmed
+            promptSectionDisable('series', seriesPostsData, sectionSeriesToggle);
+            return;
+          }
+        }
+        syncSeriesCountState();
+        checkSectionsGuard();
+        markDirty(true);
+      });
+    }
+
+    if (countArticlesToggle) {
+      countArticlesToggle.addEventListener('change', function () {
+        markDirty(true);
+      });
+    }
+
+    if (countSeriesToggle) {
+      countSeriesToggle.addEventListener('change', function () {
+        markDirty(true);
+      });
+    }
+
+    // Social validation & live preview update
+    const platforms = ['github', 'twitter', 'instagram', 'facebook', 'linkedin', 'youtube', 'email'];
+    platforms.forEach(function (platform) {
+      const toggle = document.querySelector(`[data-social-toggle="${platform}"]`);
+      const input = document.querySelector(`[data-social-input="${platform}"]`);
+      const errorEl = document.querySelector(`[data-social-error="${platform}"]`);
+      const previewEl = document.getElementById(`preview-social-${platform}`);
+
+      function updateValidation() {
+        if (!input || !errorEl || !toggle) return true;
+        const val = input.value.trim();
+        const enabled = toggle.checked;
+
+        if (previewEl) {
+          if (val) {
+            previewEl.innerHTML = `Preview: <span class="text-read-accent">${val}</span>`;
+          } else {
+            previewEl.textContent = 'No URL configured';
+          }
+        }
+
+        if (enabled) {
+          if (!val) {
+            errorEl.textContent = 'Value cannot be empty when enabled';
+            errorEl.classList.remove('hidden');
+            return false;
+          }
+          // Check security restrictions
+          const lower = val.toLowerCase();
+          if (lower.startsWith('javascript:') || lower.startsWith('data:') || lower.startsWith('vbscript:') || lower.startsWith('//')) {
+            errorEl.textContent = 'Disallowed scheme or protocol-relative URL';
+            errorEl.classList.remove('hidden');
+            return false;
+          }
+        }
+
+        errorEl.textContent = '';
+        errorEl.classList.add('hidden');
+        return true;
+      }
+
+      if (input) {
+        input.addEventListener('input', function () {
+          updateValidation();
+          markDirty(true);
+        });
+        input.addEventListener('blur', updateValidation);
+      }
+
+      if (toggle) {
+        toggle.addEventListener('change', function () {
+          updateValidation();
+          markDirty(true);
+        });
+      }
+    });
+
+    // Save Action
+    saveButtons.forEach(function (btnSave) {
+      btnSave.addEventListener('click', async function () {
+        if (!checkSectionsGuard()) return;
+
+        let hasError = false;
+        const currentSocial: Record<string, { enabled: boolean; value: string }> = {};
+
+        platforms.forEach(function (platform) {
+          const toggle = document.querySelector(`[data-social-toggle="${platform}"]`);
+          const input = document.querySelector(`[data-social-input="${platform}"]`);
+          const errorEl = document.querySelector(`[data-social-error="${platform}"]`);
+
+          const enabled = toggle ? toggle.checked : false;
+          const val = input ? input.value.trim() : '';
+
+          if (enabled && !val) {
+            if (errorEl) {
+              errorEl.textContent = 'Value cannot be empty when enabled';
+              errorEl.classList.remove('hidden');
+            }
+            hasError = true;
+          }
+
+          currentSocial[platform] = { enabled, value: val };
+        });
+
+        if (hasError) {
+          alert('Please fix the errors in enabled social channels before saving.');
+          return;
+        }
+
+        const payloadHome = {
+          social: currentSocial,
+          sections: {
+            standalone: { enabled: sectionStandaloneToggle ? sectionStandaloneToggle.checked : true },
+            series: { enabled: sectionSeriesToggle ? sectionSeriesToggle.checked : true },
+          },
+          counts: {
+            articles: { enabled: countArticlesToggle ? countArticlesToggle.checked : true },
+            series: { enabled: countSeriesToggle ? countSeriesToggle.checked : true },
+          },
+        };
+
+        try {
+          saveButtons.forEach(function (b) {
+            (b as HTMLButtonElement).disabled = true;
+            (b as HTMLButtonElement).textContent = 'Saving...';
+          });
+
+          const res = await fetch('/api/save-profile', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ home: payloadHome }),
+          });
+          const result = await res.json();
+
+          if (res.ok && result.success) {
+            savedState = JSON.parse(JSON.stringify(payloadHome));
+            markDirty(false);
+            if (typeof window.notifySettingsStatus === 'function') {
+              window.notifySettingsStatus('Saved home visibility settings to repository!');
+            } else {
+              alert('Saved home visibility settings to repository!');
+            }
+          } else {
+            alert('Failed to save settings: ' + (result.error || 'Unknown error'));
+          }
+        } catch (err) {
+          alert('Error saving settings: ' + err.message);
+        } finally {
+          saveButtons.forEach(function (b) {
+            (b as HTMLButtonElement).disabled = false;
+            (b as HTMLButtonElement).textContent = 'Save Home Settings';
+          });
+        }
+      });
+    });
+
+    // Reset Action
+    resetButtons.forEach(function (btnReset) {
+      btnReset.addEventListener('click', function () {
+        if (sectionStandaloneToggle) sectionStandaloneToggle.checked = savedState.sections.standalone.enabled;
+        if (sectionSeriesToggle) sectionSeriesToggle.checked = savedState.sections.series.enabled;
+        if (countArticlesToggle) countArticlesToggle.checked = savedState.counts.articles.enabled;
+        if (countSeriesToggle) countSeriesToggle.checked = savedState.counts.series.enabled;
+
+        platforms.forEach(function (platform) {
+          const toggle = document.querySelector(`[data-social-toggle="${platform}"]`);
+          const input = document.querySelector(`[data-social-input="${platform}"]`);
+          const errorEl = document.querySelector(`[data-social-error="${platform}"]`);
+          const previewEl = document.getElementById(`preview-social-${platform}`);
+
+          const savedItem = savedState.social[platform] || { enabled: false, value: '' };
+          if (toggle) toggle.checked = savedItem.enabled;
+          if (input) input.value = savedItem.value;
+          if (errorEl) {
+            errorEl.textContent = '';
+            errorEl.classList.add('hidden');
+          }
+          if (previewEl) {
+            previewEl.innerHTML = savedItem.value ? `Preview: <span class="text-read-accent">${savedItem.value}</span>` : 'No URL configured';
+          }
+        });
+
+        syncSeriesCountState();
+        checkSectionsGuard();
+        markDirty(false);
+      });
+    });
+    // Unsaved changes beforeunload prompt
+    window.addEventListener('beforeunload', function (e) {
+      const isDirty = dirtyText && dirtyText.textContent === 'Unsaved changes';
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+  })();
+</script>

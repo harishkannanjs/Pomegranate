@@ -300,6 +300,52 @@ function profileDevMiddleware() {
                 } catch {}
               }
               const merged = { ...existing, ...data };
+
+              // Security & Schema validation for data.home
+              if (data.home && typeof data.home === 'object') {
+                if (
+                  data.home.sections &&
+                  data.home.sections.standalone?.enabled === false &&
+                  data.home.sections.series?.enabled === false
+                ) {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, error: 'At least one section (Standalone or Series) must remain enabled' }));
+                  return;
+                }
+
+                if (data.home.social && typeof data.home.social === 'object') {
+                  for (const [platform, item] of Object.entries(data.home.social)) {
+                    if (item && item.enabled) {
+                      const val = typeof item.value === 'string' ? item.value.trim() : '';
+                      if (!val) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ success: false, error: `Value cannot be empty when ${platform} is enabled` }));
+                        return;
+                      }
+                      const lower = val.toLowerCase();
+                      if (lower.startsWith('javascript:') || lower.startsWith('data:') || lower.startsWith('vbscript:') || lower.startsWith('//')) {
+                        res.writeHead(400, { 'Content-Type': 'application/json' });
+                        res.end(JSON.stringify({ success: false, error: `Disallowed URL scheme for ${platform}` }));
+                        return;
+                      }
+                    }
+                  }
+                }
+
+                merged.home = typeof existing.home === 'object' ? { ...existing.home, ...data.home } : data.home;
+
+                // Synchronize legacy social URLs for external compatibility
+                if (data.home.social) {
+                  if (data.home.social.github?.value) merged.githubUrl = data.home.social.github.value;
+                  if (data.home.social.twitter?.value) merged.twitterUrl = data.home.social.twitter.value;
+                  if (data.home.social.instagram?.value) merged.instagramUrl = data.home.social.instagram.value;
+                  if (data.home.social.facebook?.value) merged.facebookUrl = data.home.social.facebook.value;
+                  if (data.home.social.linkedin?.value) merged.linkedinUrl = data.home.social.linkedin.value;
+                  if (data.home.social.youtube?.value) merged.youtubeUrl = data.home.social.youtube.value;
+                  if (data.home.social.email?.value) merged.email = data.home.social.email.value;
+                }
+              }
+
               if (data.githubUrl) {
                 const match = String(data.githubUrl).match(/github\.com\/([a-zA-Z0-9_-]+)/);
                 if (match && match[1]) {
