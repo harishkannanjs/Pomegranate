@@ -1,6 +1,5 @@
 ---
 import ThemeToggle from './ThemeToggle.astro';
-import ThemePackSelector from './ThemePackSelector.astro';
 import BrandAscii from './BrandAscii.astro';
 import { getRelativePath } from '@/site.config';
 
@@ -66,7 +65,38 @@ const isSettingsActive = isDev
       </button>
 
       <div class="flex items-center gap-1.5 pl-2 border-l border-outline-variant/50">
-        <ThemePackSelector />
+        <button
+          type="button"
+          id="theme-toggle-btn"
+          class="header-nav-btn group flex items-center justify-center w-7 h-7 rounded-[2px] transition-all border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary bg-surface-container-low cursor-pointer select-none active:scale-90"
+          title="Change Theme [Press T]"
+          aria-label="Change Theme (Press T)"
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          aria-controls="theme-carousel-container"
+        >
+          <!-- Palette Theme Icon -->
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110 group-hover:rotate-12"
+            aria-hidden="true"
+          >
+            <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+            <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+            <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+            <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2z" />
+          </svg>
+          <span id="active-theme-name" class="sr-only capitalize">Pomegranate</span>
+        </button>
         <ThemeToggle />
 
         {isDev && (

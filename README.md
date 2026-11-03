@@ -34,7 +34,7 @@
   - Drag-and-drop new articles with the built-in blog uploader.
   - Push all local codebase changes directly to your GitHub repository with one click.
 - **Serverless Comments**: Built on **Giscus** and GitHub Discussions — zero databases, zero tracking, and spam-free.
-
+- **FlexCarousel WebGL Theme Switcher**: 3D interactive WebGL2 theme carousel showcasing all 7 themes (Pomegranate TUI, Catppuccin, Gruvbox, Solarized, Tokyo Night, Nord, Dracula) with zero third-party requests, on-demand lazy island mounting, accessible list view fallback, and automated preview generation (`bun run theme-previews`). Press `T` or click the palette icon in the navbar.
 ---
 
 ## Step 1: Local Setup (Zero to Running in 60s)
@@ -81,7 +81,7 @@ Open **[http://localhost:4321](http://localhost:4321)** in your web browser. You
 > **Problem: `Port 4321 is in use, trying another one...`**
 > - **Cause**: A previous terminal session or dev server is still running on port 4321.
 > - **Remediation**:
->   - Astro will automatically fallback to `http://localhost:4322/`. You can view it there.
+>   - Astro will automatically fall back to `http://localhost:4322/`. You can view it there.
 >   - To free port 4321 on Windows: Open PowerShell and run `Stop-Process -Id (Get-NetTCPConnection -LocalPort 4321).OwningProcess -Force`.
 >   - On macOS/Linux: Run `kill -9 $(lsof -t -i:4321)`.
 

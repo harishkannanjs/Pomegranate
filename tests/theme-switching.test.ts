@@ -44,18 +44,13 @@ describe('Theme Switching Regression Tests (14 States)', () => {
     }
   }
 
-  it('renders real homepage with ThemePackSelector containing all 7 themes', async () => {
+  it('renders real homepage with theme switcher button and launcher container', async () => {
     const container = await AstroContainer.create();
     const html = await container.renderToString(IndexPage);
     expect(html).toBeDefined();
-    expect(html).toContain('theme-pack-dropdown-container');
-    for (const theme of themes) {
-      expect(html).toContain(`data-theme-id="${theme.id}"`);
-    }
-    expect(html).toContain("window.addEventListener('theme-pack-change'");
-    expect(html).toContain('updateThemePackUI');
-    expect(html).toContain("window.addEventListener('wheel'");
-    expect(html).toContain('Scroll');
+    expect(html).toContain('id="theme-toggle-btn"');
+    expect(html).toContain('id="theme-carousel-container"');
+    expect(html).toContain('theme-toggle');
   });
 
   it('renders BlogPostLayout across all 14 theme and mode combinations', async () => {

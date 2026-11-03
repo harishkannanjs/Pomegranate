@@ -2235,10 +2235,6 @@ function devDashboardIntegration() {
             pattern: '/settings',
             entrypoint: './src/dashboard/settings.astro',
           });
-          injectRoute({
-            pattern: '/dev/carousel-spike',
-            entrypoint: './src/dashboard/CarouselSpike.astro',
-          });
         }
       },
     },
