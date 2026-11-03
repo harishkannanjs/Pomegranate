@@ -14,7 +14,15 @@ describe('Theme Previews Stale Guard & Manifest Integrity', () => {
     expect(Array.isArray(manifest)).toBe(true);
     expect(manifest.length).toBeGreaterThanOrEqual(7);
 
-    const requiredThemes = ['pomegranate', 'catppuccin', 'gruvbox', 'solarized', 'tokyo-night', 'nord', 'dracula'];
+    const requiredThemes = [
+      'pomegranate',
+      'catppuccin',
+      'gruvbox',
+      'solarized',
+      'tokyo-night',
+      'nord',
+      'dracula',
+    ];
     for (const themeId of requiredThemes) {
       const entry = manifest.find((m: any) => m.theme === themeId);
       expect(entry, `Missing manifest entry for required theme ${themeId}`).toBeDefined();
@@ -45,7 +53,9 @@ describe('Theme Previews Stale Guard & Manifest Integrity', () => {
 
       const buf = fs.readFileSync(filePath);
       const hash = crypto.createHash('sha256').update(buf).digest('hex');
-      expect(hash, `File hash mismatch for ${filename}. Run 'npm run theme-previews'`).toBe(entry.sha256);
+      expect(hash, `File hash mismatch for ${filename}. Run 'npm run theme-previews'`).toBe(
+        entry.sha256
+      );
 
       expect(entry.width).toBe(1024);
       expect(entry.height).toBe(640);

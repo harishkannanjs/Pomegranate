@@ -42,14 +42,18 @@ describe('Theme Switcher Parity Gate Matrix', () => {
     vi.stubGlobal('localStorage', fakeLocalStorage);
     vi.stubGlobal('Element', win.Element);
     vi.stubGlobal('HTMLElement', win.HTMLElement);
-    vi.stubGlobal('CustomEvent', win.CustomEvent || class CustomEvent {
-      type: string;
-      detail: any;
-      constructor(type: string, params: any = {}) {
-        this.type = type;
-        this.detail = params.detail;
-      }
-    });
+    vi.stubGlobal(
+      'CustomEvent',
+      win.CustomEvent ||
+        class CustomEvent {
+          type: string;
+          detail: any;
+          constructor(type: string, params: any = {}) {
+            this.type = type;
+            this.detail = params.detail;
+          }
+        }
+    );
     vi.stubGlobal('requestAnimationFrame', (cb: () => void) => {
       cb();
       return 1;
@@ -75,7 +79,14 @@ describe('Theme Switcher Parity Gate Matrix', () => {
     expect(THEME_META.pomegranate.mode).toBe('tui');
     expect(THEME_META.pomegranate.accent).toBe('#E63956');
 
-    const standardThemes = ['catppuccin', 'gruvbox', 'solarized', 'tokyo-night', 'nord', 'dracula'] as const;
+    const standardThemes = [
+      'catppuccin',
+      'gruvbox',
+      'solarized',
+      'tokyo-night',
+      'nord',
+      'dracula',
+    ] as const;
     for (const id of standardThemes) {
       expect(THEME_META[id].mode).toBe('standard');
       expect(THEME_META[id].accent).toMatch(/^#[0-9A-Fa-f]{6}$/);

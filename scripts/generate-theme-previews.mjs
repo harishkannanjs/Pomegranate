@@ -49,27 +49,127 @@ function extractThemeTokenCss(theme, variant = 'dark') {
 }
 
 const themeEntries = [
-  { id: 'pomegranate', theme: 'pomegranate', mode: 'tui', variant: 'dark', accent: '#E63956', file: 'pomegranate.webp' },
-  { id: 'pomegranate-light', theme: 'pomegranate', mode: 'tui', variant: 'light', accent: '#A3162C', file: 'pomegranate-light.webp' },
-  { id: 'catppuccin', theme: 'catppuccin', mode: 'standard', variant: 'dark', accent: '#F5C2E7', file: 'catppuccin.webp' },
-  { id: 'catppuccin-light', theme: 'catppuccin', mode: 'standard', variant: 'light', accent: '#8839EF', file: 'catppuccin-light.webp' },
-  { id: 'gruvbox', theme: 'gruvbox', mode: 'standard', variant: 'dark', accent: '#FE8019', file: 'gruvbox.webp' },
-  { id: 'gruvbox-light', theme: 'gruvbox', mode: 'standard', variant: 'light', accent: '#AF3A03', file: 'gruvbox-light.webp' },
-  { id: 'solarized', theme: 'solarized', mode: 'standard', variant: 'dark', accent: '#B58900', file: 'solarized.webp' },
-  { id: 'solarized-light', theme: 'solarized', mode: 'standard', variant: 'light', accent: '#B58900', file: 'solarized-light.webp' },
-  { id: 'tokyo-night', theme: 'tokyo-night', mode: 'standard', variant: 'dark', accent: '#BB9AF7', file: 'tokyo-night.webp' },
-  { id: 'tokyo-night-light', theme: 'tokyo-night', mode: 'standard', variant: 'light', accent: '#7AA2F7', file: 'tokyo-night-light.webp' },
-  { id: 'nord', theme: 'nord', mode: 'standard', variant: 'dark', accent: '#88C0D0', file: 'nord.webp' },
-  { id: 'nord-light', theme: 'nord', mode: 'standard', variant: 'light', accent: '#5E81AC', file: 'nord-light.webp' },
-  { id: 'dracula', theme: 'dracula', mode: 'standard', variant: 'dark', accent: '#FF79C6', file: 'dracula.webp' },
-  { id: 'dracula-light', theme: 'dracula', mode: 'standard', variant: 'light', accent: '#BD93F9', file: 'dracula-light.webp' },
+  {
+    id: 'pomegranate',
+    theme: 'pomegranate',
+    mode: 'tui',
+    variant: 'dark',
+    accent: '#E63956',
+    file: 'pomegranate.webp',
+  },
+  {
+    id: 'pomegranate-light',
+    theme: 'pomegranate',
+    mode: 'tui',
+    variant: 'light',
+    accent: '#A3162C',
+    file: 'pomegranate-light.webp',
+  },
+  {
+    id: 'catppuccin',
+    theme: 'catppuccin',
+    mode: 'standard',
+    variant: 'dark',
+    accent: '#F5C2E7',
+    file: 'catppuccin.webp',
+  },
+  {
+    id: 'catppuccin-light',
+    theme: 'catppuccin',
+    mode: 'standard',
+    variant: 'light',
+    accent: '#8839EF',
+    file: 'catppuccin-light.webp',
+  },
+  {
+    id: 'gruvbox',
+    theme: 'gruvbox',
+    mode: 'standard',
+    variant: 'dark',
+    accent: '#FE8019',
+    file: 'gruvbox.webp',
+  },
+  {
+    id: 'gruvbox-light',
+    theme: 'gruvbox',
+    mode: 'standard',
+    variant: 'light',
+    accent: '#AF3A03',
+    file: 'gruvbox-light.webp',
+  },
+  {
+    id: 'solarized',
+    theme: 'solarized',
+    mode: 'standard',
+    variant: 'dark',
+    accent: '#B58900',
+    file: 'solarized.webp',
+  },
+  {
+    id: 'solarized-light',
+    theme: 'solarized',
+    mode: 'standard',
+    variant: 'light',
+    accent: '#B58900',
+    file: 'solarized-light.webp',
+  },
+  {
+    id: 'tokyo-night',
+    theme: 'tokyo-night',
+    mode: 'standard',
+    variant: 'dark',
+    accent: '#BB9AF7',
+    file: 'tokyo-night.webp',
+  },
+  {
+    id: 'tokyo-night-light',
+    theme: 'tokyo-night',
+    mode: 'standard',
+    variant: 'light',
+    accent: '#7AA2F7',
+    file: 'tokyo-night-light.webp',
+  },
+  {
+    id: 'nord',
+    theme: 'nord',
+    mode: 'standard',
+    variant: 'dark',
+    accent: '#88C0D0',
+    file: 'nord.webp',
+  },
+  {
+    id: 'nord-light',
+    theme: 'nord',
+    mode: 'standard',
+    variant: 'light',
+    accent: '#5E81AC',
+    file: 'nord-light.webp',
+  },
+  {
+    id: 'dracula',
+    theme: 'dracula',
+    mode: 'standard',
+    variant: 'dark',
+    accent: '#FF79C6',
+    file: 'dracula.webp',
+  },
+  {
+    id: 'dracula-light',
+    theme: 'dracula',
+    mode: 'standard',
+    variant: 'light',
+    accent: '#BD93F9',
+    file: 'dracula-light.webp',
+  },
 ];
 
 async function findCdpPort() {
   const candidatePorts = [5241, 9222, 9333, 9444];
   for (const port of candidatePorts) {
     try {
-      const res = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(500) });
+      const res = await fetch(`http://127.0.0.1:${port}/json/version`, {
+        signal: AbortSignal.timeout(500),
+      });
       if (res.ok) return port;
     } catch {}
   }
@@ -84,7 +184,9 @@ async function run() {
     const res = await fetch(baseUrl, { signal: AbortSignal.timeout(2000) });
     if (!res.ok) throw new Error(`Status ${res.status}`);
   } catch (err) {
-    console.error(`Cannot connect to server at ${baseUrl}. Ensure dev server is running ('bun run dev').`);
+    console.error(
+      `Cannot connect to server at ${baseUrl}. Ensure dev server is running ('bun run dev').`
+    );
     process.exit(1);
   }
 
@@ -124,7 +226,9 @@ async function run() {
     for (let i = 0; i < 20; i++) {
       await new Promise((r) => setTimeout(r, 200));
       try {
-        const r = await fetch(`http://127.0.0.1:${cdpPort}/json/version`, { signal: AbortSignal.timeout(300) });
+        const r = await fetch(`http://127.0.0.1:${cdpPort}/json/version`, {
+          signal: AbortSignal.timeout(300),
+        });
         if (r.ok) {
           connected = true;
           break;
@@ -140,9 +244,9 @@ async function run() {
   }
 
   // Open CDP target
-  const target = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, { method: 'PUT' }).then((r) =>
-    r.json()
-  );
+  const target = await fetch(`http://127.0.0.1:${cdpPort}/json/new?about:blank`, {
+    method: 'PUT',
+  }).then((r) => r.json());
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve) => (ws.onopen = resolve));
 
@@ -231,7 +335,9 @@ async function run() {
     console.error(
       '\n[ERROR] Consolas font did not resolve! Pomegranate theme preview requires Consolas for authentic look.'
     );
-    console.error('Run on a machine with Consolas installed, or specify --allow-fallback to proceed.\n');
+    console.error(
+      'Run on a machine with Consolas installed, or specify --allow-fallback to proceed.\n'
+    );
     ws.close();
     await fetch(`http://127.0.0.1:${cdpPort}/json/close/${target.id}`);
     if (spawnedChrome) spawnedChrome.kill();
@@ -288,7 +394,9 @@ async function run() {
       fontFallback: !fontResults.consolas.resolved,
     });
 
-    console.log(`  ✓ ${item.id.padEnd(20)}: ${(buf.length / 1024).toFixed(1)} KB (hash: ${fileHash.slice(0, 10)})`);
+    console.log(
+      `  ✓ ${item.id.padEnd(20)}: ${(buf.length / 1024).toFixed(1)} KB (hash: ${fileHash.slice(0, 10)})`
+    );
   }
 
   ws.close();
@@ -306,7 +414,9 @@ async function run() {
   const totalSize = manifest.reduce((acc, x) => acc + x.size, 0);
   console.log(`\nGenerated ${manifest.length} preview images:`);
   console.log(`Total size: ${(totalSize / 1024).toFixed(1)} KB (budget: ≤ 700 KB)`);
-  console.log(`Average size: ${(totalSize / manifest.length / 1024).toFixed(1)} KB (budget: ≤ 90 KB)`);
+  console.log(
+    `Average size: ${(totalSize / manifest.length / 1024).toFixed(1)} KB (budget: ≤ 90 KB)`
+  );
   console.log(`Manifest written to ${manifestPath}`);
 }
 
