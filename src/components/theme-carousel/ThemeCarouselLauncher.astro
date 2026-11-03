@@ -1,0 +1,182 @@
+---
+// ThemeCarouselLauncher.astro
+// Vanilla launcher module for FlexCarousel Theme Switcher (< 2.5 KB).
+// Handles click/shortcuts on theme triggers, lazy loads React and WebGL chunks
+// on first open or polite idle prefetch, and mounts/unmounts on demand.
+---
+
+<div id="theme-carousel-container" aria-hidden="true"></div>
+
+<script>
+  (function () {
+    let modalModule: any = null;
+    let reactDomModule: any = null;
+    let reactModule: any = null;
+    let reactRoot: any = null;
+    let isPrefetching = false;
+    let isOpen = false;
+
+    // Feature flag determination (Phase 4: false by default unless enabled via flag)
+    function isCarouselEnabled(): boolean {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('carousel') || params.has('theme_carousel')) return true;
+        if ((window as any).__THEME_CAROUSEL_DEFAULT__ === true) {
+          return localStorage.getItem('pomegranate:theme_carousel_enabled') !== 'false';
+        }
+        return localStorage.getItem('pomegranate:theme_carousel_enabled') === 'true';
+      } catch {
+        return false;
+      }
+    }
+
+    // Polite prefetch when network conditions are good
+    async function prefetchModal(): Promise<void> {
+      if (isPrefetching || modalModule) return;
+      const conn = (navigator as any).connection;
+      if (conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') {
+        return; // Respect Save-Data and slow connections
+      }
+      isPrefetching = true;
+      try {
+        const [mod, rDom, r] = await Promise.all([
+          import('./ThemeCarouselModal'),
+          import('react-dom/client'),
+          import('react'),
+        ]);
+        modalModule = mod.ThemeCarouselModal || mod.default || mod;
+        reactDomModule = rDom;
+        reactModule = r;
+      } catch (err) {
+        console.warn('Polite theme carousel prefetch deferred:', err);
+      } finally {
+        isPrefetching = false;
+      }
+    }
+
+    async function openModal(): Promise<void> {
+      const container = document.getElementById('theme-carousel-container');
+      if (!container) return;
+
+      container.setAttribute('aria-hidden', 'false');
+
+      if (!modalModule || !reactDomModule || !reactModule) {
+        const [mod, rDom, r] = await Promise.all([
+          import('./ThemeCarouselModal'),
+          import('react-dom/client'),
+          import('react'),
+        ]);
+        modalModule = mod.ThemeCarouselModal || mod.default || mod;
+        reactDomModule = rDom;
+        reactModule = r;
+      }
+
+      if (!reactRoot) {
+        reactRoot = reactDomModule.createRoot(container);
+      }
+
+      isOpen = true;
+      renderModal(true);
+    }
+
+    function closeModal(): void {
+      isOpen = false;
+      if (reactRoot) {
+        // Completely unmount modal so WebGL canvas and listeners are disposed
+        reactRoot.render(null);
+      }
+      const container = document.getElementById('theme-carousel-container');
+      if (container) {
+        container.setAttribute('aria-hidden', 'true');
+        container.innerHTML = '';
+      }
+    }
+    function renderModal(show: boolean): void {
+      if (!reactRoot || !modalModule || !reactModule) return;
+      const ModalComp = modalModule;
+      reactRoot.render(
+        reactModule.createElement(ModalComp, {
+          isOpen: show,
+          onClose: closeModal,
+          onApplied: () => {
+            // Re-sync any navbar badges if needed
+            const activeTheme = document.documentElement.getAttribute('data-theme') || 'pomegranate';
+            const nameEl = document.getElementById('active-theme-name');
+            if (nameEl) nameEl.textContent = activeTheme;
+          },
+        })
+      );
+    }
+
+    // Attach launcher triggers
+    function bindTriggers(): void {
+      const triggers = document.querySelectorAll(
+        '#theme-pack-button, #theme-toggle-btn, [data-open-theme-carousel]'
+      );
+
+      triggers.forEach((btn) => {
+        // Polite prefetch triggers
+        btn.addEventListener('mouseenter', prefetchModal, { once: true, passive: true });
+        btn.addEventListener('focus', prefetchModal, { once: true, passive: true });
+        btn.addEventListener('touchstart', prefetchModal, { once: true, passive: true });
+
+        // Click interceptor
+        btn.addEventListener('click', (e) => {
+          if (isCarouselEnabled()) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (isOpen) {
+              closeModal();
+            } else {
+              openModal();
+            }
+          }
+        }, true);
+      });
+
+      // Global keyboard shortcut 'T' / 't'
+      window.addEventListener('keydown', (e: KeyboardEvent) => {
+        // Do not intercept when inside input fields
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName?.toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) return;
+
+        if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (isCarouselEnabled()) {
+            e.preventDefault();
+            if (isOpen) {
+              closeModal();
+            } else {
+              openModal();
+            }
+          }
+        }
+      });
+    }
+
+    // Handle view transitions / Astro navigation cleanup
+    document.addEventListener('astro:before-swap', () => {
+      if (isOpen) {
+        closeModal();
+      }
+      if (reactRoot) {
+        try {
+          reactRoot.unmount();
+        } catch {}
+        reactRoot = null;
+      }
+    });
+
+    document.addEventListener('astro:page-load', bindTriggers);
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bindTriggers);
+    } else {
+      bindTriggers();
+    }
+
+    // Idle prefetch if supported
+    if (typeof (window as any).requestIdleCallback === 'function') {
+      (window as any).requestIdleCallback(prefetchModal, { timeout: 4000 });
+    }
+  })();
+</script>
