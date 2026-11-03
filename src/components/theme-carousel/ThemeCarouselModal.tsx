@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import FlexCarousel, { type FlexCarouselItem } from './FlexCarousel';
-import { THEME_PREVIEWS } from './manifest';
 import { THEME_SEQUENCE, THEME_META, applyTheme } from '../../lib/themes/switcher';
+import { capturePageSnapshot, generateDynamicThemePreview, type PageSnapshot } from './dynamicPreview';
 
 export interface ThemeCarouselModalProps {
   isOpen: boolean;
@@ -41,6 +41,9 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
   // Current view variant for previews
   const [previewVariant, setPreviewVariant] = useState<'dark' | 'light'>(activeVariant);
 
+  // Dynamic snapshot of the current page where user initiated switcher
+  const [pageSnapshot, setPageSnapshot] = useState<PageSnapshot>(() => capturePageSnapshot());
+
   // Initial index in sequence
   const initialIndex = useMemo(() => {
     const idx = THEME_SEQUENCE.indexOf(activeThemeId as any);
@@ -61,7 +64,7 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
   const [announcement, setAnnouncement] = useState<string>('');
 
   // Responsive card height
-  const [cardHeight, setCardHeight] = useState<number>(0.5);
+  const [cardHeight, setCardHeight] = useState<number>(0.55);
 
   // Active site mode for chrome styling
   const currentMode = THEME_META[activeThemeId as keyof typeof THEME_META]?.mode || 'tui';
@@ -95,13 +98,13 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
       const w = window.innerWidth;
       const h = window.innerHeight;
       if (h < 500 && w > h) {
-        setCardHeight(0.55); // Phone landscape
+        setCardHeight(0.6); // Phone landscape
       } else if (w < 640) {
-        setCardHeight(0.42); // Mobile portrait
+        setCardHeight(0.48); // Mobile portrait
       } else if (w < 1024) {
-        setCardHeight(0.46); // Tablet
+        setCardHeight(0.52); // Tablet
       } else {
-        setCardHeight(0.5); // Desktop
+        setCardHeight(0.56); // Desktop
       }
     };
 
@@ -110,9 +113,12 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
     return () => window.removeEventListener('resize', updateDimensions);
   }, []);
 
-  // Sync state when modal opens
+  // Sync state and capture live page snapshot when modal opens
   useEffect(() => {
     if (!isOpen) return;
+
+    // Capture the exact page state where user opened the theme switcher
+    setPageSnapshot(capturePageSnapshot());
 
     // Save previously focused element to return focus on close
     triggerElementRef.current = document.activeElement as HTMLElement | null;
@@ -178,34 +184,32 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isOpen, onClose]);
 
-  // Build items array from THEME_SEQUENCE and manifest
+  // Dynamically generate preview images for each theme based on the current page
   const carouselItems: FlexCarouselItem[] = useMemo(() => {
+    const snapshot = pageSnapshot || capturePageSnapshot();
     return THEME_SEQUENCE.map((themeId) => {
       const meta = THEME_META[themeId];
-      // Find matching preview for current previewVariant, or fall back to dark
-      const preview =
-        THEME_PREVIEWS.find((p) => p.theme === themeId && p.variant === previewVariant) ||
-        THEME_PREVIEWS.find((p) => p.theme === themeId && p.variant === 'dark');
-
-      const src = preview ? preview.src : `/theme-previews/${themeId}.webp`;
       const isCurrentActive = themeId === activeThemeId && previewVariant === activeVariant;
       const subtitle = `${meta.mode.toUpperCase()} · ${isCurrentActive ? 'Active' : previewVariant === 'light' ? 'Light' : 'Dark'}`;
 
+      // Dynamically generated preview of the current page for this theme & mode
+      const dynamicSrc = generateDynamicThemePreview(themeId, previewVariant, snapshot);
+
       return {
-        src,
+        src: dynamicSrc,
         title: meta.name,
         subtitle,
-        alt: `${meta.name} theme preview (${meta.mode})`,
+        alt: `${meta.name} theme live preview (${meta.mode})`,
       };
     });
-  }, [previewVariant, activeThemeId, activeVariant]);
+  }, [previewVariant, activeThemeId, activeVariant, pageSnapshot]);
 
   // Centered theme details
   const centeredThemeId = THEME_SEQUENCE[centeredIndex] || 'pomegranate';
   const centeredMeta = THEME_META[centeredThemeId as keyof typeof THEME_META] || THEME_META.pomegranate;
   const isCenteredThemeActive = centeredThemeId === activeThemeId && previewVariant === activeVariant;
 
-  // Mode-adaptive card radius (Decision D2: 0 for TUI mode, token radius for Standard mode)
+  // Mode-adaptive card radius: 0 for TUI mode, token radius for Standard mode
   const cardRadius = isTui ? 0 : 10;
 
   // Handle Apply button click
@@ -259,7 +263,7 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--read-bg-base,#000000)]/80 backdrop-blur-xs max-sm:items-end p-0 sm:p-4 animate-[fadeIn_150ms_ease-out]"
+      className="fixed inset-0 z-50 flex flex-col justify-between p-4 sm:p-6 overflow-hidden bg-black/60 backdrop-blur-sm select-none animate-[fadeIn_150ms_ease-out]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="theme-modal-title"
@@ -274,206 +278,197 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
         {announcement}
       </div>
 
-      {/* Modal Dialog Container */}
-      <div
-        className={`relative flex flex-col w-full max-w-4xl bg-[var(--read-bg-surface,#17060A)] text-[var(--read-text-primary,#F5E6E8)] border border-[var(--read-border,#541928)] shadow-2xl overflow-hidden transition-all duration-200 max-sm:rounded-t-xl max-sm:border-b-0 max-sm:max-w-full ${
-          isTui ? 'rounded-none border-2' : 'rounded-xl'
+      {/* Floating Top Header: Zero Container Box */}
+      <header
+        className={`flex items-center justify-between w-full max-w-7xl mx-auto py-2 z-10 pointer-events-auto select-none ${
+          isTui ? 'font-mono text-xs uppercase' : 'text-sm font-medium'
         }`}
-        style={{
-          color: 'var(--read-text-primary)',
-          backgroundColor: 'var(--read-bg-surface)',
-          borderColor: 'var(--read-border-strong, var(--read-border))',
-        }}
-        onClick={(e) => e.stopPropagation()}
       >
-        {/* TUI Terminal Frame Header / Standard Header */}
-        <div
-          className={`flex items-center justify-between px-4 py-2.5 border-b border-[var(--read-border,#541928)] select-none bg-[var(--read-bg-surface-raised,#260B14)] ${
-            isTui ? 'font-mono uppercase tracking-wider text-xs' : 'text-sm font-medium'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {isTui && <span className="text-[var(--read-accent)] font-bold">┌─[</span>}
-            <span id="theme-modal-title" className="font-bold tracking-wide">
-              {isTui ? 'THEME SELECTOR' : 'Theme Selector'}
-            </span>
-            {isTui && <span className="text-[var(--read-accent)] font-bold">]─</span>}
-          </div>
-
-          <div className="flex items-center gap-3">
-            {/* View Mode Toggle Button */}
-            {hasWebGL2 && (
-              <button
-                type="button"
-                onClick={handleToggleViewMode}
-                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 py-1 text-xs text-[var(--read-text-secondary)] hover:text-[var(--read-text-primary)] hover:bg-[var(--read-bg-surface)] focus-visible:outline-2 focus-visible:outline-[var(--read-accent)] transition-colors cursor-pointer"
-                title={viewMode === 'carousel' ? 'Switch to accessible list view' : 'Switch to 3D carousel view'}
-                aria-label={viewMode === 'carousel' ? 'Switch to list view' : 'Switch to 3D carousel view'}
-              >
-                {viewMode === 'carousel' ? (isTui ? '[LIST VIEW]' : 'List view') : isTui ? '[3D VIEW]' : '3D view'}
-              </button>
-            )}
-
-            {/* Close Button */}
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 py-1 text-xs text-[var(--read-text-secondary)] hover:text-[var(--read-text-primary)] hover:bg-[var(--read-bg-surface)] focus-visible:outline-2 focus-visible:outline-[var(--read-accent)] transition-colors cursor-pointer"
-              aria-label="Close theme selector"
-            >
-              {isTui ? '[ESC]' : '✕'}
-            </button>
-          </div>
+        <div className="flex items-center gap-2 text-[var(--read-text-primary,#F5E6E8)]">
+          {isTui && <span className="text-[var(--read-accent)] font-bold">┌─[</span>}
+          <span id="theme-modal-title" className="font-bold tracking-wide text-base">
+            {isTui ? 'THEME SELECTOR' : 'Theme Selector'}
+          </span>
+          {isTui && <span className="text-[var(--read-accent)] font-bold">]─</span>}
+          <span className="text-[var(--read-text-tertiary,#8C5A65)] text-xs ml-3 hidden sm:inline">
+            {pageSnapshot.title ? `Previewing: "${pageSnapshot.title.slice(0, 36)}"` : ''}
+          </span>
         </div>
 
-        {/* Modal Body: FlexCarousel or List View Fallback */}
-        <div className="relative w-full bg-[var(--read-bg-base,#160307)] flex-1 overflow-hidden">
-          {viewMode === 'carousel' && hasWebGL2 ? (
-            <div
-              className="relative w-full overflow-hidden"
-              style={{
-                height: 'clamp(300px, 58vh, 520px)',
-              }}
-            >
-              <FlexCarousel
-                items={carouselItems}
-                initialIndex={initialIndex}
-                ariaLabel="Theme carousel"
-                preset="liquid"
-                intro="rise"
-                cardHeight={cardHeight}
-                radius={cardRadius}
-                gap={16}
-                captions={true}
-                autoplay={false}
-                followCursor={false}
-                onChange={(idx) => setCenteredIndex(idx)}
-              />
-            </div>
-          ) : (
-            /* Accessible List View Fallback (When WebGL2 is unavailable or user selects List View) */
-            <div
-              className="w-full p-4 overflow-y-auto max-h-[58vh] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"
-              role="radiogroup"
-              aria-label="Themes list"
-            >
-              {THEME_SEQUENCE.map((themeId, idx) => {
-                const meta = THEME_META[themeId];
-                const preview =
-                  THEME_PREVIEWS.find((p) => p.theme === themeId && p.variant === previewVariant) ||
-                  THEME_PREVIEWS.find((p) => p.theme === themeId && p.variant === 'dark');
-                const isSelected = idx === centeredIndex;
-                const isCurrentActive = themeId === activeThemeId && previewVariant === activeVariant;
-
-                return (
-                  <div
-                    key={themeId}
-                    role="radio"
-                    aria-checked={isSelected}
-                    tabIndex={0}
-                    onClick={() => setCenteredIndex(idx)}
-                    onKeyDown={(e) => {
-                      if (e.key === ' ' || e.key === 'Enter') {
-                        e.preventDefault();
-                        setCenteredIndex(idx);
-                      }
-                    }}
-                    className={`flex flex-col p-2.5 border cursor-pointer transition-all outline-none min-h-[44px] ${
-                      isSelected
-                        ? 'border-[var(--read-accent)] bg-[var(--read-bg-surface-raised)] shadow-[0_0_0_1px_var(--read-accent)]'
-                        : 'border-[var(--read-border)] hover:border-[var(--read-text-secondary)] bg-[var(--read-bg-surface)]'
-                    } ${isTui ? 'rounded-none' : 'rounded-lg'}`}
-                  >
-                    {preview && (
-                      <div className="relative aspect-[16/10] w-full overflow-hidden mb-2 bg-black/40">
-                        <img
-                          src={preview.src}
-                          alt={meta.name}
-                          className="w-full h-full object-cover"
-                          loading="lazy"
-                        />
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between text-xs font-bold">
-                      <span>{meta.name}</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] uppercase opacity-75 font-normal">
-                          {meta.mode}
-                        </span>
-                        {isCurrentActive && (
-                          <span className="text-[10px] px-1.5 py-0.5 bg-[var(--read-accent)] text-white font-bold rounded-xs">
-                            Active
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Modal Footer Controls: Light/Dark Switch & Apply Button */}
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[var(--read-border,#541928)] bg-[var(--read-bg-surface-raised,#260B14)] max-sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]`}
-        >
-          {/* Light / Dark Mode Toggle Switch (Decision D3) */}
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-[var(--read-text-secondary)]">Mode:</span>
+        <div className="flex items-center gap-3">
+          {/* View Mode Toggle Button */}
+          {hasWebGL2 && (
             <button
               type="button"
-              role="switch"
-              aria-checked={previewVariant === 'dark'}
-              onClick={handleToggleVariant}
-              className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 text-xs font-medium border border-[var(--read-border)] hover:border-[var(--read-accent)] focus-visible:outline-2 focus-visible:outline-[var(--read-accent)] transition-all cursor-pointer ${
+              onClick={handleToggleViewMode}
+              className={`inline-flex items-center justify-center min-h-[40px] px-3 py-1.5 text-xs text-[var(--read-text-secondary,#C9A0A8)] hover:text-[var(--read-text-primary,#F5E6E8)] bg-[var(--read-bg-surface-raised,#260B14)]/80 hover:bg-[var(--read-bg-surface-raised,#260B14)] border border-[var(--read-border,#541928)] focus-visible:outline-2 focus-visible:outline-[var(--read-accent)] transition-all cursor-pointer ${
                 isTui ? 'rounded-none' : 'rounded-md'
               }`}
+              title={viewMode === 'carousel' ? 'Switch to accessible list view' : 'Switch to 3D carousel view'}
+              aria-label={viewMode === 'carousel' ? 'Switch to list view' : 'Switch to 3D carousel view'}
             >
-              <span>{previewVariant === 'dark' ? '🌙 Dark' : '☀️ Light'}</span>
-              <span className="text-[10px] opacity-60">({previewVariant})</span>
+              {viewMode === 'carousel' ? (isTui ? '[LIST VIEW]' : 'List view') : isTui ? '[3D VIEW]' : '3D view'}
             </button>
+          )}
+
+          {/* Close Button */}
+          <button
+            type="button"
+            onClick={onClose}
+            className={`inline-flex items-center justify-center min-h-[40px] min-w-[40px] px-3 py-1.5 text-xs font-bold text-[var(--read-text-secondary,#C9A0A8)] hover:text-[var(--read-text-primary,#F5E6E8)] bg-[var(--read-bg-surface-raised,#260B14)]/80 hover:bg-[var(--read-bg-surface-raised,#260B14)] border border-[var(--read-border,#541928)] focus-visible:outline-2 focus-visible:outline-[var(--read-accent)] transition-all cursor-pointer ${
+              isTui ? 'rounded-none' : 'rounded-md'
+            }`}
+            aria-label="Close theme selector"
+          >
+            {isTui ? '[ESC]' : '✕'}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Full-Screen Display: FlexCarousel in Center or List View */}
+      <main className="relative flex-1 w-full max-w-7xl mx-auto flex items-center justify-center overflow-hidden my-auto pointer-events-auto">
+        {viewMode === 'carousel' && hasWebGL2 ? (
+          <div
+            className="relative w-full h-[65vh] min-h-[380px] max-h-[640px] overflow-hidden"
+          >
+            <FlexCarousel
+              items={carouselItems}
+              initialIndex={initialIndex}
+              ariaLabel="Theme carousel"
+              preset="liquid"
+              intro="rise"
+              cardHeight={cardHeight}
+              radius={cardRadius}
+              gap={20}
+              captions={true}
+              autoplay={false}
+              followCursor={false}
+              onChange={(idx) => setCenteredIndex(idx)}
+            />
           </div>
+        ) : (
+          /* Accessible List View Fallback with dynamic page previews */
+          <div
+            className="w-full p-6 overflow-y-auto max-h-[65vh] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 bg-[var(--read-bg-surface,#17060A)]/90 border border-[var(--read-border,#541928)] backdrop-blur-md"
+            role="radiogroup"
+            aria-label="Themes list"
+          >
+            {THEME_SEQUENCE.map((themeId, idx) => {
+              const meta = THEME_META[themeId];
+              const dynamicSrc = generateDynamicThemePreview(themeId, previewVariant, pageSnapshot);
+              const isSelected = idx === centeredIndex;
+              const isCurrentActive = themeId === activeThemeId && previewVariant === activeVariant;
 
-          {/* Action Row: Theme Details & Primary Apply Button */}
-          <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
-            <div className="text-xs text-[var(--read-text-secondary)] hidden sm:block">
-              Selected: <strong className="text-[var(--read-text-primary)]">{centeredMeta.name}</strong>
-            </div>
+              return (
+                <div
+                  key={themeId}
+                  role="radio"
+                  aria-checked={isSelected}
+                  tabIndex={0}
+                  onClick={() => setCenteredIndex(idx)}
+                  onKeyDown={(e) => {
+                    if (e.key === ' ' || e.key === 'Enter') {
+                      e.preventDefault();
+                      setCenteredIndex(idx);
+                    }
+                  }}
+                  className={`flex flex-col p-2.5 border cursor-pointer transition-all outline-none min-h-[44px] ${
+                    isSelected
+                      ? 'border-[var(--read-accent)] bg-[var(--read-bg-surface-raised)] shadow-[0_0_0_1px_var(--read-accent)]'
+                      : 'border-[var(--read-border)] hover:border-[var(--read-text-secondary)] bg-[var(--read-bg-surface)]'
+                  } ${isTui ? 'rounded-none' : 'rounded-lg'}`}
+                >
+                  <div className="relative aspect-[16/10] w-full overflow-hidden mb-2 bg-black/40">
+                    <img
+                      src={dynamicSrc}
+                      alt={meta.name}
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span>{meta.name}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] uppercase opacity-75 font-normal">
+                        {meta.mode}
+                      </span>
+                      {isCurrentActive && (
+                        <span className="text-[10px] px-1.5 py-0.5 bg-[var(--read-accent)] text-white font-bold rounded-xs">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </main>
 
-            <button
-              type="button"
-              onClick={handleApply}
-              disabled={isCenteredThemeActive || isApplying}
-              className={`inline-flex items-center justify-center min-h-[44px] px-5 py-2 text-xs font-bold tracking-wider uppercase transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--read-accent)] max-sm:w-full ${
-                isCenteredThemeActive
-                  ? 'opacity-50 cursor-not-allowed bg-[var(--read-bg-surface)] text-[var(--read-text-secondary)] border border-[var(--read-border)]'
-                  : 'bg-[var(--read-accent)] text-white hover:opacity-90 active:scale-95 shadow-md'
-              } ${isTui ? 'rounded-none border-2 border-[var(--read-accent)]' : 'rounded-lg'}`}
-            >
-              {isApplying
-                ? isTui
-                  ? '[ APPLYING... ]'
-                  : 'Applying...'
-                : isCenteredThemeActive
-                ? isTui
-                  ? '[ ACTIVE ]'
-                  : 'Active'
-                : isTui
-                ? `[ APPLY ${centeredMeta.name.toUpperCase()} ]`
-                : `Apply ${centeredMeta.name}`}
-            </button>
+      {/* Floating Bottom Controls: Zero Container Box */}
+      <footer
+        className={`flex flex-wrap items-center justify-between gap-4 w-full max-w-7xl mx-auto py-3 z-10 pointer-events-auto select-none ${
+          isTui ? 'font-mono text-xs' : 'text-sm'
+        } max-sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]`}
+      >
+        {/* Left: Mode Toggle & Theme details */}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={previewVariant === 'dark'}
+            onClick={handleToggleVariant}
+            className={`inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-1.5 text-xs font-medium border border-[var(--read-border,#541928)] bg-[var(--read-bg-surface-raised,#260B14)]/90 text-[var(--read-text-primary,#F5E6E8)] hover:border-[var(--read-accent)] focus-visible:outline-2 focus-visible:outline-[var(--read-accent)] transition-all cursor-pointer ${
+              isTui ? 'rounded-none' : 'rounded-md'
+            }`}
+          >
+            <span>{previewVariant === 'dark' ? '🌙 Dark' : '☀️ Light'}</span>
+            <span className="text-[10px] opacity-60">({previewVariant})</span>
+          </button>
+
+          <div className="text-xs text-[var(--read-text-secondary,#C9A0A8)] hidden sm:block">
+            Selected: <strong className="text-[var(--read-text-primary,#F5E6E8)]">{centeredMeta.name}</strong>
+            <span className="ml-1 opacity-75">({centeredMeta.mode.toUpperCase()})</span>
           </div>
         </div>
 
-        {/* TUI Status Bar Line with Key Hints (Section 8.2) */}
-        {isTui && (
-          <div className="px-4 py-1.5 bg-[var(--read-bg-surface,#17060A)] border-t border-[var(--read-border,#541928)] text-[10px] text-[var(--read-text-secondary,#C9A0A8)] flex items-center justify-between font-mono select-none">
-            <span>← → browse · ENTER zoom · ESC close</span>
-            <span className="text-[var(--read-accent)] font-bold">└─────────────────────────────┘</span>
-          </div>
-        )}
-      </div>
+        {/* Right: Actions */}
+        <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
+          <button
+            type="button"
+            onClick={onClose}
+            className={`inline-flex items-center justify-center min-h-[42px] px-4 py-2 text-xs font-bold uppercase transition-all cursor-pointer border border-[var(--read-border,#541928)] bg-[var(--read-bg-surface-raised,#260B14)]/90 text-[var(--read-text-secondary,#C9A0A8)] hover:text-[var(--read-text-primary,#F5E6E8)] hover:border-[var(--read-text-secondary,#C9A0A8)] ${
+              isTui ? 'rounded-none' : 'rounded-md'
+            }`}
+          >
+            {isTui ? '[ CANCEL ]' : 'Cancel'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleApply}
+            disabled={isCenteredThemeActive || isApplying}
+            className={`inline-flex items-center justify-center min-h-[42px] px-6 py-2 text-xs font-bold tracking-wider uppercase transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--read-accent)] max-sm:w-full ${
+              isCenteredThemeActive
+                ? 'opacity-50 cursor-not-allowed bg-[var(--read-bg-surface)] text-[var(--read-text-secondary)] border border-[var(--read-border)]'
+                : 'bg-[var(--read-accent)] text-white hover:opacity-90 active:scale-95 shadow-md'
+            } ${isTui ? 'rounded-none border-2 border-[var(--read-accent)]' : 'rounded-lg'}`}
+          >
+            {isApplying
+              ? isTui
+                ? '[ APPLYING... ]'
+                : 'Applying...'
+              : isCenteredThemeActive
+              ? isTui
+                ? '[ ACTIVE ]'
+                : 'Active'
+              : isTui
+              ? `[ APPLY ${centeredMeta.name.toUpperCase()} ]`
+              : `Apply ${centeredMeta.name}`}
+          </button>
+        </div>
+      </footer>
     </div>
   );
 };
