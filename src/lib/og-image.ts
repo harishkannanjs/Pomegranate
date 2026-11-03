@@ -206,7 +206,7 @@ export async function generateOgImage({
           },
         ],
       },
-    },
+    } as any,
     {
       width: 1200,
       height: 630,

@@ -1,10 +1,10 @@
 import { defineConfig } from 'astro/config';
 import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
+import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
-import { rehypeWordSync } from './src/lib/audio/rehype-word-sync.ts';
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +13,7 @@ import { promisify } from 'node:util';
 import { exec as execCb, execSync } from 'node:child_process';
 import yaml from 'js-yaml';
 import { slug as githubSlug } from 'github-slugger';
-import { generateAudioForPost, getAudioManifest, saveAudioManifest } from './src/lib/audio/pipeline.ts';
+
 import { moveToTrash, purgeExpiredTrash, listTrash, deletePermanently, emptyAllTrash, readTrashContent } from './src/lib/trash.ts';
 import { applyTagsToMarkdown } from './src/lib/batch.ts';
 import {
@@ -940,24 +940,6 @@ function profileDevMiddleware() {
                   const oldAbs = path.resolve(process.cwd(), normOld);
                   if (fs.existsSync(oldAbs) && oldAbs !== targetFilePath) {
                     try { fs.unlinkSync(oldAbs); } catch {}
-                    // Clean up old audio entry if renamed
-                    try {
-                      const oldBase = path.basename(normOld).replace(/\.(md|mdx)$/i, '');
-                      const oldSlug = normOld.toLowerCase().includes('/series/')
-                        ? `series/${githubSlug(normOld.split('/')[2] || '')}/${githubSlug(oldBase)}`
-                        : `standalone/${githubSlug(oldBase)}`;
-                      if (oldSlug !== postSlug) {
-                        const manifest = getAudioManifest();
-                        if (manifest[oldSlug]) {
-                          delete manifest[oldSlug];
-                          saveAudioManifest(manifest);
-                        }
-                        const oldAudioPath = path.resolve(process.cwd(), 'public', 'audio', `${oldBase}.mp3`);
-                        if (fs.existsSync(oldAudioPath)) {
-                          try { fs.unlinkSync(oldAudioPath); } catch {}
-                        }
-                      }
-                    } catch {}
                   }
                 }
               }
@@ -993,24 +975,7 @@ function profileDevMiddleware() {
                 ? `series/${githubSlug(cleanSeries)}/${fileSlug}`
                 : `standalone/${fileSlug}`;
 
-              // Generate Piper neural TTS audio narration and subtitle timing blocks
-              let audioMeta = null;
-              try {
-                audioMeta = await generateAudioForPost(postSlug, finalContent);
-                if (audioMeta) {
-                  const rawSlug = type === 'series'
-                    ? `series/${cleanSeries}/${rawBase}`
-                    : `standalone/${rawBase}`;
-                  if (rawSlug !== postSlug) {
-                    const manifest = getAudioManifest();
-                    manifest[rawSlug] = audioMeta;
-                    saveAudioManifest(manifest);
-                  }
-                }
-              } catch (audioErr) {
-                console.error('[Piper TTS] Failed to generate audio for', postSlug, audioErr);
-              }
-
+              // On-device neural TTS engine reads live in the browser on demand - zero build-time audio generation
               // Invalidate route cache so Astro dev server matches new slug immediately without 404
               await invalidateBlogRoutes();
 
@@ -1070,7 +1035,7 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
 - **Draft Staging**: Posts with \`draft: true\` are staged in your local dashboard for preview and editing, but excluded from public feeds until you publish.
 - **Interactive Diagrams**: Embed \`<Mermaid />\` diagrams and terminal replays via \`<Asciinema />\`.
 - **Mathematical Typography**: Write inline math like $E = mc^2$ or block formulas seamlessly with KaTeX.
-- **Neural Narration**: Local Piper neural text-to-speech with subtitle timing.
+- **Neural Narration**: Live on-device neural text-to-speech with synced subtitle highlighting.
 
 ## Next Steps
 
@@ -2270,6 +2235,10 @@ function devDashboardIntegration() {
             pattern: '/settings',
             entrypoint: './src/dashboard/settings.astro',
           });
+          injectRoute({
+            pattern: '/dev/carousel-spike',
+            entrypoint: './src/dashboard/CarouselSpike.astro',
+          });
         }
       },
     },
@@ -2300,9 +2269,10 @@ export default defineConfig({
         wrap: true,
       },
       remarkPlugins: [remarkMath],
-      rehypePlugins: [rehypeKatex, rehypeWordSync],
+      rehypePlugins: [rehypeKatex],
     }),
     sitemap(),
+    react(),
   ],
   vite: {
     server: {
@@ -2345,6 +2315,6 @@ export default defineConfig({
       wrap: true,
     },
     remarkPlugins: [remarkMath],
-    rehypePlugins: [rehypeKatex, rehypeWordSync],
+    rehypePlugins: [rehypeKatex],
   },
 });
