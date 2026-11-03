@@ -16,17 +16,15 @@
     let isPrefetching = false;
     let isOpen = false;
 
-    // Feature flag determination (Phase 4: false by default unless enabled via flag)
+    // Feature flag determination (Phase 5: true by default)
     function isCarouselEnabled(): boolean {
       try {
         const params = new URLSearchParams(window.location.search);
-        if (params.has('carousel') || params.has('theme_carousel')) return true;
-        if ((window as any).__THEME_CAROUSEL_DEFAULT__ === true) {
-          return localStorage.getItem('pomegranate:theme_carousel_enabled') !== 'false';
-        }
-        return localStorage.getItem('pomegranate:theme_carousel_enabled') === 'true';
+        if (params.get('carousel') === 'false' || params.get('theme_carousel') === 'false') return false;
+        if (localStorage.getItem('pomegranate:theme_carousel_enabled') === 'false') return false;
+        return true;
       } catch {
-        return false;
+        return true;
       }
     }
 
