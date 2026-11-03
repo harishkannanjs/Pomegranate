@@ -5,6 +5,8 @@ public/
 Blogs/
 guardrails/
 design/
+tools/
+docs/
 *.md
 bun.lock
 # Phase 1 constraint: components, layouts, pages are frozen until Phase 2+
