@@ -7,6 +7,7 @@ guardrails/
 design/
 tools/
 docs/
+src/components/theme-carousel/FlexCarousel.tsx
 *.md
 bun.lock
 # Phase 1 constraint: components, layouts, pages are frozen until Phase 2+
