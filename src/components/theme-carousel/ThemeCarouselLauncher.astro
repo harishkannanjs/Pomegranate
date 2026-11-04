@@ -4,6 +4,17 @@
 // Handles click/shortcuts on theme triggers, lazy loads React and WebGL chunks
 // on first open or polite idle prefetch, and mounts/unmounts on demand.
 ---
+{
+  import.meta.env.DEV && (
+    <script is:inline type="module">
+      import RefreshRuntime from "/@react-refresh";
+      RefreshRuntime.injectIntoGlobalHook(window);
+      window.$RefreshReg$ = () => {};
+      window.$RefreshSig$ = () => (type) => type;
+      window.__vite_plugin_react_preamble_installed__ = true;
+    </script>
+  )
+}
 
 <div id="theme-carousel-container" aria-hidden="true"></div>
 

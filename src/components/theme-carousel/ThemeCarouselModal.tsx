@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import FlexCarousel, { type FlexCarouselItem } from './FlexCarousel';
 import { THEME_SEQUENCE, THEME_META, applyTheme } from '../../lib/themes/switcher';
 import { capturePageSnapshot, generateDynamicThemePreview, type PageSnapshot } from './dynamicPreview';
@@ -20,6 +20,17 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
 }) => {
   const modalRef = useRef<HTMLDivElement>(null);
   const triggerElementRef = useRef<HTMLElement | null>(null);
+
+  // Original document state reference for clean rollback on Escape/Cancel
+  const originalStateRef = useRef({
+    theme: 'pomegranate',
+    mode: 'dark',
+    accent: '',
+    isDark: true,
+  });
+
+  // Debounce timer for live document reskinning
+  const reskinTimerRef = useRef<number | undefined>(undefined);
 
   // Active theme and mode from document or props
   const [activeThemeId, setActiveThemeId] = useState<string>(() => {
@@ -59,6 +70,12 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
   // View mode: 3D carousel vs accessible list view
   const [viewMode, setViewMode] = useState<'carousel' | 'list'>('carousel');
 
+  // Split-screen curtain drag state
+  const [curtainActive, setCurtainActive] = useState<boolean>(false);
+  const [curtainX, setCurtainX] = useState<number>(50); // percentage 5 - 95
+  const [isDraggingCurtain, setIsDraggingCurtain] = useState<boolean>(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
   // Applying transition state
   const [isApplying, setIsApplying] = useState<boolean>(false);
   const [announcement, setAnnouncement] = useState<string>('');
@@ -69,6 +86,41 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
   // Active site mode for chrome styling
   const currentMode = THEME_META[activeThemeId as keyof typeof THEME_META]?.mode || 'tui';
   const isTui = currentMode === 'tui';
+
+  // Centered theme details
+  const centeredThemeId = THEME_SEQUENCE[centeredIndex] || 'pomegranate';
+  const centeredMeta = THEME_META[centeredThemeId as keyof typeof THEME_META] || THEME_META.pomegranate;
+  const isCenteredThemeActive = centeredThemeId === activeThemeId && previewVariant === activeVariant;
+
+  // Clean rollback to original theme and mode
+  const rollbackToOriginal = useCallback(() => {
+    clearTimeout(reskinTimerRef.current);
+    reskinTimerRef.current = undefined;
+    if (typeof document === 'undefined') return;
+
+    const orig = originalStateRef.current;
+    document.documentElement.setAttribute('data-theme', orig.theme);
+    document.documentElement.setAttribute('data-theme-mode', orig.mode);
+    document.documentElement.setAttribute('data-mode', orig.mode);
+    if (orig.accent) {
+      document.documentElement.setAttribute('data-theme-accent', orig.accent);
+    } else {
+      document.documentElement.removeAttribute('data-theme-accent');
+    }
+    if (orig.isDark) {
+      document.documentElement.classList.add('dark');
+      document.documentElement.classList.remove('light');
+    } else {
+      document.documentElement.classList.remove('dark');
+      document.documentElement.classList.add('light');
+    }
+  }, []);
+
+  // Safe close handler that always rolls back unless explicitly committed
+  const handleClose = useCallback(() => {
+    rollbackToOriginal();
+    onClose();
+  }, [rollbackToOriginal, onClose]);
 
   // Check WebGL2 and view preference on mount
   useEffect(() => {
@@ -117,19 +169,29 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
+    // Record original state for clean rollback
+    const docTheme = document.documentElement.getAttribute('data-theme') || 'pomegranate';
+    const docMode = document.documentElement.getAttribute('data-mode') || 'dark';
+    const docAccent = document.documentElement.getAttribute('data-theme-accent') || '';
+    const docIsDark = document.documentElement.classList.contains('dark');
+    originalStateRef.current = {
+      theme: docTheme,
+      mode: docMode,
+      accent: docAccent,
+      isDark: docIsDark,
+    };
+
     // Capture the exact page state where user opened the theme switcher
     setPageSnapshot(capturePageSnapshot());
 
     // Save previously focused element to return focus on close
     triggerElementRef.current = document.activeElement as HTMLElement | null;
 
-    const currentDocTheme = document.documentElement.getAttribute('data-theme') || 'pomegranate';
-    const currentDocVariant = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-    setActiveThemeId(currentDocTheme);
-    setActiveVariant(currentDocVariant);
-    setPreviewVariant(currentDocVariant);
+    setActiveThemeId(docTheme);
+    setActiveVariant(docIsDark ? 'dark' : 'light');
+    setPreviewVariant(docIsDark ? 'dark' : 'light');
 
-    const idx = THEME_SEQUENCE.indexOf(currentDocTheme as any);
+    const idx = THEME_SEQUENCE.indexOf(docTheme as any);
     const resolvedIdx = idx >= 0 ? idx : 0;
     setCenteredIndex(resolvedIdx);
 
@@ -146,14 +208,62 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
     };
   }, [isOpen]);
 
-  // Focus trap & Escape listener
+  // Debounced live document reskinning on centered carousel change
+  useEffect(() => {
+    if (!isOpen || curtainActive) return;
+
+    clearTimeout(reskinTimerRef.current);
+
+    reskinTimerRef.current = window.setTimeout(() => {
+      const targetTheme = centeredThemeId;
+      const targetVariant = previewVariant;
+      const meta = THEME_META[targetTheme as keyof typeof THEME_META];
+
+      document.documentElement.setAttribute('data-theme', targetTheme);
+      document.documentElement.setAttribute('data-theme-mode', targetVariant);
+      document.documentElement.setAttribute('data-mode', targetVariant);
+      if (meta?.accent) {
+        document.documentElement.setAttribute('data-theme-accent', meta.accent);
+      }
+      if (targetVariant === 'dark') {
+        document.documentElement.classList.add('dark');
+        document.documentElement.classList.remove('light');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.add('light');
+      }
+    }, 120);
+
+    return () => {
+      clearTimeout(reskinTimerRef.current);
+    };
+  }, [isOpen, centeredThemeId, previewVariant, curtainActive]);
+
+  // Synchronize split-screen curtain iframe when active
+  useEffect(() => {
+    if (!curtainActive || !iframeRef.current) return;
+    try {
+      const iframeDoc = iframeRef.current.contentDocument;
+      if (!iframeDoc) return;
+      iframeDoc.documentElement.setAttribute('data-theme', centeredThemeId);
+      iframeDoc.documentElement.setAttribute('data-theme-mode', previewVariant);
+      iframeDoc.documentElement.setAttribute('data-mode', previewVariant);
+      iframeDoc.documentElement.classList.toggle('dark', previewVariant === 'dark');
+      iframeDoc.documentElement.classList.toggle('light', previewVariant === 'light');
+      if (centeredMeta?.accent) {
+        iframeDoc.documentElement.setAttribute('data-theme-accent', centeredMeta.accent);
+      }
+    } catch {}
+  }, [curtainActive, centeredThemeId, previewVariant, centeredMeta]);
+
+  // Focus trap & Escape listener with clean rollback
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        handleClose();
         return;
       }
 
@@ -182,7 +292,28 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
 
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClose]);
+
+  // Global pointer tracking for curtain slider drag
+  useEffect(() => {
+    if (!isDraggingCurtain) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const pct = (e.clientX / window.innerWidth) * 100;
+      setCurtainX(Math.max(5, Math.min(95, pct)));
+    };
+
+    const handlePointerUp = () => {
+      setIsDraggingCurtain(false);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    };
+  }, [isDraggingCurtain]);
 
   // Dynamically generate preview images for each theme based on the current page
   const carouselItems: FlexCarouselItem[] = useMemo(() => {
@@ -204,11 +335,6 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
     });
   }, [previewVariant, activeThemeId, activeVariant, pageSnapshot]);
 
-  // Centered theme details
-  const centeredThemeId = THEME_SEQUENCE[centeredIndex] || 'pomegranate';
-  const centeredMeta = THEME_META[centeredThemeId as keyof typeof THEME_META] || THEME_META.pomegranate;
-  const isCenteredThemeActive = centeredThemeId === activeThemeId && previewVariant === activeVariant;
-
   // Mode-adaptive card radius: 0 for TUI mode, token radius for Standard mode
   const cardRadius = isTui ? 0 : 10;
 
@@ -216,6 +342,9 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
   const handleApply = async () => {
     if (isApplying) return;
     setIsApplying(true);
+
+    clearTimeout(reskinTimerRef.current);
+    reskinTimerRef.current = undefined;
 
     const targetTheme = centeredThemeId;
     const targetVariant = previewVariant;
@@ -229,6 +358,14 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
     setActiveThemeId(targetTheme);
     setActiveVariant(targetVariant);
     setAnnouncement(`Theme applied: ${centeredMeta.name} (${targetVariant})`);
+
+    // Update original state ref to new applied theme so rollback is no-op
+    originalStateRef.current = {
+      theme: targetTheme,
+      mode: targetVariant,
+      accent: centeredMeta?.accent || '',
+      isDark: targetVariant === 'dark',
+    };
 
     if (onApplied) {
       onApplied(targetTheme, targetVariant);
@@ -259,18 +396,29 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
     } catch {}
   };
 
+  // Toggle split curtain mode
+  const handleToggleCurtain = () => {
+    if (!curtainActive) {
+      // Revert main document to original so split comparison is authentic
+      rollbackToOriginal();
+    }
+    setCurtainActive((prev) => !prev);
+  };
+
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col justify-between p-4 sm:p-6 overflow-hidden bg-black/60 backdrop-blur-sm select-none animate-[fadeIn_150ms_ease-out]"
+      className={`fixed inset-0 z-50 flex flex-col justify-between p-4 sm:p-6 overflow-hidden select-none animate-[fadeIn_150ms_ease-out] ${
+        curtainActive ? 'bg-black/25' : 'bg-black/60 backdrop-blur-sm'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="theme-modal-title"
       ref={modalRef}
       style={{ fontFamily: 'var(--font-theme, Consolas, monospace)' }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !isDraggingCurtain) handleClose();
       }}
     >
       {/* Polite Accessibility Live Region */}
@@ -278,9 +426,97 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
         {announcement}
       </div>
 
+      {/* Live Split-Screen Curtain Drag Layer (Feature 1) */}
+      {curtainActive && (
+        <>
+          <iframe
+            ref={iframeRef}
+            src={typeof window !== 'undefined' ? window.location.href : '/'}
+            className="fixed inset-0 w-screen h-screen border-none pointer-events-none z-10"
+            style={{
+              clipPath: `polygon(${curtainX}% 0, 100% 0, 100% 100%, ${curtainX}% 100%)`,
+            }}
+            onLoad={(e) => {
+              try {
+                const iframeDoc = (e.target as HTMLIFrameElement).contentDocument;
+                if (!iframeDoc) return;
+                iframeDoc.documentElement.setAttribute('data-theme', centeredThemeId);
+                iframeDoc.documentElement.setAttribute('data-theme-mode', previewVariant);
+                iframeDoc.documentElement.setAttribute('data-mode', previewVariant);
+                iframeDoc.documentElement.classList.toggle('dark', previewVariant === 'dark');
+                iframeDoc.documentElement.classList.toggle('light', previewVariant === 'light');
+                if (centeredMeta?.accent) {
+                  iframeDoc.documentElement.setAttribute('data-theme-accent', centeredMeta.accent);
+                }
+                (e.target as HTMLIFrameElement).contentWindow?.scrollTo(window.scrollX, window.scrollY);
+                const iframeLauncher = iframeDoc.getElementById('theme-carousel-container');
+                if (iframeLauncher) iframeLauncher.style.display = 'none';
+              } catch {}
+            }}
+          />
+
+          {/* Draggable vertical curtain splitter bar */}
+          <div
+            className="fixed inset-0 z-20 pointer-events-none"
+            style={{ cursor: isDraggingCurtain ? 'col-resize' : 'default' }}
+          >
+            <div
+              data-testid="curtain-handle"
+              className="absolute top-0 bottom-0 w-1 bg-[var(--read-accent)] shadow-[0_0_16px_rgba(0,0,0,0.85)] pointer-events-auto cursor-col-resize transition-all"
+              style={{
+                left: `${curtainX}%`,
+                transform: 'translateX(-50%)',
+              }}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                setIsDraggingCurtain(true);
+                try {
+                  (e.target as HTMLElement).setPointerCapture(e.pointerId);
+                } catch {}
+              }}
+            >
+              {/* Draggable Handle Pill */}
+              <button
+                type="button"
+                className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 left-1/2 flex items-center justify-center min-w-[54px] h-11 px-2.5 bg-[var(--read-accent)] text-white font-mono text-xs font-bold shadow-2xl border border-white/30 cursor-col-resize transition-transform hover:scale-110 active:scale-95 ${
+                  isTui ? 'rounded-none' : 'rounded-full'
+                }`}
+                title="Drag left/right to compare themes (Double-click to reset 50%)"
+                aria-label="Theme comparison curtain slider"
+                onDoubleClick={() => setCurtainX(50)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft') {
+                    setCurtainX((x) => Math.max(5, x - 5));
+                  } else if (e.key === 'ArrowRight') {
+                    setCurtainX((x) => Math.min(95, x + 5));
+                  }
+                }}
+              >
+                <span>◀ ❙ ▶</span>
+              </button>
+
+              {/* Curtain Comparison Badges */}
+              <div
+                className="absolute top-20 -translate-x-full pr-3 font-mono text-[11px] font-bold tracking-wider text-[var(--read-text-primary)] bg-[var(--read-bg-surface-raised,#260B14)]/95 px-3 py-1.5 border border-[var(--read-border,#541928)] shadow-lg select-none whitespace-nowrap"
+                style={{ right: '8px' }}
+              >
+                ORIGINAL: {originalStateRef.current.theme.toUpperCase()}
+              </div>
+
+              <div
+                className="absolute top-20 pl-3 font-mono text-[11px] font-bold tracking-wider text-[var(--read-text-primary)] bg-[var(--read-bg-surface-raised,#260B14)]/95 px-3 py-1.5 border border-[var(--read-border,#541928)] shadow-lg select-none whitespace-nowrap"
+                style={{ left: '8px' }}
+              >
+                PREVIEW: {centeredMeta.name.toUpperCase()} ({previewVariant})
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
       {/* Floating Top Header: Zero Container Box */}
       <header
-        className={`flex items-center justify-between w-full max-w-7xl mx-auto py-2 z-10 pointer-events-auto select-none ${
+        className={`flex items-center justify-between w-full max-w-7xl mx-auto py-2 z-30 pointer-events-auto select-none ${
           isTui ? 'font-mono text-xs uppercase' : 'text-sm font-medium'
         }`}
       >
@@ -295,7 +531,22 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* Split-Screen Curtain Compare Toggle Button */}
+          <button
+            type="button"
+            onClick={handleToggleCurtain}
+            className={`inline-flex items-center justify-center min-h-[40px] px-3 py-1.5 text-xs font-bold border transition-all cursor-pointer ${
+              curtainActive
+                ? 'border-[var(--read-accent)] bg-[var(--read-accent)] text-white shadow-md'
+                : 'border-[var(--read-border,#541928)] text-[var(--read-text-secondary,#C9A0A8)] hover:text-[var(--read-text-primary,#F5E6E8)] bg-[var(--read-bg-surface-raised,#260B14)]/80 hover:bg-[var(--read-bg-surface-raised,#260B14)]'
+            } ${isTui ? 'rounded-none' : 'rounded-md'}`}
+            title="Split-screen curtain drag to compare current theme against preview theme"
+            aria-pressed={curtainActive}
+          >
+            {isTui ? (curtainActive ? '[CURTAIN: ON]' : '[SPLIT CURTAIN]') : curtainActive ? 'Curtain: ON' : 'Split Curtain'}
+          </button>
+
           {/* View Mode Toggle Button */}
           {hasWebGL2 && (
             <button
@@ -311,10 +562,10 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
             </button>
           )}
 
-          {/* Close Button */}
+          {/* Close Button with clean rollback */}
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className={`inline-flex items-center justify-center min-h-[40px] min-w-[40px] px-3 py-1.5 text-xs font-bold text-[var(--read-text-secondary,#C9A0A8)] hover:text-[var(--read-text-primary,#F5E6E8)] bg-[var(--read-bg-surface-raised,#260B14)]/80 hover:bg-[var(--read-bg-surface-raised,#260B14)] border border-[var(--read-border,#541928)] focus-visible:outline-2 focus-visible:outline-[var(--read-accent)] transition-all cursor-pointer ${
               isTui ? 'rounded-none' : 'rounded-md'
             }`}
@@ -326,11 +577,9 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
       </header>
 
       {/* Main Full-Screen Display: FlexCarousel in Center or List View */}
-      <main className="relative flex-1 w-full max-w-7xl mx-auto flex items-center justify-center overflow-hidden my-auto pointer-events-auto">
+      <main className="relative flex-1 w-full max-w-7xl mx-auto flex items-center justify-center overflow-hidden my-auto pointer-events-auto z-20">
         {viewMode === 'carousel' && hasWebGL2 ? (
-          <div
-            className="relative w-full h-[65vh] min-h-[380px] max-h-[640px] overflow-hidden"
-          >
+          <div className="relative w-full h-[65vh] min-h-[380px] max-h-[640px] overflow-hidden">
             <FlexCarousel
               items={carouselItems}
               initialIndex={initialIndex}
@@ -408,7 +657,7 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
 
       {/* Floating Bottom Controls: Zero Container Box */}
       <footer
-        className={`flex flex-wrap items-center justify-between gap-4 w-full max-w-7xl mx-auto py-3 z-10 pointer-events-auto select-none ${
+        className={`flex flex-wrap items-center justify-between gap-4 w-full max-w-7xl mx-auto py-3 z-30 pointer-events-auto select-none ${
           isTui ? 'font-mono text-xs' : 'text-sm'
         } max-sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]`}
       >
@@ -437,7 +686,7 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
         <div className="flex items-center gap-3 max-sm:w-full max-sm:justify-between">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className={`inline-flex items-center justify-center min-h-[42px] px-4 py-2 text-xs font-bold uppercase transition-all cursor-pointer border border-[var(--read-border,#541928)] bg-[var(--read-bg-surface-raised,#260B14)]/90 text-[var(--read-text-secondary,#C9A0A8)] hover:text-[var(--read-text-primary,#F5E6E8)] hover:border-[var(--read-text-secondary,#C9A0A8)] ${
               isTui ? 'rounded-none' : 'rounded-md'
             }`}
