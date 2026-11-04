@@ -56,7 +56,31 @@ describe('LiveAudioPlayer (On-Device Speech & Subtitle Controller)', () => {
       removeEventListener: vi.fn(),
       dispatchEvent: vi.fn(),
       matchMedia: vi.fn().mockReturnValue({ matches: false }),
+      speechSynthesis: {
+        speak: vi.fn(),
+        cancel: vi.fn(),
+        pause: vi.fn(),
+        resume: vi.fn(),
+        speaking: false,
+        paused: false,
+        pending: false,
+        getVoices: vi.fn().mockReturnValue([]),
+      },
     } as unknown as Window & typeof globalThis;
+    globalThis.SpeechSynthesisUtterance = class {
+      text: string;
+      lang = 'en-US';
+      rate = 1.0;
+      pitch = 1.0;
+      voice = null;
+      onstart: (() => void) | null = null;
+      onboundary: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      constructor(text = '') {
+        this.text = text;
+      }
+    } as unknown as typeof SpeechSynthesisUtterance;
     (LiveAudioPlayer as unknown as { instance: null }).instance = null;
   });
 
@@ -198,5 +222,58 @@ describe('LiveAudioPlayer (On-Device Speech & Subtitle Controller)', () => {
     line1SkipBtn?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
 
     expect(startSpy).toHaveBeenCalledWith(2);
+  });
+
+  it('pauses cleanly via per-line control and resumes immediately from the current word', async () => {
+    const player = LiveAudioPlayer.getInstance();
+    player.init();
+
+    // Start playback on block 0
+    await player.start(0);
+    expect((player as unknown as { isPlaying: boolean }).isPlaying).toBe(true);
+
+    // Simulate playback advancing to word index 3
+    player.currentWordIdx = 3;
+
+    // Click per-line button on block 0 to pause
+    const line0PlayBtn = document.querySelector(
+      '.part-listen-btn[data-block-index="0"]'
+    ) as HTMLElement | null;
+    expect(line0PlayBtn).not.toBeNull();
+
+    const pauseSpy = vi.spyOn(player, 'pause');
+    line0PlayBtn?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
+    expect(pauseSpy).toHaveBeenCalled();
+    expect((player as unknown as { isPaused: boolean }).isPaused).toBe(true);
+    expect(player.currentWordIdx).toBe(3);
+
+    // Click per-line button on block 0 again to resume
+    const resumeSpy = vi.spyOn(player, 'resume');
+    const speakSpy = vi.spyOn(
+      player as unknown as { speakCurrentBlock: (idx: number) => Promise<void> },
+      'speakCurrentBlock'
+    );
+
+    line0PlayBtn?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
+    expect(resumeSpy).toHaveBeenCalled();
+    expect((player as unknown as { isPlaying: boolean }).isPlaying).toBe(true);
+    expect(speakSpy).toHaveBeenCalledWith(3);
+  });
+
+  it('updates narration speed immediately when cycling speed and resumes from active word without replaying line', async () => {
+    const player = LiveAudioPlayer.getInstance();
+    player.init();
+
+    await player.start(1);
+    player.currentWordIdx = 4;
+
+    const speakSpy = vi.spyOn(
+      player as unknown as { speakCurrentBlock: (idx: number) => Promise<void> },
+      'speakCurrentBlock'
+    );
+
+    player.cycleSpeed();
+    expect((player as unknown as { currentSpeed: number }).currentSpeed).toBe(1.25);
+    expect(speakSpy).toHaveBeenCalledWith(4);
   });
 });
