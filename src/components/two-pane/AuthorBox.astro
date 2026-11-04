@@ -20,8 +20,8 @@ const avatarSrc = siteConfig.avatar || siteConfig.logo
   ? getRelativePath(siteConfig.avatar || siteConfig.logo)
   : '';
 
-const showArticlesCount = isCountEnabled(siteConfig, 'articles');
-const showSeriesCount = isCountEnabled(siteConfig, 'series') && isSectionEnabled(siteConfig, 'series');
+const showArticlesCount = isSectionEnabled(siteConfig, 'standalone') && isCountEnabled(siteConfig, 'articles');
+const showSeriesCount = isSectionEnabled(siteConfig, 'series') && isCountEnabled(siteConfig, 'series');
 const showAnyCount = showArticlesCount || showSeriesCount;
 const showSocialRow = hasAnyPublicSocial(siteConfig);
 const showBottomSection = showSocialRow || showAnyCount;
@@ -197,7 +197,7 @@ const showBottomSection = showSocialRow || showAnyCount;
 
       <!-- Inline Posts & Series Count -->
       {showAnyCount && (
-        <div class="text-[10px] text-outline font-semibold shrink-0">
+        <div class="text-[10px] text-outline font-semibold shrink-0" id="author-box-metrics">
           {showArticlesCount && showSeriesCount && (
             <><span class="text-primary font-bold">{allPosts.length}</span> articles · <span class="text-primary font-bold">{seriesCount}</span> series</>
           )}

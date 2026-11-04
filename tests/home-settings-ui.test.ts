@@ -69,16 +69,16 @@ describe('Home Settings UI Component Tests', () => {
     expect(html).toContain('Cannot disable both sections');
   });
 
-  it('renders author box count toggles', async () => {
+  it('does not render redundant separate author box metrics panel, unifying controls in Sections Visibility', async () => {
     const container = await AstroContainer.create();
     const html = await container.renderToString(HomeSettingsGroup, {
       props: { posts: mockPosts },
     });
 
-    expect(html).toContain('id="toggle-count-articles"');
-    expect(html).toContain('id="toggle-count-series"');
-    expect(html).toContain('Articles Count');
-    expect(html).toContain('Series Count');
+    expect(html).not.toContain('Author Box Metrics (Public Counters)');
+    expect(html).not.toContain('id="toggle-count-articles"');
+    expect(html).not.toContain('id="toggle-count-series"');
+    expect(html).toContain('Sections Visibility (Standalone');
   });
 
   it('renders all 7 supported social channels with toggles, inputs, and preview containers', async () => {

@@ -122,54 +122,6 @@ const homeConfig = siteConfig.home;
         </div>
       </div>
     </Panel>
-
-    <!-- 2. Author Box Metrics Counts -->
-    <Panel title="Author Box Metrics (Public Counters)">
-      <div class="space-y-4 p-1">
-        <p class="text-[11px] text-read-text-secondary">
-          Display or hide numerical summary counters in the home author box.
-        </p>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <!-- Articles Count Toggle -->
-          <div class="p-3 border border-read-border rounded-[2px] bg-read-bg-surface flex items-center justify-between gap-3">
-            <div>
-              <span class="font-bold text-[12px] text-read-text-primary block">Articles Count</span>
-              <span class="text-[10px] text-read-text-tertiary">e.g. "3 articles"</span>
-            </div>
-            <Toggle
-              id="toggle-count-articles"
-              name="count-articles"
-              checked={homeConfig.counts.articles.enabled}
-              aria-label="Toggle Articles Count"
-            />
-          </div>
-
-          <!-- Series Count Toggle -->
-          <div
-            class={`p-3 border border-read-border rounded-[2px] bg-read-bg-surface flex items-center justify-between gap-3 ${
-              !homeConfig.sections.series.enabled ? 'opacity-60' : ''
-            }`}
-            id="series-count-wrapper"
-          >
-            <div>
-              <span class="font-bold text-[12px] text-read-text-primary block">Series Count</span>
-              <span class="text-[10px] text-read-text-tertiary" id="series-count-hint">
-                {homeConfig.sections.series.enabled ? 'e.g. "2 series"' : 'Disabled (Series section is off)'}
-              </span>
-            </div>
-            <Toggle
-              id="toggle-count-series"
-              name="count-series"
-              checked={homeConfig.counts.series.enabled && homeConfig.sections.series.enabled}
-              disabled={!homeConfig.sections.series.enabled}
-              aria-label="Toggle Series Count"
-            />
-          </div>
-        </div>
-      </div>
-    </Panel>
-
     <!-- 3. Social Media Links & Visibility -->
     <Panel title="Social Channels &amp; Network Links">
       <div class="space-y-4 p-1">
@@ -301,10 +253,6 @@ const homeConfig = siteConfig.home;
   (function () {
     const sectionStandaloneToggle = document.getElementById('toggle-section-standalone');
     const sectionSeriesToggle = document.getElementById('toggle-section-series');
-    const countArticlesToggle = document.getElementById('toggle-count-articles');
-    const countSeriesToggle = document.getElementById('toggle-count-series');
-    const seriesCountWrapper = document.getElementById('series-count-wrapper');
-    const seriesCountHint = document.getElementById('series-count-hint');
     const sectionsGuard = document.getElementById('sections-guard-warning');
     const confirmModal = document.getElementById('section-disable-confirm-modal');
     const confirmTitle = document.getElementById('confirm-modal-title');
@@ -334,21 +282,6 @@ const homeConfig = siteConfig.home;
       }
     }
 
-    // Sync Series Count enabled/disabled state with Series section toggle
-    function syncSeriesCountState() {
-      if (!sectionSeriesToggle || !countSeriesToggle || !seriesCountWrapper || !seriesCountHint) return;
-      const seriesSectionOn = sectionSeriesToggle.checked;
-      if (!seriesSectionOn) {
-        countSeriesToggle.checked = false;
-        countSeriesToggle.disabled = true;
-        seriesCountWrapper.classList.add('opacity-60');
-        seriesCountHint.textContent = 'Disabled (Series section is off)';
-      } else {
-        countSeriesToggle.disabled = false;
-        seriesCountWrapper.classList.remove('opacity-60');
-        seriesCountHint.textContent = 'e.g. "2 series"';
-      }
-    }
 
     // Guard: Standalone & Series cannot both be off
     function checkSectionsGuard() {
@@ -402,7 +335,6 @@ const homeConfig = siteConfig.home;
       btnConfirmDisable.onclick = function () {
         if (pendingSectionToDisable) {
           pendingSectionToDisable.toggleEl.checked = false;
-          syncSeriesCountState();
           checkSectionsGuard();
           markDirty(true);
           pendingSectionToDisable = null;
@@ -445,23 +377,11 @@ const homeConfig = siteConfig.home;
             return;
           }
         }
-        syncSeriesCountState();
         checkSectionsGuard();
         markDirty(true);
       });
     }
 
-    if (countArticlesToggle) {
-      countArticlesToggle.addEventListener('change', function () {
-        markDirty(true);
-      });
-    }
-
-    if (countSeriesToggle) {
-      countSeriesToggle.addEventListener('change', function () {
-        markDirty(true);
-      });
-    }
 
     // Social validation & live preview update
     const platforms = ['github', 'twitter', 'instagram', 'facebook', 'linkedin', 'youtube', 'email'];
@@ -559,8 +479,8 @@ const homeConfig = siteConfig.home;
             series: { enabled: sectionSeriesToggle ? sectionSeriesToggle.checked : true },
           },
           counts: {
-            articles: { enabled: countArticlesToggle ? countArticlesToggle.checked : true },
-            series: { enabled: countSeriesToggle ? countSeriesToggle.checked : true },
+            articles: { enabled: sectionStandaloneToggle ? sectionStandaloneToggle.checked : true },
+            series: { enabled: sectionSeriesToggle ? sectionSeriesToggle.checked : true },
           },
         };
 
@@ -580,6 +500,14 @@ const homeConfig = siteConfig.home;
           if (res.ok && result.success) {
             savedState = JSON.parse(JSON.stringify(payloadHome));
             markDirty(false);
+            try {
+              const liveSec = {
+                standalone: sectionStandaloneToggle ? sectionStandaloneToggle.checked : true,
+                series: sectionSeriesToggle ? sectionSeriesToggle.checked : true,
+              };
+              localStorage.setItem('pomegranate_home_sections', JSON.stringify(liveSec));
+              window.dispatchEvent(new CustomEvent('pomegranate:sections-updated', { detail: liveSec }));
+            } catch (_) {}
             if (typeof window.notifySettingsStatus === 'function') {
               window.notifySettingsStatus('Saved home visibility settings to repository!');
             } else {
@@ -604,8 +532,6 @@ const homeConfig = siteConfig.home;
       btnReset.addEventListener('click', function () {
         if (sectionStandaloneToggle) sectionStandaloneToggle.checked = savedState.sections.standalone.enabled;
         if (sectionSeriesToggle) sectionSeriesToggle.checked = savedState.sections.series.enabled;
-        if (countArticlesToggle) countArticlesToggle.checked = savedState.counts.articles.enabled;
-        if (countSeriesToggle) countSeriesToggle.checked = savedState.counts.series.enabled;
 
         platforms.forEach(function (platform) {
           const toggle = document.querySelector(`[data-social-toggle="${platform}"]`);

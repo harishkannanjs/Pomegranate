@@ -41,7 +41,7 @@ const {
   nextSlug = null,
 } = Astro.props;
 
-const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 3);
+const tocHeadings = (headings || []).filter((h) => h.depth >= 1 && h.depth <= 4);
 ---
 
 <footer
@@ -168,8 +168,8 @@ const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 
     )}
 
     <!-- Table of Contents Trigger -->
-    {features.tableOfContents !== false && tocHeadings.length > 0 && (
-      <div data-feature="tableOfContents" class="relative">
+    {features.tableOfContents !== false && (
+      <div data-feature="tableOfContents" id="toolbar-table-of-contents" class="relative">
         <button
           type="button"
           id="toolbar-toc-toggle-btn"
@@ -180,7 +180,7 @@ const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 
         >
           <span class="text-primary font-bold">#</span>
           <span class="hidden md:inline">TOC</span>
-          <span class="text-[10px] text-primary font-bold">({tocHeadings.length})</span>
+          <span id="toolbar-toc-count-badge" class="text-[10px] text-primary font-bold">({tocHeadings.length})</span>
         </button>
 
         <!-- TOC Popover Card -->
@@ -199,17 +199,23 @@ const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 
               [X]
             </button>
           </div>
-          <nav class="flex-1 overflow-y-auto terminal-scrollbar space-y-1.5 pr-1">
-            {tocHeadings.map((h) => (
-              <a
-                href={`#${h.slug}`}
-                class={`block text-on-surface-variant hover:text-primary transition-colors truncate ${
-                  h.depth === 3 ? 'pl-3 text-[11px]' : 'font-medium text-[12px]'
-                }`}
-              >
-                {h.text}
-              </a>
-            ))}
+          <nav id="toolbar-toc-nav" class="flex-1 overflow-y-auto terminal-scrollbar space-y-1.5 pr-1">
+            {tocHeadings.length > 0 ? (
+              tocHeadings.map((h) => (
+                <a
+                  href={`#${h.slug}`}
+                  class={`block text-on-surface-variant hover:text-primary transition-colors truncate ${
+                    h.depth >= 3 ? 'pl-3 text-[11px]' : 'font-medium text-[12px]'
+                  }`}
+                >
+                  {h.text}
+                </a>
+              ))
+            ) : (
+              <div id="toolbar-toc-empty-msg" class="p-3 text-center text-outline text-[11px]">
+                [No subheadings in this article]
+              </div>
+            )}
           </nav>
         </div>
       </div>
@@ -224,7 +230,28 @@ const tocHeadings = (headings || []).filter((h) => h.depth === 2 || h.depth === 
     const closeBtn = document.getElementById('toolbar-toc-close-btn');
 
     if (!toggleBtn || !popover) return;
+    function syncTocHeadings() {
+      const navEl = document.getElementById('toolbar-toc-nav');
+      const badge = document.getElementById('toolbar-toc-count-badge');
+      if (!navEl) return;
 
+      const articleHeadings = Array.from(document.querySelectorAll('#main-reader-panel article :is(h1, h2, h3, h4)[id]'));
+      if (articleHeadings.length > 0) {
+        navEl.innerHTML = '';
+        articleHeadings.forEach((h) => {
+          const a = document.createElement('a');
+          a.href = '#' + h.id;
+          a.className = 'block text-on-surface-variant hover:text-primary transition-colors truncate ' + (h.tagName === 'H3' || h.tagName === 'H4' ? 'pl-3 text-[11px]' : 'font-medium text-[12px]');
+          a.textContent = h.textContent.replace(/^#\s*/, '').trim();
+          a.onclick = () => closeToc();
+          navEl.appendChild(a);
+        });
+        if (badge) badge.textContent = `(${articleHeadings.length})`;
+      }
+    }
+
+    syncTocHeadings();
+    window.addEventListener('pomegranate:post-swapped', syncTocHeadings);
     function openToc() {
       popover.classList.remove('hidden');
       toggleBtn.setAttribute('aria-expanded', 'true');

@@ -17,7 +17,6 @@ import TwoPaneController from '@/components/two-pane/TwoPaneController.astro';
 import { getReadingTime } from '@/lib/reading-time';
 import { getSeriesInfo } from '@/lib/series';
 import { siteConfig, getRelativePath } from '@/site.config';
-import { getAudioMetadata, getAudioTimings } from '@/lib/audio/pipeline';
 import { isSectionEnabled } from '@/lib/config';
 interface Props {
   post?: CollectionEntry<'blog'> | null;
@@ -40,13 +39,10 @@ const pubDateStr = post?.data.pubDate ? new Date(post.data.pubDate).toISOString(
 const updatedDateStr = post?.data.updatedDate
   ? new Date(post.data.updatedDate).toISOString().split('T')[0]
   : null;
-
-const postAudioMeta = slug ? getAudioMetadata(slug) : null;
-const postAudioSrc = postAudioMeta ? getRelativePath(postAudioMeta.audioUrl) : '';
-const postAudioDuration = postAudioMeta?.duration || 0;
-const postBlocksTiming = postAudioMeta?.blocks || [];
-const postTimingsData = slug ? getAudioTimings(slug) : null;
-const postTimingsUnits = postTimingsData?.units || [];
+const postAudioSrc = '';
+const postAudioDuration = 0;
+const postBlocksTiming: unknown[] = [];
+const postTimingsUnits: unknown[] = [];
 // Metrics calculation for AuthorBox
 const seriesNames = new Set(allPosts.map((p) => p.data.series).filter(Boolean));
 const seriesCount = seriesNames.size;
@@ -247,12 +243,12 @@ const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
   <div transition:persist="two-pane-bottom-bar">
     <BottomReaderToolbar
       allPosts={allPosts}
-      activeSlug={slug}
-      activeTitle={post?.data.title || 'Pomegranate Buffer'}
-      rawContent={post?.body || ''}
+      activeSlug={slug || (post ? post.id.replace(/\.(md|mdx)$/, '') : (allPosts[0] ? allPosts[0].id.replace(/\.(md|mdx)$/, '') : ''))}
+      activeTitle={post?.data.title || (allPosts[0]?.data.title) || 'Pomegranate Buffer'}
+      rawContent={post?.body || (allPosts[0]?.body) || ''}
       headings={headings}
       features={features}
-      currentIndex={currentIndex}
+      currentIndex={currentIndex >= 0 ? currentIndex : 0}
       totalCount={allPosts.length}
       prevSlug={prevSlug}
       nextSlug={nextSlug}
@@ -338,24 +334,85 @@ const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
         }
       } catch {}
     }
+    function applyLiveSections() {
+      try {
+        const raw = localStorage.getItem('pomegranate_home_sections');
+        if (!raw) return;
+        const { standalone, series } = JSON.parse(raw);
+        const seriesBtn = document.getElementById('tab-btn-series');
+        const seriesPanel = document.getElementById('panel-series');
+        const standaloneBtn = document.getElementById('tab-btn-standalone');
+        const standalonePanel = document.getElementById('panel-standalone');
+        const seriesCountEl = document.getElementById('author-box-series-count');
+        const articlesCountEl = document.getElementById('author-box-articles-count');
+        const countSeparator = document.getElementById('author-box-count-separator');
+
+        if (series === false) {
+          if (seriesBtn) seriesBtn.style.setProperty('display', 'none', 'important');
+          if (seriesPanel) seriesPanel.style.setProperty('display', 'none', 'important');
+          if (seriesCountEl) seriesCountEl.style.setProperty('display', 'none', 'important');
+          if (countSeparator) countSeparator.style.setProperty('display', 'none', 'important');
+          if (standaloneBtn) {
+            standaloneBtn.setAttribute('aria-selected', 'true');
+            standaloneBtn.classList.remove('bg-transparent', 'border-transparent');
+            standaloneBtn.classList.add('bg-surface-container', 'border-outline-variant');
+          }
+          if (standalonePanel) standalonePanel.classList.remove('hidden');
+        } else if (series === true) {
+          if (seriesBtn) seriesBtn.style.removeProperty('display');
+          if (seriesCountEl) seriesCountEl.style.removeProperty('display');
+          if (countSeparator && articlesCountEl && articlesCountEl.style.display !== 'none') {
+            countSeparator.style.removeProperty('display');
+          }
+        }
+
+        if (standalone === false) {
+          if (standaloneBtn) standaloneBtn.style.setProperty('display', 'none', 'important');
+          if (standalonePanel) standalonePanel.style.setProperty('display', 'none', 'important');
+          if (articlesCountEl) articlesCountEl.style.setProperty('display', 'none', 'important');
+          if (countSeparator) countSeparator.style.setProperty('display', 'none', 'important');
+          if (seriesBtn) {
+            seriesBtn.setAttribute('aria-selected', 'true');
+            seriesBtn.classList.remove('bg-transparent', 'border-transparent');
+            seriesBtn.classList.add('bg-surface-container', 'border-outline-variant');
+          }
+          if (seriesPanel) seriesPanel.classList.remove('hidden');
+        } else if (standalone === true) {
+          if (standaloneBtn) standaloneBtn.style.removeProperty('display');
+          if (articlesCountEl) articlesCountEl.style.removeProperty('display');
+          if (countSeparator && seriesCountEl && seriesCountEl.style.display !== 'none') {
+            countSeparator.style.removeProperty('display');
+          }
+        }
+      } catch {}
+    }
 
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => {
         initHeadingAnchors();
         applyLiveFeatureToggles();
+        applyLiveSections();
       });
     } else {
       initHeadingAnchors();
       applyLiveFeatureToggles();
+      applyLiveSections();
     }
     document.addEventListener('astro:page-load', () => {
       initHeadingAnchors();
       applyLiveFeatureToggles();
+      applyLiveSections();
     });
     document.addEventListener('astro:after-swap', () => {
       initHeadingAnchors();
       applyLiveFeatureToggles();
+      applyLiveSections();
     });
-    window.addEventListener('storage', applyLiveFeatureToggles);
+    window.addEventListener('storage', () => {
+      applyLiveFeatureToggles();
+      applyLiveSections();
+    });
+    window.addEventListener('pomegranate:sections-updated', applyLiveSections);
+    window.addEventListener('pomegranate:features-updated', applyLiveFeatureToggles);
   </script>
 </BaseLayout>
