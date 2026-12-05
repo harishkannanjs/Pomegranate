@@ -6,6 +6,7 @@ export * from './sanitize';
 export * from './extract';
 export * from './images';
 export * from './zip';
+export * from './medium';
 export * from './discover';
 export * from './commit';
 export * from './undo';

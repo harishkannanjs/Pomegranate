@@ -682,25 +682,38 @@ export async function discoverImportSource(options: DiscoverOptions): Promise<{
       // Prefer the author/publication RSS feed first (clean content:encoded, avoids Medium HTML blocks)
       if (medium.feedUrl) {
         try {
-          const feedRes = await safeFetch(medium.feedUrl, fetchOpts);
-          if (feedRes.status >= 200 && feedRes.status < 300) {
-            const parsed = parseFeedOrSitemapXml(feedRes.body.toString('utf-8'), feedRes.url);
-            const matched = matchMediumPostInFeed(parsed.posts, medium.postUrl);
-            if (matched) {
-              pushPost(matched);
-              const suggestions = suggestSeries(collected);
-              emit({ type: 'done', total: collected.length, suggestions });
-              return { posts: collected, suggestions };
+          const feedAllowed = await isAllowedByRobots(medium.feedUrl, fetchOpts);
+          if (feedAllowed) {
+            const feedRes = await safeFetch(medium.feedUrl, fetchOpts);
+            if (feedRes.status >= 200 && feedRes.status < 300) {
+              const parsed = parseFeedOrSitemapXml(feedRes.body.toString('utf-8'), feedRes.url);
+              const matched = matchMediumPostInFeed(parsed.posts, medium.postUrl);
+              if (matched) {
+                pushPost(matched);
+                const suggestions = suggestSeries(collected);
+                emit({ type: 'done', total: collected.length, suggestions });
+                return { posts: collected, suggestions };
+              }
             }
           }
         } catch {}
+      }
+
+      const mediumPageAllowed = await isAllowedByRobots(medium.postUrl, fetchOpts);
+      if (!mediumPageAllowed) {
+        emit({
+          type: 'warning',
+          message: `Medium's robots.txt disallows Pomegranate from fetching this article directly. Use [ Medium export ZIP ] or [ Saved page HTML ] above.`,
+        });
+        emit({ type: 'done', total: 0, suggestions: [] });
+        return { posts: [], suggestions: [] };
       }
 
       if (!rightsConfirmed) {
         emit({
           type: 'warning',
           message:
-            'This is a single Medium article. Tick "I wrote these posts, or I have the right to republish them" to allow a direct request for this article, or use [ Medium export ZIP ] / [ Saved page HTML ] above.',
+            'This is a single Medium article. Tick the rights checkbox ("I wrote these posts, or I have the right to republish them") to allow a direct request for this article, or use [ Medium export ZIP ] / [ Saved page HTML ] above.',
         });
         emit({ type: 'done', total: 0, suggestions: [] });
         return { posts: [], suggestions: [] };

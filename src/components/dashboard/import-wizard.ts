@@ -1386,7 +1386,12 @@ export function initImportWizard(options: ImportWizardOptions) {
       urlInput.focus();
       return;
     }
-    startDiscovery({ url: normalized });
+    if (isLikelySingleArticleUrl(normalized) && !rightsInput.checked) {
+      say('tick the rights checkbox before fetching a single article');
+      rightsInput.focus();
+      return;
+    }
+    startDiscovery({ url: normalized, rightsConfirmed: rightsInput.checked });
   });
 
   findBtn.addEventListener('click', (e) => {
@@ -1403,6 +1408,29 @@ export function initImportWizard(options: ImportWizardOptions) {
     if (file) {
       startDiscovery({ zipFile: file });
     }
+  });
+
+  htmlBtn.addEventListener('click', () => htmlInput.click());
+  htmlInput.addEventListener('change', async () => {
+    const file = htmlInput.files?.[0];
+    htmlInput.value = '';
+    if (file) {
+      await handleSavedHtmlFile(file);
+    }
+  });
+  htmlPasteBtn.addEventListener('click', () => {
+    void startSavedHtml(htmlText.value, 'pasted-page.html');
+  });
+  htmlDrop.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    htmlDrop.classList.add('drag');
+  });
+  htmlDrop.addEventListener('dragleave', () => htmlDrop.classList.remove('drag'));
+  htmlDrop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    htmlDrop.classList.remove('drag');
+    const file = e.dataTransfer?.files?.[0];
+    if (file) void handleSavedHtmlFile(file);
   });
 
   // Football IMPORT goal event

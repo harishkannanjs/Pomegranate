@@ -2467,17 +2467,42 @@ A distraction-free terminal-grade writing environment.
     const importFindBtn = document.getElementById('import-find-btn') as HTMLButtonElement | null;
     const importZipBtn = document.getElementById('import-zip-btn') as HTMLButtonElement | null;
     const importZipInput = document.getElementById('import-zip-input') as HTMLInputElement | null;
+    const importRightsInput = document.getElementById('import-rights-entry') as HTMLInputElement | null;
+    const importHtmlBtn = document.getElementById('import-html-btn') as HTMLButtonElement | null;
+    const importHtmlInput = document.getElementById('import-html-input') as HTMLInputElement | null;
+    const importHtmlText = document.getElementById('import-html-text') as HTMLTextAreaElement | null;
+    const importHtmlPasteBtn = document.getElementById('import-html-paste-btn') as HTMLButtonElement | null;
+    const importHtmlDrop = document.getElementById('import-html-drop');
     const importPanel = document.getElementById('import-wizard-panel');
     const importStatusLive = document.getElementById('import-status-live');
     const importSeriesDatalist = document.getElementById('import-series-datalist') as HTMLDataListElement | null;
 
-    if (importForm && importUrlInput && importFindBtn && importZipBtn && importZipInput && importPanel) {
+    if (
+      importForm &&
+      importUrlInput &&
+      importFindBtn &&
+      importZipBtn &&
+      importZipInput &&
+      importRightsInput &&
+      importHtmlBtn &&
+      importHtmlInput &&
+      importHtmlText &&
+      importHtmlPasteBtn &&
+      importHtmlDrop &&
+      importPanel
+    ) {
       const importWizard = initImportWizard({
         form: importForm,
         urlInput: importUrlInput,
         findBtn: importFindBtn,
         zipBtn: importZipBtn,
         zipInput: importZipInput,
+        rightsInput: importRightsInput,
+        htmlBtn: importHtmlBtn,
+        htmlInput: importHtmlInput,
+        htmlText: importHtmlText,
+        htmlPasteBtn: importHtmlPasteBtn,
+        htmlDrop: importHtmlDrop,
         panel: importPanel,
         statusEl: importStatusLive,
         seriesDatalist: importSeriesDatalist,

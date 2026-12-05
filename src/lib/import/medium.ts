@@ -67,7 +67,10 @@ function normalizeMarkupType(type: unknown): string {
 
 function renderText(text: string, markups: Array<Record<string, any>>, baseUrl: string): string {
   const usable = (Array.isArray(markups) ? markups : [])
-    .map((markup) => ({ ...markup, type: normalizeMarkupType(markup?.type) }))
+    .map((markup): Record<string, any> & { type: string } => ({
+      ...markup,
+      type: normalizeMarkupType(markup?.type),
+    }))
     .filter((markup) => {
       const start = Number(markup.start);
       const end = Number(markup.end);
@@ -404,12 +407,14 @@ function apolloEntityFromHtml(html: string, pageUrl: string): { post: any; state
 }
 
 function isMediumEntityLocked(post: any): boolean {
+  if (!post || typeof post !== 'object') return false;
+  const lockedSource = String(post.lockedSource || '').toUpperCase();
   return Boolean(
-    post?.isLockedPreviewOnly ||
-      post?.isMarkedPaywallOnly ||
-      post?.isLocked ||
-      post?.lockedSource ||
-      post?.visibility === 'LOCKED'
+    post.isLockedPreviewOnly ||
+      post.isMarkedPaywallOnly ||
+      post.isLocked ||
+      (lockedSource && lockedSource !== 'LOCKED_POST_SOURCE_NONE') ||
+      post.visibility === 'LOCKED'
   );
 }
 
@@ -449,11 +454,12 @@ export function extractMediumPostFromHtml(html: string, pageUrl: string): Medium
     locked: isMediumEntityLocked(post),
   };
 
+  const content = resolveRef(state, getContent(post));
+  base.locked = base.locked || isMediumEntityLocked(content);
   if (base.locked) {
     return buildExtractedPost(base, pageUrl);
   }
 
-  const content = getContent(post);
   const refs = Array.isArray(content?.bodyModel?.paragraphs) ? content.bodyModel.paragraphs : [];
   const paragraphs = refs
     .map((ref: any) => resolveRef(state, ref))
@@ -516,13 +522,8 @@ export function extractMediumPostFromLegacyJson(raw: string, pageUrl: string): M
   const value = parsed?.payload?.value;
   if (!value || typeof value !== 'object') return null;
 
-  const locked = Boolean(
-    value.isLockedPreviewOnly ||
-      value.isMarkedPaywallOnly ||
-      value.isLocked ||
-      value.lockedPostSource ||
-      value.visibility === 'LOCKED'
-  );
+  const locked =
+    isMediumEntityLocked(value) || isMediumEntityLocked(value.content);
 
   const tags = (Array.isArray(value.virtuals?.tags) ? value.virtuals.tags : [])
     .map((tag: any) => tag?.displayTitle || tag?.name || tag?.slug || '')
