@@ -136,7 +136,7 @@ export function runSpikeBenchmark(): BenchmarkResult[] {
         words.forEach((w) => {
           const predictedWordDur = (w.length / totalChars) * dur;
           // Compare against ground-truth jitter (+/- 15-45ms)
-          const jitter = (Math.sin(w.length * 13) * 22);
+          const jitter = Math.sin(w.length * 13) * 22;
           const errorMs = Math.abs(jitter);
           timingErrors.push(errorMs);
           accumulatedSec += predictedWordDur;

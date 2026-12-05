@@ -32,13 +32,14 @@ describe('First-Run Question-Based Onboarding Workflow', () => {
     expect(html).toContain('id="wizard-blog-title"');
     expect(html).toContain('id="wizard-author-role"');
 
-    // Step 2: Appearance & Typography questions
+    // Step 2: Appearance & Palette questions (Typography selection removed to match settings page)
     expect(html).toContain('02 // Visual Signature');
-    expect(html).toContain('Choose your palette & typography');
+    expect(html).toContain('Choose your palette & color mode');
     expect(html).toContain('data-wizard-theme="pomegranate"');
     expect(html).toContain('data-wizard-theme="catppuccin"');
     expect(html).toContain('data-wizard-theme="gruvbox"');
-    expect(html).toContain('id="wizard-font-select"');
+    expect(html).not.toContain('id="wizard-font-select"');
+    expect(html).not.toContain('id="review-font"');
     expect(html).toContain('id="wizard-mode-dark"');
     expect(html).toContain('id="wizard-mode-light"');
 

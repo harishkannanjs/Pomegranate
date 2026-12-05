@@ -2,190 +2,331 @@
 import BrandAscii from './BrandAscii.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
 import { isSocialEnabled, formatSocialUrl } from '@/lib/config';
+
+interface Props {
+  maxWidth?: string;
+  onlySocials?: boolean;
+}
+
+const { maxWidth = 'max-w-[1440px]', onlySocials = false } = Astro.props;
 const homeUrl = getRelativePath('/');
 const currentYear = new Date().getFullYear();
+const showFooterPrivacyNote = siteConfig.privacy?.footerNote !== false;
 ---
 
-<footer class="w-full px-2 sm:px-4 py-8 mt-16 transition-colors font-mono text-[12px]">
-  <div class="relative max-w-[1480px] w-full mx-auto bg-surface border border-outline-variant rounded-none px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-on-surface-variant shadow-sm">
-    <!-- HUD Box Corner Frame (Exact outer box bounds) -->
-    <div class="hud-frame" aria-hidden="true">
-      <span class="hud-corner hud-corner-tl text-primary"></span>
-      <span class="hud-corner hud-corner-tr text-primary"></span>
-      <span class="hud-corner hud-corner-bl text-primary"></span>
-      <span class="hud-corner hud-corner-br text-primary"></span>
-    </div>
+<footer class="w-full py-8 mt-16 transition-colors font-mono text-[12px]">
+  {
+    onlySocials ? (
+      <div class={`w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col items-center justify-center gap-2.5 text-on-surface-variant ${maxWidth}`}>
+        <!-- Center: Social & Feed Links Aligned Centerly (as same as in home page) -->
+        <div class="flex items-center justify-center gap-2 sm:gap-3 text-[12px] flex-wrap">
+          {isSocialEnabled(siteConfig, 'github') && (
+            <a
+              href={formatSocialUrl('github', siteConfig.home?.social?.github?.value || siteConfig.githubUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-github
+              title="GitHub"
+              aria-label="GitHub Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
+                <path d="M9 18c-4.51 2-5-2-7-2" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'twitter') && (
+            <a
+              href={formatSocialUrl('twitter', siteConfig.home?.social?.twitter?.value || siteConfig.twitterUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-twitter
+              title="X / Twitter"
+              aria-label="X / Twitter Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'instagram') && (
+            <a
+              href={formatSocialUrl('instagram', siteConfig.home?.social?.instagram?.value || siteConfig.instagramUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-instagram
+              title="Instagram"
+              aria-label="Instagram Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'facebook') && (
+            <a
+              href={formatSocialUrl('facebook', siteConfig.home?.social?.facebook?.value || siteConfig.facebookUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-facebook
+              title="Facebook"
+              aria-label="Facebook Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'linkedin') && (
+            <a
+              href={formatSocialUrl('linkedin', siteConfig.home?.social?.linkedin?.value || siteConfig.linkedinUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-linkedin
+              title="LinkedIn"
+              aria-label="LinkedIn Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
+                <rect width="4" height="12" x="2" y="9" />
+                <circle cx="4" cy="4" r="2" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'youtube') && (
+            <a
+              href={formatSocialUrl('youtube', siteConfig.home?.social?.youtube?.value || siteConfig.youtubeUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-youtube
+              title="YouTube"
+              aria-label="YouTube Channel"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'email') && (
+            <a
+              href={formatSocialUrl('email', siteConfig.home?.social?.email?.value || siteConfig.email || '')}
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-email
+              title="Email"
+              aria-label="Send Email"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <rect width="20" height="16" x="2" y="4" rx="2" />
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+              </svg>
+            </a>
+          )}
+          <a
+            href={getRelativePath('/feed.xml')}
+            class="inline-flex items-center text-primary hover:opacity-80 transition-opacity font-semibold group p-1"
+            title="RSS Feed"
+            aria-label="RSS Feed"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+              <path d="M4 11a9 9 0 0 1 9 9" />
+              <path d="M4 4a16 16 0 0 1 16 16" />
+              <circle cx="5" cy="19" r="1" />
+            </svg>
+          </a>
+        </div>
+        <p class="text-[11px] text-mute select-none m-0">Built with Pomegranate</p>
+      </div>
+    ) : (
+      <div class={`w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-on-surface-variant ${maxWidth}`}>
+        <!-- Left: Author Brand -->
+        <div class="flex items-center gap-2">
+          <a href={homeUrl} class="group inline-flex items-center no-underline select-none" aria-label="Pomegranate Home">
+            <span class="inline-flex items-center text-on-surface group-hover:text-primary transition-colors" data-author-brand>
+              <BrandAscii class="h-3 sm:h-3.5 text-on-surface group-hover:text-primary transition-colors" />
+              <span class="sr-only">pomegranate_</span>
+            </span>
+          </a>
+        </div>
 
-    <!-- Left: Author Brand -->
-    <div class="flex items-center gap-2">
-      <a href={homeUrl} class="group inline-flex items-center no-underline select-none" aria-label="Pomegranate Home">
-        <span class="inline-flex items-center text-on-surface group-hover:text-primary transition-colors" data-author-brand>
-          <BrandAscii class="h-3 sm:h-3.5 text-on-surface group-hover:text-primary transition-colors" />
-          <span class="sr-only">pomegranate_</span>
-        </span>
-      </a>
-    </div>
+        <!-- Center: Professional Copyright Notice & Optional Privacy Note -->
+        <div class="text-[11px] text-on-surface-variant text-center select-none space-y-0.5" data-footer-brand>
+          <div>Copyright © {currentYear} {siteConfig.title || 'Pomegranate'}. All rights reserved.</div>
+          {showFooterPrivacyNote && (
+            <div data-footer-privacy-note class="text-[10px] text-outline">
+              Privacy-first blog · No cookies or trackers
+            </div>
+          )}
+        </div>
 
-    <!-- Center: Professional Copyright Notice -->
-    <div class="text-[11px] text-on-surface-variant text-center select-none" data-footer-brand>
-      Copyright © {currentYear} {siteConfig.title || 'Pomegranate'}. All rights reserved.
-    </div>
+        <!-- Right: Clean Social & Feed Links with Relevant Icons -->
+        <div class="flex items-center gap-2 sm:gap-3 text-[12px]">
+          {isSocialEnabled(siteConfig, 'github') && (
+            <a
+              href={formatSocialUrl('github', siteConfig.home?.social?.github?.value || siteConfig.githubUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-github
+              title="GitHub"
+              aria-label="GitHub Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
+                <path d="M9 18c-4.51 2-5-2-7-2" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'twitter') && (
+            <a
+              href={formatSocialUrl('twitter', siteConfig.home?.social?.twitter?.value || siteConfig.twitterUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-twitter
+              title="X / Twitter"
+              aria-label="X / Twitter Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'instagram') && (
+            <a
+              href={formatSocialUrl('instagram', siteConfig.home?.social?.instagram?.value || siteConfig.instagramUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-instagram
+              title="Instagram"
+              aria-label="Instagram Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'facebook') && (
+            <a
+              href={formatSocialUrl('facebook', siteConfig.home?.social?.facebook?.value || siteConfig.facebookUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-facebook
+              title="Facebook"
+              aria-label="Facebook Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'linkedin') && (
+            <a
+              href={formatSocialUrl('linkedin', siteConfig.home?.social?.linkedin?.value || siteConfig.linkedinUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-linkedin
+              title="LinkedIn"
+              aria-label="LinkedIn Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
+                <rect width="4" height="12" x="2" y="9" />
+                <circle cx="4" cy="4" r="2" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'youtube') && (
+            <a
+              href={formatSocialUrl('youtube', siteConfig.home?.social?.youtube?.value || siteConfig.youtubeUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-youtube
+              title="YouTube"
+              aria-label="YouTube Channel"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'email') && (
+            <a
+              href={formatSocialUrl('email', siteConfig.home?.social?.email?.value || siteConfig.email || '')}
+              class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
+              data-footer-email
+              title="Email"
+              aria-label="Send Email"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <rect width="20" height="16" x="2" y="4" rx="2" />
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+              </svg>
+            </a>
+          )}
+          <a
+            href={getRelativePath('/feed.xml')}
+            class="inline-flex items-center text-primary hover:opacity-80 transition-opacity font-semibold group p-1"
+            title="RSS Feed"
+            aria-label="RSS Feed"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+              <path d="M4 11a9 9 0 0 1 9 9" />
+              <path d="M4 4a16 16 0 0 1 16 16" />
+              <circle cx="5" cy="19" r="1" />
+            </svg>
+          </a>
+        </div>
+      </div>
+    )
+  }
 
-    <!-- Right: Clean Social & Feed Links with Relevant Icons -->
-    <div class="flex items-center gap-2 sm:gap-3 text-[12px]">
-      {isSocialEnabled(siteConfig, 'github') && (
-        <a
-          href={formatSocialUrl('github', siteConfig.home?.social?.github?.value || siteConfig.githubUrl || '')}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
-          data-footer-github
-          title="GitHub"
-          aria-label="GitHub Profile"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
-            <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
-            <path d="M9 18c-4.51 2-5-2-7-2" />
-          </svg>
-        </a>
-      )}
-      {isSocialEnabled(siteConfig, 'twitter') && (
-        <a
-          href={formatSocialUrl('twitter', siteConfig.home?.social?.twitter?.value || siteConfig.twitterUrl || '')}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
-          data-footer-twitter
-          title="X / Twitter"
-          aria-label="X / Twitter Profile"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5 transition-transform group-hover:scale-110" aria-hidden="true">
-            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-          </svg>
-        </a>
-      )}
-      {isSocialEnabled(siteConfig, 'instagram') && (
-        <a
-          href={formatSocialUrl('instagram', siteConfig.home?.social?.instagram?.value || siteConfig.instagramUrl || '')}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
-          data-footer-instagram
-          title="Instagram"
-          aria-label="Instagram Profile"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
-            <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-            <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-            <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
-          </svg>
-        </a>
-      )}
-      {isSocialEnabled(siteConfig, 'facebook') && (
-        <a
-          href={formatSocialUrl('facebook', siteConfig.home?.social?.facebook?.value || siteConfig.facebookUrl || '')}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
-          data-footer-facebook
-          title="Facebook"
-          aria-label="Facebook Profile"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
-            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-          </svg>
-        </a>
-      )}
-      {isSocialEnabled(siteConfig, 'linkedin') && (
-        <a
-          href={formatSocialUrl('linkedin', siteConfig.home?.social?.linkedin?.value || siteConfig.linkedinUrl || '')}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
-          data-footer-linkedin
-          title="LinkedIn"
-          aria-label="LinkedIn Profile"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
-            <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
-            <rect width="4" height="12" x="2" y="9" />
-            <circle cx="4" cy="4" r="2" />
-          </svg>
-        </a>
-      )}
-      {isSocialEnabled(siteConfig, 'youtube') && (
-        <a
-          href={formatSocialUrl('youtube', siteConfig.home?.social?.youtube?.value || siteConfig.youtubeUrl || '')}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
-          data-footer-youtube
-          title="YouTube"
-          aria-label="YouTube Channel"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
-            <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
-          </svg>
-        </a>
-      )}
-      {isSocialEnabled(siteConfig, 'email') && (
-        <a
-          href={formatSocialUrl('email', siteConfig.home?.social?.email?.value || siteConfig.email || '')}
-          class="inline-flex items-center text-on-surface-variant hover:text-primary transition-colors group p-1"
-          data-footer-email
-          title="Email"
-          aria-label="Send Email"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
-            <rect width="20" height="16" x="2" y="4" rx="2" />
-            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-          </svg>
-        </a>
-      )}
-      <a
-        href={getRelativePath('/feed.xml')}
-        class="inline-flex items-center text-primary hover:opacity-80 transition-opacity font-semibold group p-1"
-        title="RSS Feed"
-        aria-label="RSS Feed"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
-          <path d="M4 11a9 9 0 0 1 9 9" />
-          <path d="M4 4a16 16 0 0 1 16 16" />
-          <circle cx="5" cy="19" r="1" />
-        </svg>
-      </a>
-    </div>
-  </div>
-
-  <script is:inline>
-    function updateFooterPrivacy() {
-      try {
-        let raw = localStorage.getItem('pomegranate_privacy');
-        if (!raw) {
-          const legacyRaw = localStorage.getItem('blogly_privacy');
-          if (legacyRaw) {
-            raw = legacyRaw;
-            try {
-              localStorage.setItem('pomegranate_privacy', legacyRaw);
-              localStorage.removeItem('blogly_privacy');
-            } catch {}
-          }
-        }
-        if (raw) {
-          const p = JSON.parse(raw);
-          const noteEl = document.querySelector('[data-footer-privacy-note]');
-          if (noteEl) {
-            if (p.footerNote === false) {
-              noteEl.style.display = 'none';
-            } else {
-              noteEl.style.display = '';
+  {
+    !onlySocials && (
+      <script is:inline>
+        function updateFooterPrivacy() {
+          try {
+            let raw = localStorage.getItem('pomegranate_privacy');
+            if (!raw) {
+              const legacyRaw = localStorage.getItem('blogly_privacy');
+              if (legacyRaw) {
+                raw = legacyRaw;
+                try {
+                  localStorage.setItem('pomegranate_privacy', legacyRaw);
+                  localStorage.removeItem('blogly_privacy');
+                } catch {}
+              }
             }
-          }
+            if (raw) {
+              const p = JSON.parse(raw);
+              const noteEl = document.querySelector('[data-footer-privacy-note]');
+              if (noteEl) {
+                if (p.footerNote === false) {
+                  noteEl.style.display = 'none';
+                } else {
+                  noteEl.style.display = '';
+                }
+              }
+            }
+          } catch {}
         }
-      } catch {}
-    }
-    updateFooterPrivacy();
-    document.addEventListener('astro:page-load', updateFooterPrivacy);
-    window.addEventListener('storage', updateFooterPrivacy);
-  </script>
+        updateFooterPrivacy();
+        document.addEventListener('astro:page-load', updateFooterPrivacy);
+        window.addEventListener('storage', updateFooterPrivacy);
+      </script>
+    )
+  }
 </footer>

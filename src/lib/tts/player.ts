@@ -7,8 +7,9 @@
 
 import { extractArticleReadableBlocks, type ArticleBlock } from './article-reader';
 import { normalizeTextForSpeech } from './normalizer';
-import { createSpeechEngine, type SpeechEngine } from './engine';
+import { createSpeechEngine, SystemFallbackSpeechEngine, type SpeechEngine } from './engine';
 import { HighlightRenderer } from './highlight-renderer';
+import { getRelativePath } from '@/site.config';
 
 export interface PlayerElements {
   container: HTMLElement | null;
@@ -22,6 +23,9 @@ export interface PlayerElements {
   speedBtn: HTMLButtonElement | null;
   speedLabel: HTMLElement | null;
   stopBtn: HTMLButtonElement | null;
+  voiceBtn: HTMLButtonElement | null;
+  voiceModal: HTMLElement | null;
+  voiceModalClose: HTMLButtonElement | null;
   mobileDock: HTMLElement | null;
   mobilePlayBtn: HTMLButtonElement | null;
   mobileIconPlay: SVGElement | null;
@@ -32,6 +36,7 @@ export interface PlayerElements {
   mobileSpeedBtn: HTMLButtonElement | null;
   mobileSpeedLabel: HTMLElement | null;
   mobileStopBtn: HTMLButtonElement | null;
+  mobileVoiceBtn: HTMLButtonElement | null;
 }
 declare global {
   interface Window {
@@ -47,6 +52,8 @@ export class LiveAudioPlayer {
   private engine: SpeechEngine | null = null;
   private highlightRenderer: HighlightRenderer;
   private blocks: ArticleBlock[] = [];
+  private blockDurations: number[] = [];
+  private currentBlockDuration = 0;
   private currentBlockIdx = 0;
   public currentWordIdx = 0;
   private isPlaying = false;
@@ -56,8 +63,11 @@ export class LiveAudioPlayer {
   private currentSpeed = 1.0;
   private speeds = [1, 1.25, 1.5, 2, 0.75];
   private speedIndex = 0;
+  private currentVoiceProfile = 'baritone';
   private isAutoFollowEnabled = true;
   private userScrolledManually = false;
+  private isProgrammaticScrolling = false;
+  private scrollTimeout: number | null = null;
   private abortController: AbortController | null = null;
   private elapsedSeconds = 0;
   private totalEstimatedSeconds = 0;
@@ -65,6 +75,15 @@ export class LiveAudioPlayer {
   private audioCtx: AudioContext | null = null;
   private activeSources: AudioBufferSourceNode[] = [];
   private currentRafId: number | null = null;
+  private isScrubbing = false;
+  private globalListenersAttached = false;
+  private boundDomElements = new WeakSet<object>();
+  private prebufferedChunk: {
+    blockIdx: number;
+    promise: Promise<import('./engine').SpeechSynthesisResult>;
+    generation: number;
+    abortController: AbortController;
+  } | null = null;
   public isInitialized = false;
 
   public static getInstance(): LiveAudioPlayer {
@@ -76,10 +95,21 @@ export class LiveAudioPlayer {
 
   constructor() {
     this.highlightRenderer = new HighlightRenderer();
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const saved = window.localStorage.getItem('pomegranate:tts:voice');
+        if (saved) this.currentVoiceProfile = saved;
+      } catch {}
+    }
   }
 
   public init(): void {
     if (typeof document === 'undefined') return;
+
+    // If article DOM was swapped out (e.g. Two-Pane navigation), stop active stale playback cleanly
+    if ((this.isPlaying || this.isPaused) && this.blocks[0]?.element && !document.contains(this.blocks[0].element)) {
+      this.stop();
+    }
 
     this.bindElements();
     if (!this.elements?.container || !this.elements?.mainBtn) {
@@ -87,10 +117,8 @@ export class LiveAudioPlayer {
         setTimeout(() => {
           this.bindElements();
           if (this.elements?.container && this.elements?.mainBtn) {
-            if (!this.isInitialized) {
-              this.attachEventListeners();
-              this.isInitialized = true;
-            }
+            this.attachEventListeners();
+            this.isInitialized = true;
             this.extractBlocks();
           }
         }, 50);
@@ -98,10 +126,8 @@ export class LiveAudioPlayer {
       return;
     }
 
-    if (!this.isInitialized) {
-      this.attachEventListeners();
-      this.isInitialized = true;
-    }
+    this.attachEventListeners();
+    this.isInitialized = true;
     this.extractBlocks();
   }
 
@@ -118,6 +144,9 @@ export class LiveAudioPlayer {
       speedBtn: document.getElementById('audio-reader-speed-btn') as HTMLButtonElement | null,
       speedLabel: document.getElementById('audio-reader-speed-label'),
       stopBtn: document.getElementById('audio-reader-stop-btn') as HTMLButtonElement | null,
+      voiceBtn: document.getElementById('audio-reader-voice-btn') as HTMLButtonElement | null,
+      voiceModal: document.getElementById('audio-reader-voice-modal'),
+      voiceModalClose: document.getElementById('audio-voice-modal-close') as HTMLButtonElement | null,
       mobileDock: document.getElementById('mobile-audio-dock'),
       mobilePlayBtn: document.getElementById('mobile-audio-dock-play-btn') as HTMLButtonElement | null,
       mobileIconPlay: document.getElementById('mobile-dock-icon-play') as SVGElement | null,
@@ -128,6 +157,7 @@ export class LiveAudioPlayer {
       mobileSpeedBtn: document.getElementById('mobile-audio-dock-speed-btn') as HTMLButtonElement | null,
       mobileSpeedLabel: document.getElementById('mobile-dock-speed-label'),
       mobileStopBtn: document.getElementById('mobile-audio-dock-stop-btn') as HTMLButtonElement | null,
+      mobileVoiceBtn: document.getElementById('mobile-audio-dock-voice-btn') as HTMLButtonElement | null,
     };
   }
 
@@ -139,17 +169,36 @@ export class LiveAudioPlayer {
 
     if (!articleEl) {
       this.blocks = [];
+      this.blockDurations = [];
       return;
     }
 
     this.blocks = extractArticleReadableBlocks(articleEl as HTMLElement);
 
-    // Estimate total reading duration (averaging 150 words per minute = 2.5 words/sec)
-    let totalWords = 0;
-    for (const b of this.blocks) {
-      totalWords += b.text.split(/\s+/).filter(Boolean).length;
+    // Calculate accurate duration per block and total duration
+    let totalSec = 0;
+    this.blockDurations = this.blocks.map((b) => {
+      const words = b.text.trim().split(/\s+/).filter(Boolean).length;
+      const sec = Math.max(1, Math.round(words * 0.35));
+      totalSec += sec;
+      return sec;
+    });
+
+    this.totalEstimatedSeconds = Math.max(5, totalSec);
+    this.currentBlockDuration = this.blockDurations[0] || 1;
+
+    // Configure seek bars for direct block scrubbing
+    if (this.elements?.seekBar) {
+      this.elements.seekBar.min = '0';
+      this.elements.seekBar.max = String(Math.max(1, this.blocks.length - 1));
+      this.elements.seekBar.step = '1';
     }
-    this.totalEstimatedSeconds = Math.max(30, Math.round(totalWords / 2.5));
+    if (this.elements?.mobileSeekBar) {
+      this.elements.mobileSeekBar.min = '0';
+      this.elements.mobileSeekBar.max = String(Math.max(1, this.blocks.length - 1));
+      this.elements.mobileSeekBar.step = '1';
+    }
+
     this.updateTimeDisplay();
     this.attachBlockControls();
   }
@@ -277,75 +326,124 @@ export class LiveAudioPlayer {
   private attachEventListeners(): void {
     if (!this.elements) return;
 
+    const bindOnce = (el: HTMLElement | null | undefined, fn: (target: HTMLElement) => void) => {
+      if (!el || this.boundDomElements.has(el)) return;
+      this.boundDomElements.add(el);
+      fn(el);
+    };
+
     // 1. Main Listen Button (Desktop)
-    this.elements.mainBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.togglePlay();
+    bindOnce(this.elements.mainBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.togglePlay();
+      });
     });
 
     // 2. Mobile Dock Play Button
-    this.elements.mobilePlayBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.togglePlay();
+    bindOnce(this.elements.mobilePlayBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.togglePlay();
+      });
     });
 
     // 3. Stop Buttons
-    this.elements.stopBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.stop();
+    bindOnce(this.elements.stopBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.stop();
+      });
     });
-    this.elements.mobileStopBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.stop();
+    bindOnce(this.elements.mobileStopBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.stop();
+      });
     });
 
     // 4. Speed Buttons
-    this.elements.speedBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.cycleSpeed();
+    bindOnce(this.elements.speedBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cycleSpeed();
+      });
     });
-    this.elements.mobileSpeedBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.cycleSpeed();
+    bindOnce(this.elements.mobileSpeedBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cycleSpeed();
+      });
     });
 
-    // 5. Seek Sliders
-    const onSeekChange = (valStr: string) => {
-      const val = parseFloat(valStr) || 0;
-      const ratio = val / 100;
-      this.seekToRatio(ratio);
+    // 4b. Voice Modal Buttons
+    bindOnce(this.elements.voiceBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openVoiceModal();
+      });
+    });
+    bindOnce(this.elements.mobileVoiceBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openVoiceModal();
+      });
+    });
+    bindOnce(this.elements.voiceModalClose, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.closeVoiceModal();
+      });
+    });
+    bindOnce(this.elements.voiceModal, (el) => {
+      el.addEventListener('click', (e) => {
+        if (e.target === el) {
+          this.closeVoiceModal();
+        }
+      });
+    });
+
+    // 5. Seek Sliders (Direct block-level progression & real-time line highlighting)
+    const onScrub = (valStr: string, commit: boolean) => {
+      this.isScrubbing = !commit;
+      const targetIdx = Math.round(parseFloat(valStr) || 0);
+      this.handleBlockScrub(targetIdx, commit);
     };
 
-    this.elements.seekBar?.addEventListener('input', (e) => {
-      onSeekChange((e.target as HTMLInputElement).value);
+    bindOnce(this.elements.seekBar, (el) => {
+      el.addEventListener('input', (e) => {
+        onScrub((e.target as HTMLInputElement).value, false);
+      });
+      el.addEventListener('change', (e) => {
+        onScrub((e.target as HTMLInputElement).value, true);
+      });
     });
-    this.elements.mobileSeekBar?.addEventListener('input', (e) => {
-      onSeekChange((e.target as HTMLInputElement).value);
+    bindOnce(this.elements.mobileSeekBar, (el) => {
+      el.addEventListener('input', (e) => {
+        onScrub((e.target as HTMLInputElement).value, false);
+      });
+      el.addEventListener('change', (e) => {
+        onScrub((e.target as HTMLInputElement).value, true);
+      });
     });
 
-    // (Removed click-to-speak on article text so clicking other lines never hijacks playback)
+    if (this.globalListenersAttached) {
+      return;
+    }
+    this.globalListenersAttached = true;
 
-    // 7. Auto-follow scroll suspension on manual user scrolling
-    window.addEventListener(
-      'wheel',
-      () => {
-        if (this.isPlaying) {
-          this.userScrolledManually = true;
-        }
-      },
-      { passive: true }
-    );
-    window.addEventListener(
-      'touchmove',
-      () => {
-        if (this.isPlaying) {
-          this.userScrolledManually = true;
-        }
-      },
-      { passive: true }
-    );
+    // 7. Auto-follow scroll alignment with auto-pause on manual user scrolling
+    const onManualScroll = () => {
+      if (this.isPlaying && !this.isProgrammaticScrolling) {
+        this.userScrolledManually = true;
+        this.highlightRenderer.markUserScrolled();
+        this.pause();
+      }
+    };
+    window.addEventListener('wheel', onManualScroll, { passive: true });
+    window.addEventListener('touchmove', onManualScroll, { passive: true });
 
-    // 8. Keyboard shortcuts: Space toggles, Escape stops
+    // 8. Keyboard shortcuts: Space toggles, Escape stops or closes voice modal
     window.addEventListener('keydown', (e) => {
       if (
         e.target instanceof HTMLInputElement ||
@@ -355,19 +453,37 @@ export class LiveAudioPlayer {
         return;
       }
 
-      if (e.code === 'Space' && (this.isPlaying || this.isPaused)) {
+      if (e.key === 'Escape') {
+        if (this.elements?.voiceModal && !this.elements.voiceModal.classList.contains('hidden')) {
+          e.preventDefault();
+          this.closeVoiceModal();
+          return;
+        }
+        if (this.isPlaying || this.isPaused) {
+          e.preventDefault();
+          this.stop();
+        }
+      } else if (e.code === 'Space' && (this.isPlaying || this.isPaused)) {
         e.preventDefault();
         this.togglePlay();
-      } else if (e.key === 'Escape' && (this.isPlaying || this.isPaused)) {
-        e.preventDefault();
-        this.stop();
       }
     });
 
-    // Delegated Section Action Buttons (Skip, Stop/Resume, Play per block/line)
+    // Delegated Section Action Buttons (Skip, Stop/Resume, Play per block/line, and Voice Options)
     document.addEventListener('click', (e) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
+
+      const voiceOpt = target.closest('.audio-voice-option') as HTMLElement | null;
+      if (voiceOpt) {
+        e.preventDefault();
+        e.stopPropagation();
+        const vId = voiceOpt.getAttribute('data-voice-id');
+        if (vId) {
+          this.setVoiceProfile(vId);
+        }
+        return;
+      }
 
       const playBtn = target.closest('.part-listen-btn') as HTMLElement | null;
       if (playBtn) {
@@ -381,6 +497,10 @@ export class LiveAudioPlayer {
             this.resume();
           } else {
             this.singleBlockMode = true;
+            this.currentBlockIdx = idx;
+            this.currentBlockDuration = this.blockDurations[idx] || 1;
+            this.elapsedSeconds = 0;
+            this.updateTimeDisplay();
             this.start(idx);
           }
         }
@@ -439,9 +559,23 @@ export class LiveAudioPlayer {
     this.currentBlockIdx = Math.max(0, Math.min(this.blocks.length - 1, startBlockIdx));
     this.isPlaying = true;
     this.isPaused = false;
+    this.isScrubbing = false;
     this.userScrolledManually = false;
+    this.highlightRenderer.resumeAutoFollow();
+
+    if (this.singleBlockMode) {
+      this.currentBlockDuration = this.blockDurations[this.currentBlockIdx] || 1;
+      this.elapsedSeconds = 0;
+    } else {
+      let priorSec = 0;
+      for (let i = 0; i < this.currentBlockIdx; i++) {
+        priorSec += this.blockDurations[i] || 0;
+      }
+      this.elapsedSeconds = priorSec;
+    }
 
     this.updateControlsUI(true);
+    this.updateProgressUI();
     this.startClock();
     this.dispatchState('playing');
     this.setupMediaSession();
@@ -452,8 +586,12 @@ export class LiveAudioPlayer {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx && !this.audioCtx) {
         try {
-          this.audioCtx = new AudioCtx({ sampleRate: 24000 });
-        } catch {}
+          this.audioCtx = new AudioCtx();
+        } catch {
+          try {
+            this.audioCtx = new (AudioCtx as any)();
+          } catch {}
+        }
       }
       if (this.audioCtx && this.audioCtx.state === 'suspended') {
         this.audioCtx.resume().catch(() => {});
@@ -461,14 +599,23 @@ export class LiveAudioPlayer {
     }
 
     if (!this.engine) {
-      this.engine = await createSpeechEngine('neural');
+      const workerUrl = getRelativePath('/tts/v1/worker.js');
+      this.engine = await createSpeechEngine('neural', workerUrl);
+      if (this.engine.setVoice) {
+        this.engine.setVoice(this.currentVoiceProfile);
+      }
+    } else if (this.engine.setVoice) {
+      this.engine.setVoice(this.currentVoiceProfile);
     }
 
     if (this.engine.id === 'neural') {
       try {
-        this.abortController = new AbortController();
-        await this.engine.prepare(() => {}, this.abortController.signal);
-      } catch {}
+        const prepareController = new AbortController();
+        await this.engine.prepare(() => {}, prepareController.signal);
+      } catch (err) {
+        console.warn('[AudioReader] Neural engine prepare failed, falling back to system engine:', err);
+        this.engine = new SystemFallbackSpeechEngine();
+      }
     }
 
     if (!this.isPlaying) return;
@@ -501,6 +648,32 @@ export class LiveAudioPlayer {
     const rawText = wordsToSpeak.join(' ');
     const norm = normalizeTextForSpeech(rawText);
     const spokenText = norm.normalizedText;
+
+    // Map expanded/normalized spoken whitespace tokens accurately back to source DOM word ranges
+    const spokenTokens = spokenText.trim().split(/\s+/).filter(Boolean);
+    const spokenToSourceMap: number[] = [];
+    for (let s = 0; s < wordsToSpeak.length; s++) {
+      const tokenNorm = normalizeTextForSpeech(wordsToSpeak[s]).normalizedText.trim();
+      const tokenCount = Math.max(1, tokenNorm ? tokenNorm.split(/\s+/).filter(Boolean).length : 1);
+      for (let k = 0; k < tokenCount; k++) {
+        spokenToSourceMap.push(s);
+      }
+    }
+    const mapSpokenToRangeIdx = (spokenWordIdx: number): number => {
+      const clampedSpoken = Math.max(0, spokenWordIdx);
+      let relSource: number;
+      if (spokenToSourceMap.length === spokenTokens.length && spokenToSourceMap.length > 0) {
+        relSource = spokenToSourceMap[Math.min(spokenToSourceMap.length - 1, clampedSpoken)];
+      } else if (spokenTokens.length > 1 && wordsToSpeak.length > 1) {
+        // Fallback proportional mapping when cross-token patterns (e.g. "-40 °C") collapse tokens
+        const ratio = clampedSpoken / Math.max(1, spokenTokens.length - 1);
+        relSource = Math.round(ratio * (wordsToSpeak.length - 1));
+      } else {
+        relSource = clampedSpoken;
+      }
+      const maxIdx = b.ranges && b.ranges.length > 0 ? b.ranges.length - 1 : Math.max(0, allWords.length - 1);
+      return Math.min(maxIdx, Math.max(0, validFromWordIdx + relSource));
+    };
 
     if (!spokenText.trim()) {
       this.currentBlockIdx++;
@@ -545,30 +718,53 @@ export class LiveAudioPlayer {
       const initialWordIdx = Math.min(b.ranges.length - 1, validFromWordIdx);
       this.currentWordIdx = initialWordIdx;
       const range = b.ranges[initialWordIdx];
-      const element = range.startContainer.parentElement as HTMLElement | null;
+      const element = range.startContainer?.parentElement as HTMLElement | null;
       this.highlightRenderer.highlightWord({ wordIndex: initialWordIdx, range, element });
       this.scrollRangeIntoView(range);
     }
     this.updateBlockControlsUI();
+    this.updateProgressUI();
 
     if (engine && engine.id === 'neural' && this.audioCtx) {
       try {
         const res = await engine.synthesize(
-          { id: `block-${this.currentBlockIdx}-${validFromWordIdx}`, text: spokenText, lang: 'en' },
+          {
+            id: `block-${this.currentBlockIdx}-${validFromWordIdx}`,
+            text: spokenText,
+            lang: 'en',
+            voice: this.currentVoiceProfile,
+          },
           this.abortController.signal
         );
 
         if (!this.isPlaying || this.playbackGeneration !== blockGen) return;
+
+        // Accurate block duration calculated from synthesized PCM
+        const exactBlockSec = Math.max(1, Math.round(res.pcm.length / (res.sampleRate || 24000)));
+        this.blockDurations[this.currentBlockIdx] = exactBlockSec;
+        if (this.singleBlockMode) {
+          this.currentBlockDuration = exactBlockSec;
+          this.updateTimeDisplay();
+        }
 
         const buffer = this.audioCtx.createBuffer(1, res.pcm.length, res.sampleRate || 24000);
         buffer.getChannelData(0).set(res.pcm);
         const source = this.audioCtx.createBufferSource();
         source.buffer = buffer;
         source.playbackRate.value = this.currentSpeed;
+
+        // Route directly to output speakers
         source.connect(this.audioCtx.destination);
 
         this.activeSources.push(source);
         source.start();
+
+        // Audio Pre-buffering for Neural Voice Chunks:
+        // Proactively synthesize Block N+1 while Block N is playing
+        const nextBlockIdx = this.currentBlockIdx + 1;
+        if (!this.singleBlockMode && nextBlockIdx < this.blocks.length) {
+          this.startPrebuffering(nextBlockIdx, blockGen);
+        }
 
         const wordTimes = res.wordTimes || [];
         const blockStartTime = this.audioCtx.currentTime;
@@ -586,12 +782,12 @@ export class LiveAudioPlayer {
           }
 
           if (foundIdx >= 0) {
-            const actualWordIdx = validFromWordIdx + foundIdx;
+            const actualWordIdx = mapSpokenToRangeIdx(foundIdx);
             if (actualWordIdx !== this.currentWordIdx) {
               this.currentWordIdx = actualWordIdx;
               if (b.ranges && actualWordIdx < b.ranges.length) {
                 const range = b.ranges[actualWordIdx];
-                const element = range.startContainer.parentElement as HTMLElement | null;
+                const element = range.startContainer?.parentElement as HTMLElement | null;
                 this.highlightRenderer.highlightWord({ wordIndex: actualWordIdx, range, element });
                 this.scrollRangeIntoView(range);
               }
@@ -613,37 +809,52 @@ export class LiveAudioPlayer {
               this.stop();
               return;
             }
-            this.currentBlockIdx++;
-            this.currentWordIdx = 0;
-            if (this.currentBlockIdx < this.blocks.length) {
-              setTimeout(() => {
-                if (this.isPlaying) {
-                  this.speakCurrentBlock(0);
-                }
-              }, 60);
-            } else {
+
+            const nextIdx = this.currentBlockIdx + 1;
+            if (nextIdx >= this.blocks.length) {
               this.stop();
+              return;
             }
+
+            // Zero-latency transition using pre-buffered next block
+            if (
+              this.prebufferedChunk &&
+              this.prebufferedChunk.blockIdx === nextIdx &&
+              this.prebufferedChunk.generation === blockGen
+            ) {
+              const prebuf = this.prebufferedChunk;
+              this.prebufferedChunk = null;
+              this.currentBlockIdx = nextIdx;
+              this.currentWordIdx = 0;
+              this.playPrebufferedBlock(prebuf.promise);
+              return;
+            }
+
+            this.currentBlockIdx = nextIdx;
+            this.currentWordIdx = 0;
+            this.speakCurrentBlock(0);
           }
         };
         return;
       } catch (err) {
         if (this.abortController?.signal.aborted) return;
         console.warn('[AudioReader] Neural playback error, falling back to speech voice:', err);
+        this.engine = new SystemFallbackSpeechEngine();
       }
     }
 
     // System fallback path
-    if (engine && 'speak' in engine && typeof engine.speak === 'function') {
-      engine.speak(spokenText, {
+    const fallbackEngine = this.engine;
+    if (fallbackEngine && 'speak' in fallbackEngine && typeof fallbackEngine.speak === 'function') {
+      fallbackEngine.speak(spokenText, {
         rate: this.currentSpeed,
         onWord: (_charIndex: number, wordIdx: number) => {
           if (this.playbackGeneration !== blockGen || !this.isPlaying) return;
-          const targetIdx = Math.min(b.ranges.length - 1, Math.max(0, validFromWordIdx + wordIdx));
+          const targetIdx = mapSpokenToRangeIdx(wordIdx);
           this.currentWordIdx = targetIdx;
-          if (b.ranges && b.ranges.length > 0) {
+          if (b.ranges && b.ranges.length > 0 && targetIdx < b.ranges.length) {
             const range = b.ranges[targetIdx];
-            const element = range.startContainer.parentElement as HTMLElement | null;
+            const element = range.startContainer?.parentElement as HTMLElement | null;
             this.highlightRenderer.highlightWord({ wordIndex: targetIdx, range, element });
             this.scrollRangeIntoView(range);
           }
@@ -689,12 +900,177 @@ export class LiveAudioPlayer {
       });
     }
   }
+
+  private startPrebuffering(nextIdx: number, generation: number): void {
+    if (this.prebufferedChunk) {
+      this.prebufferedChunk.abortController.abort();
+      this.prebufferedChunk = null;
+    }
+
+    const nextBlock = this.blocks[nextIdx];
+    if (!nextBlock) return;
+
+    const words = nextBlock.text.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return;
+
+    const norm = normalizeTextForSpeech(words.join(' '));
+    const spokenText = norm.normalizedText;
+    if (!spokenText.trim()) return;
+
+    const prebufAbort = new AbortController();
+    const promise = this.engine!.synthesize(
+      {
+        id: `block-${nextIdx}-0`,
+        text: spokenText,
+        lang: 'en',
+        voice: this.currentVoiceProfile,
+      },
+      prebufAbort.signal
+    );
+
+    this.prebufferedChunk = {
+      blockIdx: nextIdx,
+      promise,
+      generation,
+      abortController: prebufAbort,
+    };
+  }
+
+  private async playPrebufferedBlock(
+    promise: Promise<import('./engine').SpeechSynthesisResult>
+  ): Promise<void> {
+    if (!this.isPlaying) return;
+
+    const blockGen = ++this.playbackGeneration;
+    const b = this.blocks[this.currentBlockIdx];
+    if (!b) {
+      this.stop();
+      return;
+    }
+
+    this.scrollBlockIntoView(b.element);
+
+    if (b.element) {
+      document.querySelectorAll('.speech-active-block').forEach((el) => el.classList.remove('speech-active-block'));
+      b.element.classList.add('speech-active-block');
+    }
+    if (b.ranges && b.ranges.length > 0) {
+      this.currentWordIdx = 0;
+      const range = b.ranges[0];
+      const element = range.startContainer?.parentElement as HTMLElement | null;
+      this.highlightRenderer.highlightWord({ wordIndex: 0, range, element });
+      this.scrollRangeIntoView(range);
+    }
+    this.updateBlockControlsUI();
+    this.updateProgressUI();
+
+    try {
+      const res = await promise;
+      if (!this.isPlaying || this.playbackGeneration !== blockGen || !this.audioCtx) return;
+
+      const exactBlockSec = Math.max(1, Math.round(res.pcm.length / (res.sampleRate || 24000)));
+      this.blockDurations[this.currentBlockIdx] = exactBlockSec;
+
+      const buffer = this.audioCtx.createBuffer(1, res.pcm.length, res.sampleRate || 24000);
+      buffer.getChannelData(0).set(res.pcm);
+      const source = this.audioCtx.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = this.currentSpeed;
+
+      // Route directly to output speakers so audio playback is guaranteed
+      source.connect(this.audioCtx.destination);
+
+      this.activeSources.push(source);
+      source.start();
+
+      // Immediately pre-buffer the block after this one (Block N+2)
+      const nextIdx = this.currentBlockIdx + 1;
+      if (!this.singleBlockMode && nextIdx < this.blocks.length && this.engine?.id === 'neural') {
+        this.startPrebuffering(nextIdx, blockGen);
+      }
+
+      const wordTimes = res.wordTimes || [];
+      const blockStartTime = this.audioCtx.currentTime;
+
+      const checkSync = () => {
+        if (!this.isPlaying || !this.audioCtx || this.playbackGeneration !== blockGen) return;
+        const elapsed = (this.audioCtx.currentTime - blockStartTime) * this.currentSpeed;
+
+        let foundIdx = -1;
+        for (const wt of wordTimes) {
+          if (elapsed >= wt.start && elapsed < wt.end) {
+            foundIdx = wt.i;
+            break;
+          }
+        }
+
+        if (foundIdx >= 0 && foundIdx !== this.currentWordIdx) {
+          this.currentWordIdx = foundIdx;
+          if (b.ranges && foundIdx < b.ranges.length) {
+            const range = b.ranges[foundIdx];
+            const element = range.startContainer?.parentElement as HTMLElement | null;
+            this.highlightRenderer.highlightWord({ wordIndex: foundIdx, range, element });
+            this.scrollRangeIntoView(range);
+          }
+          this.updateProgressUI();
+        }
+
+        this.currentRafId = requestAnimationFrame(checkSync);
+      };
+      this.currentRafId = requestAnimationFrame(checkSync);
+
+      source.onended = () => {
+        if (this.playbackGeneration !== blockGen) return;
+        if (this.currentRafId) cancelAnimationFrame(this.currentRafId);
+        const idx = this.activeSources.indexOf(source);
+        if (idx !== -1) this.activeSources.splice(idx, 1);
+
+        if (this.isPlaying) {
+          if (this.singleBlockMode) {
+            this.stop();
+            return;
+          }
+          const afterIdx = this.currentBlockIdx + 1;
+          if (afterIdx >= this.blocks.length) {
+            this.stop();
+            return;
+          }
+
+          if (
+            this.prebufferedChunk &&
+            this.prebufferedChunk.blockIdx === afterIdx &&
+            this.prebufferedChunk.generation === blockGen
+          ) {
+            const nextPrebuf = this.prebufferedChunk;
+            this.prebufferedChunk = null;
+            this.currentBlockIdx = afterIdx;
+            this.currentWordIdx = 0;
+            this.playPrebufferedBlock(nextPrebuf.promise);
+            return;
+          }
+
+          this.currentBlockIdx = afterIdx;
+          this.currentWordIdx = 0;
+          this.speakCurrentBlock(0);
+        }
+      };
+    } catch {
+      if (this.isPlaying && this.playbackGeneration === blockGen) {
+        this.speakCurrentBlock(0);
+      }
+    }
+  }
+
   public pause(): void {
     if (!this.isPlaying) return;
 
     if (this.abortController) {
       this.abortController.abort();
       this.abortController = null;
+    }
+    if (this.prebufferedChunk) {
+      this.prebufferedChunk.abortController.abort();
+      this.prebufferedChunk = null;
     }
 
     for (const source of this.activeSources) {
@@ -717,6 +1093,7 @@ export class LiveAudioPlayer {
 
     this.isPlaying = false;
     this.isPaused = true;
+    this.isScrubbing = false;
     this.stopClock();
     this.updateControlsUI(false);
     this.updateBlockControlsUI();
@@ -732,6 +1109,9 @@ export class LiveAudioPlayer {
 
     this.isPlaying = true;
     this.isPaused = false;
+    this.isScrubbing = false;
+    this.userScrolledManually = false;
+    this.highlightRenderer.resumeAutoFollow();
     this.startClock();
     this.updateControlsUI(true);
     this.updateBlockControlsUI();
@@ -745,6 +1125,10 @@ export class LiveAudioPlayer {
     if (this.abortController) {
       this.abortController.abort();
       this.abortController = null;
+    }
+    if (this.prebufferedChunk) {
+      this.prebufferedChunk.abortController.abort();
+      this.prebufferedChunk = null;
     }
 
     for (const source of this.activeSources) {
@@ -771,6 +1155,7 @@ export class LiveAudioPlayer {
     this.highlightRenderer.clear();
     this.isPlaying = false;
     this.isPaused = false;
+    this.isScrubbing = false;
     this.singleBlockMode = false;
     this.currentBlockIdx = 0;
     this.currentWordIdx = 0;
@@ -797,17 +1182,55 @@ export class LiveAudioPlayer {
     }
   }
 
+  public handleBlockScrub(targetIdx: number, commit = false): void {
+    if (this.blocks.length === 0) return;
+    targetIdx = Math.max(0, Math.min(this.blocks.length - 1, targetIdx));
+
+    this.currentBlockIdx = targetIdx;
+    this.currentWordIdx = 0;
+    this.singleBlockMode = false;
+
+    // Calculate elapsed seconds across prior blocks
+    let priorSec = 0;
+    for (let i = 0; i < targetIdx; i++) {
+      priorSec += this.blockDurations[i] || 0;
+    }
+    this.elapsedSeconds = priorSec;
+
+    // Update active line highlight in real time
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('.speech-active-block').forEach((el) => el.classList.remove('speech-active-block'));
+    }
+    const targetBlock = this.blocks[targetIdx];
+    if (targetBlock?.element) {
+      targetBlock.element.classList.add('speech-active-block');
+      this.scrollBlockIntoView(targetBlock.element);
+    }
+
+    if (targetBlock?.ranges && targetBlock.ranges.length > 0) {
+      const range = targetBlock.ranges[0];
+      const element = range.startContainer?.parentElement as HTMLElement | null;
+      this.highlightRenderer.highlightWord({ wordIndex: 0, range, element });
+    }
+
+    this.updateBlockControlsUI();
+    this.updateTimeDisplay();
+    this.updateProgressUI();
+
+    if (this.prebufferedChunk) {
+      this.prebufferedChunk.abortController.abort();
+      this.prebufferedChunk = null;
+    }
+
+    if (commit && this.isPlaying) {
+      this.speakCurrentBlock(0);
+    }
+  }
+
   public seekToRatio(ratio: number): void {
     if (this.blocks.length === 0) return;
     const targetIdx = Math.floor(Math.max(0, Math.min(1, ratio)) * (this.blocks.length - 1));
-    this.currentBlockIdx = targetIdx;
-    this.currentWordIdx = 0;
-    this.elapsedSeconds = Math.round(ratio * this.totalEstimatedSeconds);
-    this.updateTimeDisplay();
-
-    if (this.isPlaying) {
-      this.speakCurrentBlock();
-    }
+    this.handleBlockScrub(targetIdx, true);
   }
 
   private updateControlsUI(playing: boolean): void {
@@ -848,22 +1271,47 @@ export class LiveAudioPlayer {
   private updateProgressUI(): void {
     if (!this.elements || this.blocks.length === 0) return;
 
-    const progressPct = Math.min(100, (this.currentBlockIdx / Math.max(1, this.blocks.length)) * 100);
-
-    if (this.elements.seekBar) this.elements.seekBar.value = String(progressPct);
-    if (this.elements.mobileSeekBar) this.elements.mobileSeekBar.value = String(progressPct);
-    if (this.elements.mobileProgressFill) {
-      this.elements.mobileProgressFill.style.width = `${progressPct}%`;
+    if (this.singleBlockMode) {
+      const blockDur = Math.max(1, this.currentBlockDuration || this.blockDurations[this.currentBlockIdx] || 1);
+      const pct = Math.min(100, (this.elapsedSeconds / blockDur) * 100);
+      if (!this.isScrubbing) {
+        if (this.elements.seekBar) this.elements.seekBar.value = String(this.currentBlockIdx);
+        if (this.elements.mobileSeekBar) this.elements.mobileSeekBar.value = String(this.currentBlockIdx);
+      }
+      if (this.elements.mobileProgressFill) {
+        this.elements.mobileProgressFill.style.width = `${pct}%`;
+      }
+    } else {
+      const progressPct = Math.min(100, (this.currentBlockIdx / Math.max(1, this.blocks.length - 1)) * 100);
+      if (!this.isScrubbing) {
+        if (this.elements.seekBar) this.elements.seekBar.value = String(this.currentBlockIdx);
+        if (this.elements.mobileSeekBar) this.elements.mobileSeekBar.value = String(this.currentBlockIdx);
+      }
+      if (this.elements.mobileProgressFill) {
+        this.elements.mobileProgressFill.style.width = `${progressPct}%`;
+      }
     }
 
     this.updateTimeDisplay();
   }
 
   private updateTimeDisplay(): void {
-    const elapsed = this.formatTime(this.elapsedSeconds);
-    const total = this.formatTime(this.totalEstimatedSeconds);
-    const text = `${elapsed} / ${total}`;
+    let elapsedStr: string;
+    let totalStr: string;
 
+    if (this.singleBlockMode) {
+      const blockDur = Math.max(1, this.currentBlockDuration || this.blockDurations[this.currentBlockIdx] || 1);
+      const elapsed = Math.min(blockDur, Math.max(0, this.elapsedSeconds));
+      elapsedStr = this.formatTime(elapsed);
+      totalStr = this.formatTime(blockDur);
+    } else {
+      const total = Math.max(1, this.totalEstimatedSeconds);
+      const elapsed = Math.min(total, Math.max(0, this.elapsedSeconds));
+      elapsedStr = this.formatTime(elapsed);
+      totalStr = this.formatTime(total);
+    }
+
+    const text = `${elapsedStr} / ${totalStr}`;
     if (this.elements?.timeDisplay) this.elements.timeDisplay.textContent = text;
     if (this.elements?.mobileTimeDisplay) this.elements.mobileTimeDisplay.textContent = text;
   }
@@ -879,7 +1327,12 @@ export class LiveAudioPlayer {
     this.stopClock();
     this.clockInterval = window.setInterval(() => {
       this.elapsedSeconds++;
-      if (this.elapsedSeconds >= this.totalEstimatedSeconds) {
+      if (this.singleBlockMode) {
+        const blockDur = Math.max(1, this.currentBlockDuration || this.blockDurations[this.currentBlockIdx] || 1);
+        if (this.elapsedSeconds > blockDur) {
+          this.elapsedSeconds = blockDur;
+        }
+      } else if (this.elapsedSeconds >= this.totalEstimatedSeconds) {
         this.totalEstimatedSeconds = this.elapsedSeconds + 15;
       }
       this.updateTimeDisplay();
@@ -896,6 +1349,8 @@ export class LiveAudioPlayer {
   private scrollBlockIntoView(el: HTMLElement): void {
     if (!this.isAutoFollowEnabled || this.userScrolledManually || typeof window === 'undefined') return;
 
+    this.markProgrammaticScroll();
+
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     try {
       el.scrollIntoView({
@@ -905,15 +1360,28 @@ export class LiveAudioPlayer {
     } catch {}
   }
 
+  private markProgrammaticScroll(): void {
+    this.isProgrammaticScrolling = true;
+    if (this.scrollTimeout) {
+      const clearFn = typeof window !== 'undefined' && window.clearTimeout ? window.clearTimeout : clearTimeout;
+      clearFn(this.scrollTimeout);
+    }
+    const setFn = typeof window !== 'undefined' && window.setTimeout ? window.setTimeout : setTimeout;
+    this.scrollTimeout = setFn(() => {
+      this.isProgrammaticScrolling = false;
+    }, 700) as unknown as number;
+  }
+
   private scrollRangeIntoView(range: Range): void {
     if (!this.isAutoFollowEnabled || this.userScrolledManually || typeof window === 'undefined') return;
 
-    const parent = range.startContainer.parentElement;
-    if (!parent) return;
+    const parent = range.startContainer?.parentElement;
+    if (!parent || typeof parent.getBoundingClientRect !== 'function') return;
 
     const rect = parent.getBoundingClientRect();
     const isOutOfView = rect.top < 80 || rect.bottom > window.innerHeight - 80;
     if (isOutOfView) {
+      this.markProgrammaticScroll();
       const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       try {
         parent.scrollIntoView({
@@ -922,6 +1390,67 @@ export class LiveAudioPlayer {
         });
       } catch {}
     }
+  }
+
+  public getVoiceProfile(): string {
+    return this.currentVoiceProfile;
+  }
+
+  public setVoiceProfile(voiceId: string): void {
+    this.currentVoiceProfile = voiceId;
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem('pomegranate:tts:voice', voiceId);
+      } catch {}
+    }
+
+    if (this.engine && 'setVoice' in this.engine && typeof this.engine.setVoice === 'function') {
+      this.engine.setVoice(voiceId);
+    }
+
+    this.syncVoiceModalUI();
+
+    if (this.prebufferedChunk) {
+      this.prebufferedChunk.abortController.abort();
+      this.prebufferedChunk = null;
+    }
+
+    if (this.isPlaying) {
+      const resumeWord = Math.max(0, this.currentWordIdx);
+      this.speakCurrentBlock(resumeWord);
+    }
+  }
+
+  public openVoiceModal(): void {
+    if (!this.elements?.voiceModal) return;
+    this.elements.voiceModal.classList.remove('hidden');
+    this.elements.voiceModal.classList.add('flex');
+    this.syncVoiceModalUI();
+  }
+
+  public closeVoiceModal(): void {
+    if (!this.elements?.voiceModal) return;
+    this.elements.voiceModal.classList.add('hidden');
+    this.elements.voiceModal.classList.remove('flex');
+  }
+
+  public syncVoiceModalUI(): void {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('.audio-voice-option').forEach((btn) => {
+      const id = btn.getAttribute('data-voice-id');
+      const isSelected = id === this.currentVoiceProfile;
+      btn.setAttribute('aria-checked', String(isSelected));
+      const check = btn.querySelector('.voice-check');
+      if (isSelected) {
+        btn.classList.add('border-primary', 'bg-surface-container/60');
+        btn.classList.remove('border-outline-variant');
+        check?.classList.remove('hidden');
+      } else {
+        btn.classList.remove('border-primary', 'bg-surface-container/60');
+        btn.classList.add('border-outline-variant');
+        check?.classList.add('hidden');
+      }
+    });
   }
 
   private dispatchState(state: 'playing' | 'paused' | 'stopped'): void {

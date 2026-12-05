@@ -11,6 +11,8 @@ import Footnotes from '@/components/Footnotes.astro';
 import { getRedirects } from '@/lib/posts/redirects';
 import { siteConfig } from '@/site.config';
 import { isSectionEnabled } from '@/lib/config';
+import { slug as githubSlug } from 'github-slugger';
+import { toSlug } from '@/lib/posts/reader';
 
 export async function getStaticPaths() {
   const isProd = import.meta.env.PROD;
@@ -48,6 +50,37 @@ export async function getStaticPaths() {
               }
             }
           }
+        }
+      }
+
+      // Read directly from disk to capture newly uploaded or edited blogs before Content Layer store syncs
+      const { readAllPosts } = await import('@/lib/posts/reader');
+      const diskPosts = readAllPosts();
+      const knownSlugs = new Set(posts.map((p) => p.id.replace(/\.(md|mdx)$/, '')));
+      for (const dp of diskPosts) {
+        const cleanId = dp.id.replace(/\.(md|mdx)$/, '');
+        if (!knownSlugs.has(cleanId)) {
+          posts.push({
+            id: dp.id,
+            body: dp.body,
+            collection: 'blog',
+            data: {
+              title: dp.title,
+              description: dp.description,
+              pubDate: dp.pubDate,
+              updatedDate: dp.updatedDate,
+              tags: dp.tags,
+              draft: dp.draft,
+              heroImage: dp.heroImage,
+              series: dp.series,
+              seriesPart: dp.seriesPart,
+              seriesTotal: dp.seriesTotal,
+              words: dp.wordCount,
+              changelog: dp.changelog,
+            },
+            filePath: dp.filePath,
+          } as any);
+          knownSlugs.add(cleanId);
         }
       }
     } catch {}
@@ -119,15 +152,87 @@ export async function getStaticPaths() {
     }
 
     // 4. Raw file path aliases (e.g. standalone/clipt-README, clipt-README)
+    let rawRel = '';
+    let rawLeaf = leaf;
     if (post.filePath) {
-      const rawRel = post.filePath
+      rawRel = post.filePath
         .replace(/\\/g, '/')
         .replace(/^(?:.*\/)?blogs\//i, '')
         .replace(/\.(md|mdx)$/i, '');
       addRoute(rawRel);
-      const rawLeaf = rawRel.split('/').pop();
-      if (rawLeaf) {
-        addRoute(rawLeaf);
+      const rl = rawRel.split('/').pop();
+      if (rl) {
+        addRoute(rl);
+        rawLeaf = rl;
+      }
+    }
+
+    // 5. GitHub Slugger aliases (strips dots/punctuation, matches /api/upload-blog generated links)
+    const ghLeaf = githubSlug(leaf);
+    const ghRawLeaf = githubSlug(rawLeaf);
+    const ghCleanLeaf = cleanLeaf ? githubSlug(cleanLeaf) : '';
+    addRoute(ghLeaf);
+    addRoute(ghRawLeaf);
+    if (ghCleanLeaf) addRoute(ghCleanLeaf);
+
+    // 6. Hyphenated toSlug aliases (replaces dots/punctuation with -)
+    const toLeaf = toSlug(leaf);
+    const toRawLeaf = toSlug(rawLeaf);
+    const toCleanLeaf = cleanLeaf ? toSlug(cleanLeaf) : '';
+    addRoute(toLeaf);
+    addRoute(toRawLeaf);
+    if (toCleanLeaf) addRoute(toCleanLeaf);
+
+    // 7. Track-specific routing
+    const isSeries = Boolean(post.data.series);
+    if (!isSeries) {
+      // Standalone track: register both with standalone/ prefix and without
+      const standalonePrefixes = [
+        leaf,
+        rawLeaf,
+        cleanLeaf,
+        ghLeaf,
+        ghRawLeaf,
+        ghCleanLeaf,
+        toLeaf,
+        toRawLeaf,
+        toCleanLeaf,
+      ];
+      for (const seg of standalonePrefixes) {
+        if (seg) {
+          addRoute(`standalone/${seg}`);
+          addRoute(seg);
+        }
+      }
+    } else {
+      // Series track: register series/<seriesSlug>/<partSlug>
+      const seriesTitle = String(post.data.series || '');
+      const seriesFolder = parts.length > 2 ? parts[1] : (rawRel.split('/')[1] || seriesTitle);
+      const seriesVariants = [
+        seriesFolder,
+        seriesTitle,
+        githubSlug(seriesFolder),
+        githubSlug(seriesTitle),
+        toSlug(seriesFolder),
+        toSlug(seriesTitle),
+      ];
+      const partVariants = [
+        leaf,
+        rawLeaf,
+        cleanLeaf,
+        ghLeaf,
+        ghRawLeaf,
+        ghCleanLeaf,
+        toLeaf,
+        toRawLeaf,
+        toCleanLeaf,
+      ];
+      for (const s of seriesVariants) {
+        for (const p of partVariants) {
+          if (s && p) {
+            addRoute(`series/${s}/${p}`);
+          }
+        }
       }
     }
   });
@@ -159,7 +264,30 @@ export async function getStaticPaths() {
 }
 
 const { post, allPosts, prevPost, nextPost } = Astro.props;
-const { Content, headings } = await render(post);
+
+let Content: any = null;
+let headings: { depth: number; slug: string; text: string }[] = [];
+let fallbackHtml = '';
+
+try {
+  const rendered = await render(post);
+  Content = rendered.Content;
+  headings = rendered.headings || [];
+} catch (renderErr) {
+  try {
+    const { createMarkdownProcessor } = await import('@astrojs/markdown-remark');
+    const processor = await createMarkdownProcessor();
+    const result = await processor.render(post.body || '');
+    fallbackHtml = result.code;
+    headings = (result.metadata?.headings || []).map((h: any) => ({
+      depth: h.depth,
+      slug: h.slug,
+      text: h.text,
+    }));
+  } catch {
+    fallbackHtml = post.body || '';
+  }
+}
 ---
 
 <BlogPostLayout
@@ -169,13 +297,17 @@ const { Content, headings } = await render(post);
   prevPost={prevPost}
   nextPost={nextPost}
 >
-  <Content
-    components={{
-      Spoiler,
-      Mermaid,
-      Asciinema,
-      Sidenote,
-      Footnotes,
-    }}
-  />
+  {Content ? (
+    <Content
+      components={{
+        Spoiler,
+        Mermaid,
+        Asciinema,
+        Sidenote,
+        Footnotes,
+      }}
+    />
+  ) : (
+    <Fragment set:html={fallbackHtml} />
+  )}
 </BlogPostLayout>

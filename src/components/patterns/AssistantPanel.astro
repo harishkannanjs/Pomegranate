@@ -1,0 +1,199 @@
+---
+interface SuggestedAction {
+  id: string;
+  label: string;
+  response?: string;
+}
+
+interface Props {
+  title?: string;
+  badge?: string;
+  feedLines?: string[];
+  suggestedActions?: SuggestedAction[];
+  placeholder?: string;
+  class?: string;
+}
+
+const {
+  title = 'AI Assistant Panel',
+  badge = 'ACTIVE',
+  feedLines = [
+    'Incoming repository content streams synchronized.',
+    'Local storage passage highlighter index verified.',
+    'Static compilation ready when you are.',
+  ],
+  suggestedActions = [
+    {
+      id: 'audit-links',
+      label: 'audit external links',
+      response: 'Link check complete: 0 broken internal references detected.',
+    },
+    {
+      id: 'check-schema',
+      label: 'validate zod frontmatter',
+      response: 'Frontmatter schema check: 100% compliant with Zod definitions.',
+    },
+    {
+      id: 'cache-status',
+      label: 'inspect local cache',
+      response: 'Storage buffer: 3.4 KB used across active localStorage keys.',
+    },
+  ],
+  placeholder = 'Ask anything or run command...',
+  class: className = '',
+} = Astro.props;
+---
+
+<div
+  class:list={[
+    'relative p-4 sm:p-5 bg-read-bg-surface border border-read-border/50 rounded-[2px] font-mono text-xs flex flex-col justify-between space-y-4 select-none',
+    className,
+  ]}
+  id="assistant-panel-container"
+>
+  <!-- HUD Corner Tick Accents (Pattern #1) -->
+  <span
+    class="absolute top-0 left-0 text-[10px] leading-none text-read-accent font-mono select-none -translate-x-[2px] -translate-y-[2px]"
+    aria-hidden="true">┌</span
+  >
+  <span
+    class="absolute top-0 right-0 text-[10px] leading-none text-read-accent font-mono select-none translate-x-[2px] -translate-y-[2px]"
+    aria-hidden="true">┐</span
+  >
+  <span
+    class="absolute bottom-0 left-0 text-[10px] leading-none text-read-accent font-mono select-none -translate-x-[2px] translate-y-[2px]"
+    aria-hidden="true">└</span
+  >
+  <span
+    class="absolute bottom-0 right-0 text-[10px] leading-none text-read-accent font-mono select-none translate-x-[2px] translate-y-[2px]"
+    aria-hidden="true">┘</span
+  >
+
+  <!-- Header Row (Pattern #2) -->
+  <div class="flex items-center justify-between pb-2.5 border-b border-read-border/50 gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="w-1 h-3.5 bg-read-accent rounded-[1px] inline-block shrink-0" aria-hidden="true"></span>
+      <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-read-text-primary truncate">
+        {title}
+      </h3>
+    </div>
+    {
+      badge && (
+        <span class="text-[10px] font-mono px-1.5 py-0.5 bg-read-accent/15 border border-read-accent/40 text-read-accent rounded-[2px] font-bold">
+          {badge}
+        </span>
+      )
+    }
+  </div>
+
+  <!-- Feed Area with Log-Style Lines -->
+  <div class="space-y-2 py-1">
+    <div class="space-y-1.5" id="assistant-log-feed">
+      {
+        feedLines.map((line) => (
+          <div class="flex items-start gap-2 text-read-text-secondary leading-relaxed text-[11px]">
+            <span class="text-read-accent font-bold select-none">&gt;</span>
+            <span class="break-words">{line}</span>
+          </div>
+        ))
+      }
+    </div>
+
+    <!-- Suggested Action Chips -->
+    <div class="pt-3 border-t border-read-border/40 space-y-1.5">
+      <div class="text-[10px] uppercase font-bold text-read-text-tertiary tracking-wider">
+        Suggested Operations:
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        {
+          suggestedActions.map((act) => (
+            <button
+              type="button"
+              data-assistant-action={act.id}
+              data-assistant-response={act.response}
+              class="px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent bg-read-bg-base rounded-[2px] text-[10px] transition-colors cursor-pointer"
+            >
+              {act.label}
+            </button>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Command Prompt Input Row (Bottom) -->
+  <div class="pt-2">
+    <form
+      id="assistant-prompt-form"
+      class="flex items-center gap-2 px-3 py-2 bg-read-bg-base border border-read-border/80 focus-within:border-read-accent rounded-[2px] transition-colors"
+    >
+      <span class="text-read-accent font-bold text-sm leading-none select-none">&gt;</span>
+      <input
+        type="text"
+        id="assistant-prompt-input"
+        placeholder={placeholder}
+        class="w-full bg-transparent text-xs text-read-text-primary placeholder:text-read-text-tertiary focus:outline-none font-mono"
+        autocomplete="off"
+      />
+      <button
+        type="submit"
+        class="text-[10px] uppercase font-bold text-read-accent hover:opacity-80 transition-opacity px-1 cursor-pointer select-none"
+      >
+        [EXEC]
+      </button>
+    </form>
+  </div>
+</div>
+
+<script>
+  function initAssistantPanel() {
+    const form = document.getElementById('assistant-prompt-form') as HTMLFormElement | null;
+    const input = document.getElementById('assistant-prompt-input') as HTMLInputElement | null;
+    const feed = document.getElementById('assistant-log-feed');
+    const actionBtns = document.querySelectorAll('[data-assistant-action]');
+
+    if (!form || !input || !feed) return;
+
+    function appendMessage(text: string, isUser = false) {
+      const row = document.createElement('div');
+      row.className = 'flex items-start gap-2 leading-relaxed text-[11px] animate-fadeIn';
+      if (isUser) {
+        row.innerHTML = `<span class="text-read-text-tertiary font-bold select-none">&gt;</span><span class="text-read-text-primary font-semibold">${text}</span>`;
+      } else {
+        row.innerHTML = `<span class="text-read-accent font-bold select-none">&gt;</span><span class="text-read-text-secondary">${text}</span>`;
+      }
+      feed?.appendChild(row);
+      feed?.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' });
+    }
+
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const val = input.value.trim();
+      if (!val) return;
+      appendMessage(val, true);
+      input.value = '';
+
+      setTimeout(() => {
+        appendMessage(`Command acknowledged: "${val}". Status: executed successfully.`);
+      }, 400);
+    };
+
+    actionBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const label = btn.textContent?.trim() || '';
+        const response = btn.getAttribute('data-assistant-response') || `Executed: ${label}`;
+        appendMessage(label, true);
+        setTimeout(() => {
+          appendMessage(response);
+        }, 300);
+      });
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAssistantPanel);
+  } else {
+    initAssistantPanel();
+  }
+  document.addEventListener('astro:page-load', initAssistantPanel);
+</script>

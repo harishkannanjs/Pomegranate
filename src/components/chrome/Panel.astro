@@ -8,36 +8,67 @@ interface Props {
 const { title, class: className = '', id } = Astro.props;
 ---
 
-{/* TUI Mode sub-template: Titled sharp border */}
 <div
-  id={id ? `${id}-tui` : undefined}
+  id={id}
   class:list={[
-    'chrome-tui-block relative border-2 border-read-border-strong bg-read-bg-surface rounded-none p-5 my-4',
+    'chrome-panel-container relative bg-read-bg-surface my-4 transition-all',
     className,
   ]}
 >
   {title && (
-    <div class="absolute -top-3 left-4 px-2 bg-read-bg-surface text-read-accent font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1 select-none">
-      <span class="text-read-border-strong font-normal">┌─</span>
-      <span>{title}</span>
-      <span class="text-read-border-strong font-normal">─┐</span>
+    <div class="chrome-tui-block absolute -top-3 left-4 select-none">
+      <div class="px-2 bg-read-bg-surface text-read-accent font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-1">
+        <span class="text-read-border-strong font-normal">┌─</span>
+        <span class="chrome-panel-title">{title}</span>
+        <span class="text-read-border-strong font-normal">─┐</span>
+      </div>
     </div>
   )}
-  <slot />
-</div>
 
-{/* Standard Mode sub-template: Rounded modern card */}
-<div
-  id={id ? `${id}-std` : undefined}
-  class:list={[
-    'chrome-std-block rounded-xl border border-read-border bg-read-bg-surface p-6 my-4 shadow-sm transition-all',
-    className,
-  ]}
->
   {title && (
-    <div class="text-xs font-semibold uppercase tracking-wider text-read-text-secondary pb-3 mb-4 border-b border-read-border">
+    <div class="chrome-std-block text-xs font-semibold uppercase tracking-wider text-read-text-secondary pb-3 mb-4 border-b border-read-border">
       {title}
     </div>
   )}
+
   <slot />
 </div>
+
+<style>
+  /* TUI Mode Panel styling: under html[data-theme="pomegranate"], html[data-theme="blogly"], and default */
+  html[data-theme="pomegranate"] .chrome-panel-container,
+  html[data-theme="blogly"] .chrome-panel-container,
+  html:not([data-theme]) .chrome-panel-container {
+    border-width: 2px;
+    border-style: solid;
+    border-color: var(--read-border-strong);
+    background-color: var(--read-bg-surface);
+    border-radius: 0.75rem;
+    padding: 1.25rem;
+    transition: box-shadow 200ms ease, border-color 200ms ease;
+  }
+  html[data-theme="pomegranate"] .chrome-panel-container:hover,
+  html[data-theme="pomegranate"] .chrome-panel-container:focus-within,
+  html[data-theme="blogly"] .chrome-panel-container:hover,
+  html[data-theme="blogly"] .chrome-panel-container:focus-within,
+  html:not([data-theme]) .chrome-panel-container:hover,
+  html:not([data-theme]) .chrome-panel-container:focus-within {
+    border-color: var(--read-accent, #E63956) !important;
+    box-shadow: 0 0 12px rgba(230, 57, 86, 0.25) !important;
+  }
+
+  /* Standard Mode Panel styling: under all community themes */
+  html[data-theme]:not([data-theme="pomegranate"]):not([data-theme="blogly"]) .chrome-panel-container {
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--read-border);
+    background-color: var(--read-bg-surface);
+    border-radius: 0.5rem;
+    padding: 1.25rem;
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  }
+  html[data-theme]:not([data-theme="pomegranate"]):not([data-theme="blogly"]) .chrome-panel-container:hover,
+  html[data-theme]:not([data-theme="pomegranate"]):not([data-theme="blogly"]) .chrome-panel-container:focus-within {
+    border-color: var(--read-border-strong);
+  }
+</style>

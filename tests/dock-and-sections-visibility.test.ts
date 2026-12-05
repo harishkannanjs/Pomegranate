@@ -132,6 +132,40 @@ describe('Dock Features and Sections Visibility Unification Tests', () => {
       expect(html).toContain('data-feature="destroyBlog"');
       expect(html).toContain('data-feature="tableOfContents"');
     });
+
+    it('does not render toolbar dock items when they are toggled off', async () => {
+      const container = await AstroContainer.create();
+      const html = await container.renderToString(BottomReaderToolbar, {
+        props: {
+          allPosts: mockPosts,
+          activeSlug: 'post-1',
+          activeTitle: 'Post One',
+          rawContent: 'Sample content',
+          headings: [{ depth: 2, slug: 'h2', text: 'Heading 2' }],
+          features: {
+            audioReader: false,
+            readerMode: false,
+            textMagnifier: false,
+            highlighter: false,
+            copyLink: false,
+            copyMarkdown: false,
+            destroyBlog: false,
+            tableOfContents: false,
+          },
+          currentIndex: 0,
+          totalCount: 2,
+        },
+      });
+
+      expect(html).not.toContain('data-feature="audioReader"');
+      expect(html).not.toContain('data-feature="readerMode"');
+      expect(html).not.toContain('data-feature="textMagnifier"');
+      expect(html).not.toContain('data-feature="highlighter"');
+      expect(html).not.toContain('data-feature="copyLink"');
+      expect(html).not.toContain('data-feature="copyMarkdown"');
+      expect(html).not.toContain('data-feature="destroyBlog"');
+      expect(html).not.toContain('data-feature="tableOfContents"');
+    });
   });
 
   describe('Sections Visibility and Metric Count Unification', () => {

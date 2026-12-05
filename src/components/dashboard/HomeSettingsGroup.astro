@@ -1,16 +1,8 @@
 ---
-import Button from '@/components/chrome/Button.astro';
-import Input from '@/components/chrome/Input.astro';
 import Panel from '@/components/chrome/Panel.astro';
 import Toggle from '@/components/chrome/Toggle.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
 import { readAllPosts } from '@/lib/posts';
-import {
-  SOCIAL_PLATFORMS,
-  PLATFORM_LABELS,
-  PLATFORM_PLACEHOLDERS,
-  normalizeSocialValue,
-} from '@/lib/config';
 
 interface Props {
   posts?: import('@/lib/posts').PostRecord[];
@@ -48,8 +40,8 @@ const homeConfig = siteConfig.home;
     <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] text-[11px] text-read-text-secondary leading-relaxed flex items-start gap-2">
       <span class="text-read-accent font-bold select-none">&gt;</span>
       <div>
-        <span class="text-read-text-primary font-semibold">Author Visibility Matrix:</span>
-        Control which sections, counts, and social channels are rendered on your public home page.
+        <span class="text-read-text-primary font-semibold">Publication Track Matrix:</span>
+        Control which publication tracks (Standalone and Series) are rendered on your public home page.
         Changes appear on your local dev server instantly and on your published site after you push or deploy.
       </div>
     </div>
@@ -122,93 +114,6 @@ const homeConfig = siteConfig.home;
         </div>
       </div>
     </Panel>
-    <!-- 3. Social Media Links & Visibility -->
-    <Panel title="Social Channels &amp; Network Links">
-      <div class="space-y-4 p-1">
-        <p class="text-[11px] text-read-text-secondary">
-          Toggle individual social channels on or off. Disabling a channel hides its icon from the public site while safely preserving its stored URL.
-        </p>
-
-        <div class="space-y-3" id="social-links-list">
-          {SOCIAL_PLATFORMS.map((platform) => {
-            const item = homeConfig.social[platform] || { enabled: false, value: '' };
-            const label = PLATFORM_LABELS[platform];
-            const placeholder = PLATFORM_PLACEHOLDERS[platform];
-            const toggleId = `toggle-social-${platform}`;
-            const inputId = `input-social-${platform}`;
-            const errorId = `error-social-${platform}`;
-            const previewId = `preview-social-${platform}`;
-            const normalized = normalizeSocialValue(platform, item.value);
-
-            return (
-              <div
-                class="p-2.5 border border-read-border rounded-[2px] bg-read-bg-surface space-y-2 transition-colors"
-                data-platform-row={platform}
-              >
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <!-- Left: Toggle & Platform Name -->
-                  <div class="flex items-center gap-3">
-                    <Toggle
-                      id={toggleId}
-                      name={`social-${platform}`}
-                      checked={item.enabled}
-                      aria-label={`Toggle ${label} icon`}
-                      data-social-toggle={platform}
-                    />
-                    <label for={inputId} class="font-bold text-xs text-read-text-primary cursor-pointer select-none">
-                      {label}
-                    </label>
-                  </div>
-
-                  <!-- Right: Normalized preview badge -->
-                  <div class="text-[10px] font-mono truncate max-w-xs text-read-text-tertiary" id={previewId}>
-                    {normalized ? (
-                      <span class="truncate">Preview: <span class="text-read-accent">{normalized}</span></span>
-                    ) : (
-                      <span>No URL configured</span>
-                    )}
-                  </div>
-                </div>
-
-                <!-- Input & Validation Row -->
-                <div class="space-y-1">
-                  <Input
-                    id={inputId}
-                    value={item.value}
-                    placeholder={placeholder}
-                    data-social-input={platform}
-                    class="w-full text-xs"
-                  />
-                  <div
-                    id={errorId}
-                    class="text-[10px] text-red-400 font-mono hidden"
-                    aria-live="polite"
-                    data-social-error={platform}
-                  ></div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </Panel>
-
-    <!-- Save & Reset Action Controls -->
-    <div class="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
-      <div class="text-[11px] text-read-text-tertiary flex items-center gap-1.5" id="home-settings-dirty-indicator">
-        <span class="w-2 h-2 rounded-full bg-read-border inline-block" id="dirty-dot"></span>
-        <span id="dirty-status-text">All changes saved</span>
-      </div>
-
-      <div class="flex items-center gap-2">
-        <Button variant="secondary" data-action="reset-home-settings" id="btn-reset-home-settings">
-          Reset to Saved
-        </Button>
-        <Button variant="primary" data-action="save-home-settings" id="btn-save-home-settings">
-          Save Home Settings
-        </Button>
-      </div>
-    </div>
   </div>
 
   <!-- Warning & Confirmation Dialog for Disabling Sections with Existing Posts -->
@@ -260,28 +165,7 @@ const homeConfig = siteConfig.home;
     const confirmPostsList = document.getElementById('confirm-modal-posts-list');
     const btnConfirmDisable = document.getElementById('btn-confirm-disable-section');
     const btnCancelDisable = document.getElementById('btn-cancel-disable-section');
-    const saveButtons = document.querySelectorAll('[data-action="save-home-settings"]');
-    const resetButtons = document.querySelectorAll('[data-action="reset-home-settings"]');
-    const dirtyDot = document.getElementById('dirty-dot');
-    const dirtyText = document.getElementById('dirty-status-text');
-
-    let savedState = JSON.parse(JSON.stringify(initialHomeConfig));
     let pendingSectionToDisable = null;
-
-    function markDirty(isDirty) {
-      if (dirtyDot && dirtyText) {
-        if (isDirty) {
-          dirtyDot.classList.remove('bg-read-border');
-          dirtyDot.classList.add('bg-amber-400');
-          dirtyText.textContent = 'Unsaved changes';
-        } else {
-          dirtyDot.classList.remove('bg-amber-400');
-          dirtyDot.classList.add('bg-read-border');
-          dirtyText.textContent = 'All changes saved';
-        }
-      }
-    }
-
 
     // Guard: Standalone & Series cannot both be off
     function checkSectionsGuard() {
@@ -289,22 +173,20 @@ const homeConfig = siteConfig.home;
       const bothOff = !sectionStandaloneToggle.checked && !sectionSeriesToggle.checked;
       if (bothOff) {
         sectionsGuard.classList.remove('hidden');
-        saveButtons.forEach(function (b) { b.disabled = true; });
         return false;
       } else {
         sectionsGuard.classList.add('hidden');
-        saveButtons.forEach(function (b) { b.disabled = false; });
         return true;
       }
     }
+    window.checkHomeSectionsGuard = checkSectionsGuard;
 
     // Confirm dialog flow for disabling sections with posts
     function promptSectionDisable(sectionName, posts, toggleEl) {
       if (!confirmModal || posts.length === 0) {
         toggleEl.checked = false;
-        syncSeriesCountState();
         checkSectionsGuard();
-        markDirty(true);
+        toggleEl.dispatchEvent(new Event('change', { bubbles: true }));
         return;
       }
 
@@ -336,7 +218,7 @@ const homeConfig = siteConfig.home;
         if (pendingSectionToDisable) {
           pendingSectionToDisable.toggleEl.checked = false;
           checkSectionsGuard();
-          markDirty(true);
+          pendingSectionToDisable.toggleEl.dispatchEvent(new Event('change', { bubbles: true }));
           pendingSectionToDisable = null;
         }
         confirmModal.close();
@@ -359,7 +241,6 @@ const homeConfig = siteConfig.home;
           }
         }
         checkSectionsGuard();
-        markDirty(true);
       });
     }
 
@@ -378,191 +259,7 @@ const homeConfig = siteConfig.home;
           }
         }
         checkSectionsGuard();
-        markDirty(true);
       });
     }
-
-
-    // Social validation & live preview update
-    const platforms = ['github', 'twitter', 'instagram', 'facebook', 'linkedin', 'youtube', 'email'];
-    platforms.forEach(function (platform) {
-      const toggle = document.querySelector(`[data-social-toggle="${platform}"]`);
-      const input = document.querySelector(`[data-social-input="${platform}"]`);
-      const errorEl = document.querySelector(`[data-social-error="${platform}"]`);
-      const previewEl = document.getElementById(`preview-social-${platform}`);
-
-      function updateValidation() {
-        if (!input || !errorEl || !toggle) return true;
-        const val = input.value.trim();
-        const enabled = toggle.checked;
-
-        if (previewEl) {
-          if (val) {
-            previewEl.innerHTML = `Preview: <span class="text-read-accent">${val}</span>`;
-          } else {
-            previewEl.textContent = 'No URL configured';
-          }
-        }
-
-        if (enabled) {
-          if (!val) {
-            errorEl.textContent = 'Value cannot be empty when enabled';
-            errorEl.classList.remove('hidden');
-            return false;
-          }
-          // Check security restrictions
-          const lower = val.toLowerCase();
-          if (lower.startsWith('javascript:') || lower.startsWith('data:') || lower.startsWith('vbscript:') || lower.startsWith('//')) {
-            errorEl.textContent = 'Disallowed scheme or protocol-relative URL';
-            errorEl.classList.remove('hidden');
-            return false;
-          }
-        }
-
-        errorEl.textContent = '';
-        errorEl.classList.add('hidden');
-        return true;
-      }
-
-      if (input) {
-        input.addEventListener('input', function () {
-          updateValidation();
-          markDirty(true);
-        });
-        input.addEventListener('blur', updateValidation);
-      }
-
-      if (toggle) {
-        toggle.addEventListener('change', function () {
-          updateValidation();
-          markDirty(true);
-        });
-      }
-    });
-
-    // Save Action
-    saveButtons.forEach(function (btnSave) {
-      btnSave.addEventListener('click', async function () {
-        if (!checkSectionsGuard()) return;
-
-        let hasError = false;
-        const currentSocial = {};
-
-        platforms.forEach(function (platform) {
-          const toggle = document.querySelector(`[data-social-toggle="${platform}"]`);
-          const input = document.querySelector(`[data-social-input="${platform}"]`);
-          const errorEl = document.querySelector(`[data-social-error="${platform}"]`);
-
-          const enabled = toggle ? toggle.checked : false;
-          const val = input ? input.value.trim() : '';
-
-          if (enabled && !val) {
-            if (errorEl) {
-              errorEl.textContent = 'Value cannot be empty when enabled';
-              errorEl.classList.remove('hidden');
-            }
-            hasError = true;
-          }
-
-          currentSocial[platform] = { enabled, value: val };
-        });
-
-        if (hasError) {
-          alert('Please fix the errors in enabled social channels before saving.');
-          return;
-        }
-
-        const payloadHome = {
-          social: currentSocial,
-          sections: {
-            standalone: { enabled: sectionStandaloneToggle ? sectionStandaloneToggle.checked : true },
-            series: { enabled: sectionSeriesToggle ? sectionSeriesToggle.checked : true },
-          },
-          counts: {
-            articles: { enabled: sectionStandaloneToggle ? sectionStandaloneToggle.checked : true },
-            series: { enabled: sectionSeriesToggle ? sectionSeriesToggle.checked : true },
-          },
-        };
-
-        try {
-          saveButtons.forEach(function (b) {
-            b.disabled = true;
-            b.textContent = 'Saving...';
-          });
-
-          const res = await fetch('/api/save-profile', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ home: payloadHome }),
-          });
-          const result = await res.json();
-
-          if (res.ok && result.success) {
-            savedState = JSON.parse(JSON.stringify(payloadHome));
-            markDirty(false);
-            try {
-              const liveSec = {
-                standalone: sectionStandaloneToggle ? sectionStandaloneToggle.checked : true,
-                series: sectionSeriesToggle ? sectionSeriesToggle.checked : true,
-              };
-              localStorage.setItem('pomegranate_home_sections', JSON.stringify(liveSec));
-              window.dispatchEvent(new CustomEvent('pomegranate:sections-updated', { detail: liveSec }));
-            } catch (_) {}
-            if (typeof window.notifySettingsStatus === 'function') {
-              window.notifySettingsStatus('Saved home visibility settings to repository!');
-            } else {
-              alert('Saved home visibility settings to repository!');
-            }
-          } else {
-            alert('Failed to save settings: ' + (result.error || 'Unknown error'));
-          }
-        } catch (err) {
-          alert('Error saving settings: ' + err.message);
-        } finally {
-          saveButtons.forEach(function (b) {
-            b.disabled = false;
-            b.textContent = 'Save Home Settings';
-          });
-        }
-      });
-    });
-
-    // Reset Action
-    resetButtons.forEach(function (btnReset) {
-      btnReset.addEventListener('click', function () {
-        if (sectionStandaloneToggle) sectionStandaloneToggle.checked = savedState.sections.standalone.enabled;
-        if (sectionSeriesToggle) sectionSeriesToggle.checked = savedState.sections.series.enabled;
-
-        platforms.forEach(function (platform) {
-          const toggle = document.querySelector(`[data-social-toggle="${platform}"]`);
-          const input = document.querySelector(`[data-social-input="${platform}"]`);
-          const errorEl = document.querySelector(`[data-social-error="${platform}"]`);
-          const previewEl = document.getElementById(`preview-social-${platform}`);
-
-          const savedItem = savedState.social[platform] || { enabled: false, value: '' };
-          if (toggle) toggle.checked = savedItem.enabled;
-          if (input) input.value = savedItem.value;
-          if (errorEl) {
-            errorEl.textContent = '';
-            errorEl.classList.add('hidden');
-          }
-          if (previewEl) {
-            previewEl.innerHTML = savedItem.value ? `Preview: <span class="text-read-accent">${savedItem.value}</span>` : 'No URL configured';
-          }
-        });
-
-        syncSeriesCountState();
-        checkSectionsGuard();
-        markDirty(false);
-      });
-    });
-    // Unsaved changes beforeunload prompt
-    window.addEventListener('beforeunload', function (e) {
-      const isDirty = dirtyText && dirtyText.textContent === 'Unsaved changes';
-      if (isDirty) {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-    });
   })();
 </script>

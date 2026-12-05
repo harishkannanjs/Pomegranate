@@ -5,6 +5,7 @@ import Header from '@/components/Header.astro';
 import Footer from '@/components/Footer.astro';
 import CommandPalette from '@/components/CommandPalette.astro';
 import ThemeCarouselLauncher from '@/components/theme-carousel/ThemeCarouselLauncher.astro';
+import Toaster from '@/components/Toaster.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
 
 interface Props {
@@ -17,6 +18,9 @@ interface Props {
   activePath?: string;
   theme?: string;
   mode?: 'dark' | 'light' | 'system';
+  layout?: 'wide' | 'compact';
+  maxWidth?: string;
+  onlySocialsFooter?: boolean;
 }
 
 const {
@@ -29,6 +33,9 @@ const {
   activePath = Astro.url.pathname,
   theme = 'pomegranate',
   mode = 'dark',
+  layout: _layout = 'wide',
+  maxWidth = article ? 'max-w-3xl' : 'max-w-[1440px]',
+  onlySocialsFooter = article,
 } = Astro.props;
 
 const initialResolvedDark = mode === 'light' ? false : true;
@@ -224,10 +231,20 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
               });
             }
 
+            const isPlatformActive = (platform, val) => {
+              if (!val) return false;
+              if (profile.home && profile.home.social && profile.home.social[platform]) {
+                const s = profile.home.social[platform];
+                if (s.enabled !== undefined) return Boolean(s.enabled);
+              }
+              return true;
+            };
+
             // Coordinates: GitHub
-            if (profile.githubUrl !== undefined) {
+            if (profile.githubUrl !== undefined || (profile.home && profile.home.social && profile.home.social.github)) {
+              const active = isPlatformActive('github', github);
               document.querySelectorAll('[data-profile-github], [data-footer-github]').forEach((el) => {
-                if (github) {
+                if (active) {
                   el.setAttribute('href', github);
                   el.classList.remove('hidden');
                 } else {
@@ -242,9 +259,10 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
             }
 
             // Coordinates: Twitter
-            if (profile.twitterUrl !== undefined) {
+            if (profile.twitterUrl !== undefined || (profile.home && profile.home.social && profile.home.social.twitter)) {
+              const active = isPlatformActive('twitter', twitter);
               document.querySelectorAll('[data-profile-twitter], [data-footer-twitter]').forEach((el) => {
-                if (twitter) {
+                if (active) {
                   el.setAttribute('href', twitter);
                   el.classList.remove('hidden');
                 } else {
@@ -252,14 +270,16 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
                 }
               });
               document.querySelectorAll('[data-profile-twitter-separator]').forEach((el) => {
-                if (twitter) el.classList.remove('hidden');
+                if (active) el.classList.remove('hidden');
                 else el.classList.add('hidden');
               });
             }
+
             // Coordinates: Instagram
-            if (profile.instagramUrl !== undefined) {
+            if (profile.instagramUrl !== undefined || (profile.home && profile.home.social && profile.home.social.instagram)) {
+              const active = isPlatformActive('instagram', instagram);
               document.querySelectorAll('[data-profile-instagram], [data-footer-instagram]').forEach((el) => {
-                if (instagram) {
+                if (active) {
                   el.setAttribute('href', instagram);
                   el.classList.remove('hidden');
                 } else {
@@ -269,9 +289,10 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
             }
 
             // Coordinates: Facebook
-            if (profile.facebookUrl !== undefined) {
+            if (profile.facebookUrl !== undefined || (profile.home && profile.home.social && profile.home.social.facebook)) {
+              const active = isPlatformActive('facebook', facebook);
               document.querySelectorAll('[data-profile-facebook], [data-footer-facebook]').forEach((el) => {
-                if (facebook) {
+                if (active) {
                   el.setAttribute('href', facebook);
                   el.classList.remove('hidden');
                 } else {
@@ -281,9 +302,10 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
             }
 
             // Coordinates: LinkedIn
-            if (profile.linkedinUrl !== undefined) {
+            if (profile.linkedinUrl !== undefined || (profile.home && profile.home.social && profile.home.social.linkedin)) {
+              const active = isPlatformActive('linkedin', linkedin);
               document.querySelectorAll('[data-profile-linkedin], [data-footer-linkedin]').forEach((el) => {
-                if (linkedin) {
+                if (active) {
                   el.setAttribute('href', linkedin);
                   el.classList.remove('hidden');
                 } else {
@@ -293,9 +315,10 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
             }
 
             // Coordinates: YouTube
-            if (profile.youtubeUrl !== undefined) {
+            if (profile.youtubeUrl !== undefined || (profile.home && profile.home.social && profile.home.social.youtube)) {
+              const active = isPlatformActive('youtube', youtube);
               document.querySelectorAll('[data-profile-youtube], [data-footer-youtube]').forEach((el) => {
-                if (youtube) {
+                if (active) {
                   el.setAttribute('href', youtube);
                   el.classList.remove('hidden');
                 } else {
@@ -305,9 +328,10 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
             }
 
             // Coordinates: Email
-            if (profile.email !== undefined) {
+            if (profile.email !== undefined || (profile.home && profile.home.social && profile.home.social.email)) {
+              const active = isPlatformActive('email', email);
               document.querySelectorAll('[data-profile-email], [data-footer-email]').forEach((el) => {
-                if (email) {
+                if (active) {
                   el.setAttribute('href', `mailto:${email}`);
                   el.classList.remove('hidden');
                   const emailText = el.querySelector('[data-profile-email-text]');
@@ -317,9 +341,19 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
                 }
               });
               document.querySelectorAll('[data-profile-email-separator]').forEach((el) => {
-                if (email) el.classList.remove('hidden');
+                if (active) el.classList.remove('hidden');
                 else el.classList.add('hidden');
               });
+            }
+
+            const socialRow = document.getElementById('author-box-social-row');
+            if (socialRow) {
+              const visibleLinks = socialRow.querySelectorAll('a:not(.hidden)');
+              if (visibleLinks.length === 0) {
+                socialRow.classList.add('hidden');
+              } else {
+                socialRow.classList.remove('hidden');
+              }
             }
           } catch (_) {}
         }
@@ -371,14 +405,15 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
     <ClientRouter />
   </head>
   <body class="bg-surface font-mono text-[14px] text-on-surface antialiased selection:bg-primary selection:text-on-primary min-h-screen flex flex-col justify-between transition-colors">
-    <Header activePath={activePath} />
+    <Header activePath={activePath} maxWidth={maxWidth} />
 
-    <main class="w-full pt-4 sm:pt-6 flex-1">
+    <main class="w-full flex-1">
       <slot />
     </main>
 
-    <Footer />
+    <Footer maxWidth={maxWidth} onlySocials={onlySocialsFooter} />
     <CommandPalette />
     <ThemeCarouselLauncher />
+    <Toaster />
   </body>
 </html>

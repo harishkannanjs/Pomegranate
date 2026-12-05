@@ -118,7 +118,9 @@ hosted backend); a theme-pack loader/schema replacing the current
 hardcoded Catppuccin CSS; a file-conversion dispatcher (Tesseract.js,
 Mammoth, pdf-parse, Turndown, Papaparse, Groq Whisper) replacing/extending
 `BlogUploader.astro`; a `Highlighter.astro` component with `localStorage`
-persistence; multi-target deploy buttons in the settings dashboard.
+persistence; multi-target deploy buttons in the settings dashboard;
+and an on-device live neural audio engine (`src/lib/tts/`) with zero
+build-time audio generation and CSS Custom Highlight word sync.
 
 ## Security and privacy requirements
 
@@ -198,5 +200,9 @@ acceptable on its own:
   structurally absent from the production build output — not hidden, not
   unlinked, genuinely absent — verified by inspecting `bun run build`'s
   output directory.
+- The reader-side audio player uses statically generated audio files with
+  zero live `speechSynthesis` calls in client bundles — verified by build inspection
+  and unit tests, rendering nothing when audio is not generated.
 - `bun run astro check` and `bun run build` both succeed with zero errors
   on a clean checkout — verified by actually running them, not assumed.
+

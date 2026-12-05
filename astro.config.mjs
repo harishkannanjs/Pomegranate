@@ -12,22 +12,21 @@ import os from 'node:os';
 import { promisify } from 'node:util';
 import { exec as execCb, execSync } from 'node:child_process';
 import yaml from 'js-yaml';
-import { slug as githubSlug } from 'github-slugger';
 
 import { moveToTrash, purgeExpiredTrash, listTrash, deletePermanently, emptyAllTrash, readTrashContent } from './src/lib/trash.ts';
 import { applyTagsToMarkdown } from './src/lib/batch.ts';
 import {
   patchAstroDataStore,
+  patchAstroImmutableDataStore,
   patchViteModuleRunnerTimeout,
   patchViteServerTransport,
+  patchViteWatcherEbusy,
 } from './scripts/patch-astro.js';
 import {
   readAllPosts,
   parsePostFile,
   computeMetrics,
   seriesList,
-  atomicWriteFile,
-  validatePostFrontmatter,
   deletePost,
   restorePost,
   reorderSeries,
@@ -35,8 +34,10 @@ import {
 } from './src/lib/posts/index.ts';
 // Ensure Astro 5 data-store has Windows EPERM resilience and Vite has robust transport timeout
 patchAstroDataStore();
+patchAstroImmutableDataStore();
 patchViteModuleRunnerTimeout();
 patchViteServerTransport();
+patchViteWatcherEbusy();
 
 const exec = promisify(execCb);
 let site = 'https://example.github.io';
@@ -152,6 +153,14 @@ function profileDevMiddleware() {
   return {
     name: 'profile-dev-middleware',
     configureServer(server) {
+      if (server.watcher) {
+        server.watcher.on('error', (err) => {
+          if (err && (err.code === 'EBUSY' || err.code === 'EPERM')) {
+            return;
+          }
+          console.warn('[vite watcher error]', err);
+        });
+      }
       server.middlewares.use((req, res, next) => {
         const url = req.url || '';
         const pathname = url.split('?')[0];
@@ -229,6 +238,9 @@ function profileDevMiddleware() {
             path.resolve(process.cwd(), 'src', 'pages', 'blog', '[...slug].astro'),
             path.resolve(process.cwd(), 'src', 'pages', 'index.astro'),
             path.resolve(process.cwd(), 'src', 'pages', 'about.astro'),
+            path.resolve(process.cwd(), 'src', 'dashboard', 'settings.astro'),
+            path.resolve(process.cwd(), 'src', 'site.config.ts'),
+            path.resolve(process.cwd(), 'profile.json'),
           ];
 
           if (server.moduleGraph) {
@@ -238,8 +250,31 @@ function profileDevMiddleware() {
                 server.moduleGraph.invalidateModule(mod);
               }
             }
+            const dataStoreVirtualMod = server.moduleGraph.getModuleById('\0astro:data-layer-content');
+            if (dataStoreVirtualMod) {
+              server.moduleGraph.invalidateModule(dataStoreVirtualMod);
+            }
+            const contentVirtualMod = server.moduleGraph.getModuleById('\0astro:content');
+            if (contentVirtualMod) {
+              server.moduleGraph.invalidateModule(contentVirtualMod);
+            }
           }
 
+          // In dev mode, trigger Content Layer sync so Astro loads and compiles new blog entries
+          try {
+            const { pathToFileURL } = await import('node:url');
+            const clPath = path.resolve(process.cwd(), 'node_modules/astro/dist/content/content-layer.js');
+            if (fs.existsSync(clPath)) {
+              const clModule = await import(/* @vite-ignore */ pathToFileURL(clPath).href);
+              const clInstance = clModule?.globalContentLayer?.get();
+              if (clInstance && typeof clInstance.sync === 'function') {
+                await clInstance.sync();
+              }
+            }
+          } catch {}
+
+          // In dev mode, dynamic content loading in src/pages/index.astro and blog routes
+          // refreshes automatically via custom event and module invalidation without touching files
           if (server.ws) {
             server.ws.send({
               type: 'custom',
@@ -370,7 +405,7 @@ function profileDevMiddleware() {
           }
         });
 
-        req.on('end', () => {
+        req.on('end', async () => {
           if (rejected) return;
           try {
             const data = JSON.parse(body);
@@ -456,22 +491,33 @@ function profileDevMiddleware() {
 
               merged.home =
                 typeof existing.home === 'object'
-                  ? { ...existing.home, ...data.home }
+                  ? {
+                      ...existing.home,
+                      ...data.home,
+                      ...(data.home.social
+                        ? {
+                            social: {
+                              ...(existing.home?.social || {}),
+                              ...data.home.social,
+                            },
+                          }
+                        : {}),
+                    }
                   : data.home;
 
               // Synchronize legacy social URLs for external compatibility
               if (data.home.social) {
-                if (data.home.social.github?.value) merged.githubUrl = data.home.social.github.value;
-                if (data.home.social.twitter?.value) merged.twitterUrl = data.home.social.twitter.value;
-                if (data.home.social.instagram?.value)
+                if (data.home.social.github?.value !== undefined) merged.githubUrl = data.home.social.github.value;
+                if (data.home.social.twitter?.value !== undefined) merged.twitterUrl = data.home.social.twitter.value;
+                if (data.home.social.instagram?.value !== undefined)
                   merged.instagramUrl = data.home.social.instagram.value;
-                if (data.home.social.facebook?.value)
+                if (data.home.social.facebook?.value !== undefined)
                   merged.facebookUrl = data.home.social.facebook.value;
-                if (data.home.social.linkedin?.value)
+                if (data.home.social.linkedin?.value !== undefined)
                   merged.linkedinUrl = data.home.social.linkedin.value;
-                if (data.home.social.youtube?.value)
+                if (data.home.social.youtube?.value !== undefined)
                   merged.youtubeUrl = data.home.social.youtube.value;
-                if (data.home.social.email?.value) merged.email = data.home.social.email.value;
+                if (data.home.social.email?.value !== undefined) merged.email = data.home.social.email.value;
               }
             }
 
@@ -504,10 +550,51 @@ function profileDevMiddleware() {
               merged.deployTargets = data.deployTargets;
             }
 
-            // Atomic file write using temporary file
+            // Atomic file write with retry and copy fallback on Windows
             const tmpPath = `${profilePath}.tmp.${Date.now()}`;
             fs.writeFileSync(tmpPath, JSON.stringify(merged, null, 2) + '\n', 'utf-8');
-            fs.renameSync(tmpPath, profilePath);
+            let written = false;
+            for (let attempt = 0; attempt < 5; attempt++) {
+              try {
+                fs.renameSync(tmpPath, profilePath);
+                written = true;
+                break;
+              } catch {
+                if (attempt < 4) {
+                  const delay = 25 * (attempt + 1);
+                  const end = Date.now() + delay;
+                  while (Date.now() < end) {}
+                }
+              }
+            }
+            if (!written) {
+              try {
+                fs.copyFileSync(tmpPath, profilePath);
+                fs.unlinkSync(tmpPath);
+                written = true;
+              } catch (copyErr) {
+                throw new Error(`Failed to write profile.json: ${copyErr.message}`);
+              }
+            }
+
+            // Invalidate Astro & Vite module caches so reloads and subsequent page loads
+            // immediately reflect the updated configuration at the core
+            try {
+              if (server && server.moduleGraph) {
+                const filesToInvalidate = [
+                  profilePath,
+                  path.resolve(process.cwd(), 'src', 'site.config.ts'),
+                  path.resolve(process.cwd(), 'src', 'dashboard', 'settings.astro'),
+                ];
+                for (const f of filesToInvalidate) {
+                  const mod = server.moduleGraph.getModuleById(f);
+                  if (mod) {
+                    server.moduleGraph.invalidateModule(mod);
+                  }
+                }
+              }
+              await invalidateBlogRoutes();
+            } catch (_) {}
 
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(
@@ -539,7 +626,7 @@ function profileDevMiddleware() {
               req.destroy();
             }
           });
-          req.on('end', () => {
+          req.on('end', async () => {
             try {
               const { image, filename } = JSON.parse(body);
               if (!image || typeof image !== 'string' || !image.includes(',')) {
@@ -616,34 +703,6 @@ function profileDevMiddleware() {
         }
       });
 
-      function getFileEpisode(filePath, filename) {
-        try {
-          const raw = fs.readFileSync(filePath, 'utf-8');
-          const frontmatterMatch = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-          if (frontmatterMatch) {
-            const parsed = yaml.load(frontmatterMatch[1]);
-            if (parsed) {
-              if (typeof parsed.seriesPart === 'number' && parsed.seriesPart > 0) {
-                return parsed.seriesPart;
-              }
-              if (Array.isArray(parsed.tags)) {
-                const epTag = parsed.tags.find((t) => typeof t === 'string' && /^episode-\d+$/i.test(t));
-                if (epTag) {
-                  const num = parseInt(epTag.replace(/^episode-/i, ''), 10);
-                  if (!isNaN(num) && num > 0) return num;
-                }
-              }
-            }
-          }
-        } catch {}
-        const match = filename.match(/^(?:part[-_]?)?(\d+)(?:[-_]|$)/i);
-        if (match) {
-          const num = parseInt(match[1], 10);
-          if (!isNaN(num) && num > 0) return num;
-        }
-        return null;
-      }
-
       registerApi('/api/series-info', (req, res) => {
         if (req.method === 'GET') {
           try {
@@ -688,315 +747,37 @@ function profileDevMiddleware() {
       registerApi('/api/upload-blog', (req, res) => {
         if (req.method === 'POST') {
           let body = '';
+          let rejected = false;
           req.on('data', (chunk) => {
+            if (rejected) return;
             body += chunk;
             if (body.length > 25 * 1024 * 1024) {
+              rejected = true;
               res.writeHead(413, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({ error: 'File exceeds 25MB limit' }));
               req.destroy();
             }
           });
           req.on('end', async () => {
+            if (rejected) return;
             try {
-              const { type, seriesName, episode, totalEpisodes, filename, content, title, tags: explicitTags, pubDate: explicitPubDate, description: explicitDescription, oldRelPath, expectedMtime, draft: explicitDraft } = JSON.parse(body);
+              const input = JSON.parse(body);
+              const uploadModPath = path.resolve(process.cwd(), 'src', 'lib', 'posts', 'upload-blog.ts');
+              const { saveUploadedBlogPost } = await server.ssrLoadModule(uploadModPath);
+              const result = await saveUploadedBlogPost(input, {
+                cwd: process.cwd(),
+                currentBase,
+                onAfterSave: invalidateBlogRoutes,
+              });
 
-              if (!filename || typeof filename !== 'string') {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'Missing or invalid filename' }));
-                return;
+              if (!res.headersSent) {
+                res.writeHead(result.status, { 'Content-Type': 'application/json' });
               }
-
-              // Validate extension: strictly .md or .mdx
-              const ext = path.extname(filename).toLowerCase();
-              if (ext !== '.md' && ext !== '.mdx') {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'Only .md and .mdx files are allowed' }));
-                return;
-              }
-
-              // Sanitize filename to prevent directory traversal
-              const cleanFilename = path.basename(filename).replace(/[^a-zA-Z0-9_.-]/g, '-');
-              if (!cleanFilename || cleanFilename === '.' || cleanFilename === '..') {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'Invalid file name' }));
-                return;
-              }
-
-              // Determine target folder
-              const blogsRoot = path.resolve(process.cwd(), 'Blogs');
-              let targetDir = '';
-              let relDir = '';
-              let cleanSeries = '';
-              let episodeNum = 1;
-
-              if (type === 'series') {
-                if (!seriesName || typeof seriesName !== 'string' || !seriesName.trim()) {
-                  res.writeHead(400, { 'Content-Type': 'application/json' });
-                  res.end(JSON.stringify({ error: 'Series name is required for series articles' }));
-                  return;
-                }
-                cleanSeries = seriesName
-                  .trim()
-                  .toLowerCase()
-                  .replace(/[^a-z0-9_-]+/g, '-')
-                  .replace(/^-+|-+$/g, '');
-
-                if (!cleanSeries) {
-                  res.writeHead(400, { 'Content-Type': 'application/json' });
-                  res.end(JSON.stringify({ error: 'Invalid series name' }));
-                  return;
-                }
-
-                episodeNum = parseInt(episode, 10);
-                if (isNaN(episodeNum) || episodeNum < 1) {
-                  res.writeHead(400, { 'Content-Type': 'application/json' });
-                  res.end(JSON.stringify({ error: 'Episode must be a valid positive number (1, 2, 3...)' }));
-                  return;
-                }
-
-                targetDir = path.resolve(blogsRoot, 'series', cleanSeries);
-                relDir = `Blogs/series/${cleanSeries}`;
-
-                // Check if another file in this series already uses this episode number
-                if (fs.existsSync(targetDir)) {
-                  const siblingFiles = fs.readdirSync(targetDir).filter((f) => /\.(md|mdx)$/i.test(f));
-                  for (const sib of siblingFiles) {
-                    if (sib.toLowerCase() === cleanFilename.toLowerCase()) {
-                      continue; // Updating the same file is allowed
-                    }
-                    const sibPath = path.join(targetDir, sib);
-                    const sibEp = getFileEpisode(sibPath, sib);
-                    if (sibEp === episodeNum) {
-                      res.writeHead(400, { 'Content-Type': 'application/json' });
-                      res.end(JSON.stringify({
-                        error: `Episode ${episodeNum} is already assigned to "${sib}" in series "${cleanSeries}". Each episode in a series must be unique.`
-                      }));
-                      return;
-                    }
-                  }
-                }
-              } else {
-                targetDir = path.resolve(blogsRoot, 'standalone');
-                relDir = 'Blogs/standalone';
-              }
-
-              // Security check: ensure targetDir stays within Blogs
-              if (!targetDir.startsWith(blogsRoot)) {
-                res.writeHead(403, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'Invalid target path' }));
-                return;
-              }
-
-              if (!fs.existsSync(targetDir)) {
-                fs.mkdirSync(targetDir, { recursive: true });
-              }
-
-              // Process and inject frontmatter
-              let frontmatter = {};
-              let bodyContent = content || '';
-              const frontmatterRegex = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
-              const fmMatch = bodyContent.match(frontmatterRegex);
-
-              if (fmMatch) {
-                try {
-                  const parsed = yaml.load(fmMatch[1]);
-                  if (parsed && typeof parsed === 'object') {
-                    frontmatter = parsed;
-                  }
-                } catch {}
-                bodyContent = bodyContent.slice(fmMatch[0].length);
-              }
-
-              if (type === 'series') {
-                const seriesDisplayName = cleanSeries
-                  .split(/[-_]+/)
-                  .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-                  .join(' ');
-
-                frontmatter.series = seriesDisplayName;
-                frontmatter.seriesPart = episodeNum;
-
-                let totalEpNum = parseInt(totalEpisodes, 10);
-                if (isNaN(totalEpNum) || totalEpNum < 1) {
-                  totalEpNum = episodeNum;
-                }
-                if (totalEpNum < episodeNum) {
-                  totalEpNum = episodeNum;
-                }
-                frontmatter.seriesTotal = totalEpNum;
-
-                // Add episode tag and series tag
-                const epTag = `episode-${episodeNum}`;
-                let tags = Array.isArray(frontmatter.tags) ? frontmatter.tags : [];
-                tags = tags.filter((t) => typeof t === 'string' && !/^episode-\d+$/i.test(t));
-                tags.push(epTag);
-                if (!tags.includes(cleanSeries)) {
-                  tags.unshift(cleanSeries);
-                }
-                frontmatter.tags = tags;
-              } else {
-                // Standalone writeup - remove any series fields
-                delete frontmatter.series;
-                delete frontmatter.seriesPart;
-                delete frontmatter.seriesTotal;
-                if (Array.isArray(frontmatter.tags)) {
-                  frontmatter.tags = frontmatter.tags.filter((t) => typeof t === 'string' && !/^episode-\d+$/i.test(t));
-                }
-              }
-
-              // Apply explicit metadata overrides if provided from dashboard
-              if (title && typeof title === 'string' && title.trim()) {
-                frontmatter.title = title.trim();
-              }
-              if (typeof explicitDescription === 'string') {
-                if (explicitDescription.trim()) {
-                  frontmatter.description = explicitDescription.trim();
-                } else {
-                  delete frontmatter.description;
-                }
-              }
-              if (explicitPubDate && typeof explicitPubDate === 'string' && explicitPubDate.trim()) {
-                frontmatter.pubDate = explicitPubDate.trim();
-              }
-              if (Array.isArray(explicitTags)) {
-                const cleanedTags = explicitTags.filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim());
-                if (cleanedTags.length > 0) {
-                  frontmatter.tags = cleanedTags;
-                } else if (type !== 'series') {
-                  frontmatter.tags = ['standalone'];
-                }
-              }
-              if (explicitDraft !== undefined) {
-                frontmatter.draft = Boolean(explicitDraft);
-              }
-
-              // Ensure title exists
-              if (!frontmatter.title) {
-                const headingMatch = bodyContent.match(/^#\s+(.+)$/m);
-                if (headingMatch) {
-                  frontmatter.title = headingMatch[1].trim();
-                } else {
-                  frontmatter.title = cleanFilename
-                    .replace(/\.(md|mdx)$/i, '')
-                    .replace(/^[0-9]+[-_]?/, '')
-                    .split(/[-_]+/)
-                    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-                    .join(' ');
-                }
-              }
-
-              // Ensure pubDate exists
-              if (!frontmatter.pubDate) {
-                frontmatter.pubDate = new Date().toISOString().split('T')[0];
-              }
-
-              // Ensure tags exists
-              if (!Array.isArray(frontmatter.tags) || frontmatter.tags.length === 0) {
-                frontmatter.tags = type === 'series' ? [cleanSeries, `episode-${episodeNum}`] : ['standalone'];
-              }
-
-              // Ensure description exists and is non-empty to satisfy blogSchema requirement
-              if (!frontmatter.description || typeof frontmatter.description !== 'string' || !frontmatter.description.trim()) {
-                const headingDesc = bodyContent.match(/^#\s+.+\r?\n\r?\n>\s+(.+)$/m);
-                if (headingDesc && headingDesc[1].trim()) {
-                  frontmatter.description = headingDesc[1].trim();
-                } else {
-                  const firstP = bodyContent
-                    .replace(/^#+.*$/gm, '')
-                    .split(/\n\s*\n/)
-                    .map((p) => p.replace(/<[^>]*>/g, '').replace(/[#*`~_\[\]()]/g, '').trim())
-                    .filter((p) => p.length > 5)[0];
-                  frontmatter.description = firstP
-                    ? (firstP.slice(0, 160).trim() + (firstP.length > 160 ? '...' : ''))
-                    : `Notes and article on ${frontmatter.title || cleanFilename}.`;
-                }
-              }
-
-              const targetFilePath = path.resolve(targetDir, cleanFilename);
-              if (expectedMtime && fs.existsSync(targetFilePath)) {
-                try {
-                  const currentStat = fs.statSync(targetFilePath);
-                  if (Math.abs(currentStat.mtimeMs - expectedMtime) > 1500) {
-                    res.writeHead(409, { 'Content-Type': 'application/json' });
-                    res.end(JSON.stringify({ error: 'Conflict: This post was modified externally since you loaded it. Please reload to review changes.' }));
-                    return;
-                  }
-                } catch {}
-              }
-
-              const validation = validatePostFrontmatter(frontmatter);
-              if (!validation.success) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: `Validation error: ${validation.errors?.join('; ')}` }));
-                return;
-              }
-
-              const finalContent = `---\n${yaml.dump(frontmatter, { lineWidth: -1 }).trim()}\n---\n\n${bodyContent.trimStart()}`;
-              await atomicWriteFile(targetFilePath, finalContent);
-              // If editing an existing post and renamed, remove previous file cleanly
-              if (oldRelPath && typeof oldRelPath === 'string') {
-                const normOld = path.normalize(oldRelPath).replace(/\\/g, '/');
-                if (normOld.toLowerCase().startsWith('blogs/standalone/') || normOld.toLowerCase().startsWith('blogs/series/')) {
-                  const oldAbs = path.resolve(process.cwd(), normOld);
-                  if (fs.existsSync(oldAbs) && oldAbs !== targetFilePath) {
-                    try { fs.unlinkSync(oldAbs); } catch {}
-                  }
-                }
-              }
-
-              // Synchronize seriesTotal across all files in this series folder
-              if (type === 'series') {
-                try {
-                  const siblingFiles = fs.readdirSync(targetDir).filter((f) => /\.(md|mdx)$/i.test(f));
-                  for (const sib of siblingFiles) {
-                    const sibPath = path.resolve(targetDir, sib);
-                    if (sibPath === targetFilePath) continue;
-                    const sibRaw = fs.readFileSync(sibPath, 'utf-8');
-                    const sibFmMatch = sibRaw.match(frontmatterRegex);
-                    if (sibFmMatch) {
-                      const sibFm = yaml.load(sibFmMatch[1]);
-                      if (sibFm && typeof sibFm === 'object') {
-                        if (sibFm.seriesTotal !== totalEpNum) {
-                          sibFm.seriesTotal = totalEpNum;
-                          const sibBody = sibRaw.slice(sibFmMatch[0].length);
-                          const newSibContent = `---\n${yaml.dump(sibFm, { lineWidth: -1 }).trim()}\n---\n\n${sibBody.trimStart()}`;
-                          fs.writeFileSync(sibPath, newSibContent, 'utf-8');
-                        }
-                      }
-                    }
-                  }
-                } catch {}
-              }
-
-              const relFilePath = `${relDir}/${cleanFilename}`;
-              const rawBase = cleanFilename.replace(/\.(md|mdx)$/i, '');
-              const fileSlug = githubSlug(rawBase);
-              const postSlug = type === 'series'
-                ? `series/${githubSlug(cleanSeries)}/${fileSlug}`
-                : `standalone/${fileSlug}`;
-
-              // On-device neural TTS engine reads live in the browser on demand - zero build-time audio generation
-              // Invalidate route cache so Astro dev server matches new slug immediately without 404
-              await invalidateBlogRoutes();
-
-              res.writeHead(200, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({
-                success: true,
-                message: type === 'series'
-                  ? `Stored in ${relDir}/${cleanFilename} (Series: "${cleanSeries}", Part ${episodeNum} of ${frontmatter.seriesTotal})`
-                  : `Stored in ${relDir}/${cleanFilename}`,
-                filePath: relFilePath,
-                postSlug: postSlug,
-                url: currentBase ? `${currentBase}/blog/${postSlug}` : `/blog/${postSlug}`,
-                series: cleanSeries,
-                episode: episodeNum,
-                totalEpisodes: frontmatter.seriesTotal,
-                audioGenerated: !!audioMeta,
-                hasSubtitles: !!(audioMeta?.blocks && audioMeta.blocks.length > 0),
-                mtime: fs.existsSync(targetFilePath) ? fs.statSync(targetFilePath).mtimeMs : undefined,
-              }));
+              res.end(JSON.stringify(result.payload));
             } catch (err) {
-              res.writeHead(500, { 'Content-Type': 'application/json' });
+              if (!res.headersSent) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+              }
               res.end(JSON.stringify({ error: err.message }));
             }
           });
@@ -1004,6 +785,277 @@ function profileDevMiddleware() {
           res.writeHead(405, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Method not allowed' }));
         }
+      });
+
+      // Dev-only Bulk Import endpoints (discover, fetch-post, commit, undo)
+      registerApi('/api/import/discover', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        const contentType = String(req.headers['content-type'] || '');
+        const isMultipart = contentType.toLowerCase().includes('multipart/form-data');
+        const maxReqBytes = isMultipart ? 52 * 1024 * 1024 : 16 * 1024 * 1024;
+        const chunks = [];
+        let totalBytes = 0;
+        let rejected = false;
+
+        req.on('data', (chunk) => {
+          if (rejected) return;
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          totalBytes += buf.length;
+          if (totalBytes > maxReqBytes) {
+            rejected = true;
+            res.writeHead(413, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                error: isMultipart ? 'Upload exceeds 50MB limit' : 'Saved HTML exceeds 10MB limit',
+              })
+            );
+            req.destroy();
+            return;
+          }
+          chunks.push(buf);
+        });
+
+        req.on('end', async () => {
+          if (rejected) return;
+          const abortController = new AbortController();
+          const onClose = () => {
+            if (!res.writableEnded) {
+              abortController.abort();
+            }
+          };
+          res.on('close', onClose);
+
+          try {
+            const importModPath = path.resolve(process.cwd(), 'src', 'lib', 'import', 'index.ts');
+            const { discoverImportSource, extractMultipartFile } = await server.ssrLoadModule(importModPath);
+
+            let urlStr = '';
+            let zipBuffer;
+            let zipFilename = '';
+            let savedHtml = '';
+            let savedHtmlFilename = '';
+            let rightsConfirmed = false;
+
+            if (isMultipart) {
+              const rawBody = Buffer.concat(chunks);
+              const extracted = extractMultipartFile(rawBody, contentType);
+              if (!extracted) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: 'Missing ZIP file in multipart upload' }));
+                return;
+              }
+              zipBuffer = extracted.buffer;
+              zipFilename = extracted.filename;
+            } else {
+              const parsed = JSON.parse(Buffer.concat(chunks).toString('utf-8') || '{}');
+              urlStr = typeof parsed.url === 'string' ? parsed.url.trim() : '';
+              savedHtml = typeof parsed.html === 'string' ? parsed.html : '';
+              savedHtmlFilename =
+                typeof parsed.savedHtmlFilename === 'string' ? parsed.savedHtmlFilename.trim() : '';
+              rightsConfirmed = parsed.rightsConfirmed === true;
+              if (!urlStr && !savedHtml) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: 'Missing url or saved HTML parameter' }));
+                return;
+              }
+            }
+
+            res.writeHead(200, {
+              'Content-Type': 'application/x-ndjson; charset=utf-8',
+              'Cache-Control': 'no-cache, no-transform',
+              'X-Accel-Buffering': 'no',
+            });
+
+            const emit = (ev) => {
+              if (!res.writableEnded && !abortController.signal.aborted) {
+                res.write(JSON.stringify(ev) + '\n');
+              }
+            };
+
+            try {
+              await discoverImportSource({
+                url: urlStr || undefined,
+                zipBuffer,
+                zipFilename: zipFilename || undefined,
+                html: savedHtml || undefined,
+                savedHtmlFilename: savedHtmlFilename || undefined,
+                rightsConfirmed,
+                emit,
+                signal: abortController.signal,
+              });
+            } catch (err) {
+              if (!abortController.signal.aborted) {
+                emit({ type: 'error', message: err?.message || 'Discovery failed' });
+              }
+            }
+
+            if (!res.writableEnded) {
+              res.end();
+            }
+          } catch (err) {
+            if (!res.headersSent) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: err?.message || 'Invalid discover request' }));
+            } else if (!res.writableEnded) {
+              res.write(JSON.stringify({ type: 'error', message: err?.message || 'Discovery error' }) + '\n');
+              res.end();
+            }
+          } finally {
+            res.off('close', onClose);
+          }
+        });
+      });
+
+      registerApi('/api/import/fetch-post', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        let rejected = false;
+        req.on('data', (chunk) => {
+          if (rejected) return;
+          body += chunk;
+          if (body.length > 15 * 1024 * 1024) {
+            rejected = true;
+            res.writeHead(413, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Payload too large' }));
+            req.destroy();
+          }
+        });
+        req.on('end', async () => {
+          if (rejected) return;
+          try {
+            const payload = JSON.parse(body || '{}');
+            const importModPath = path.resolve(process.cwd(), 'src', 'lib', 'import', 'index.ts');
+            const { fetchAndConvertPost } = await server.ssrLoadModule(importModPath);
+            const result = await fetchAndConvertPost(payload);
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: true, ...result }));
+          } catch (err) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: err?.message || 'Failed to fetch post' }));
+          }
+        });
+      });
+
+      registerApi('/api/import/commit', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        let rejected = false;
+        req.on('data', (chunk) => {
+          if (rejected) return;
+          body += chunk;
+          if (body.length > 50 * 1024 * 1024) {
+            rejected = true;
+            res.writeHead(413, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Commit payload too large' }));
+            req.destroy();
+          }
+        });
+        req.on('end', async () => {
+          if (rejected) return;
+          const abortController = new AbortController();
+          const onClose = () => {
+            if (!res.writableEnded) {
+              abortController.abort();
+            }
+          };
+          res.on('close', onClose);
+
+          try {
+            const { items, options } = JSON.parse(body || '{}');
+            if (!Array.isArray(items) || items.length === 0) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'No items selected to import' }));
+              return;
+            }
+            if (!options?.rightsConfirmed) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'Rights confirmation is required before importing' }));
+              return;
+            }
+
+            res.writeHead(200, {
+              'Content-Type': 'application/x-ndjson; charset=utf-8',
+              'Cache-Control': 'no-cache, no-transform',
+              'X-Accel-Buffering': 'no',
+            });
+
+            const importModPath = path.resolve(process.cwd(), 'src', 'lib', 'import', 'index.ts');
+            const { commitImport } = await server.ssrLoadModule(importModPath);
+
+            const emit = (ev) => {
+              if (!res.writableEnded && !abortController.signal.aborted) {
+                res.write(JSON.stringify(ev) + '\n');
+              }
+            };
+
+            await commitImport({
+              items,
+              options,
+              emit,
+              cwd: process.cwd(),
+              currentBase,
+              onAfterSave: invalidateBlogRoutes,
+              signal: abortController.signal,
+            });
+
+            if (!res.writableEnded) {
+              res.end();
+            }
+          } catch (err) {
+            if (!res.headersSent) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: err?.message || 'Commit failed' }));
+            } else if (!res.writableEnded) {
+              res.write(JSON.stringify({ type: 'item-error', id: 'batch', success: false, error: err?.message || 'Commit error' }) + '\n');
+              res.end();
+            }
+          } finally {
+            res.off('close', onClose);
+          }
+        });
+      });
+
+      registerApi('/api/import/undo', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', async () => {
+          try {
+            const { id } = JSON.parse(body || '{}');
+            if (!id || typeof id !== 'string') {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'Missing import id' }));
+              return;
+            }
+            const importModPath = path.resolve(process.cwd(), 'src', 'lib', 'import', 'index.ts');
+            const { undoImport } = await server.ssrLoadModule(importModPath);
+            const result = await undoImport(id, {
+              cwd: process.cwd(),
+              onAfterUndo: invalidateBlogRoutes,
+            });
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(result));
+          } catch (err) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: err?.message || 'Undo failed' }));
+          }
+        });
       });
       registerApi('/api/bootstrap-starter-post', async (req, res) => {
         if (req.method === 'POST') {
@@ -1047,16 +1099,22 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
 
             await invalidateBlogRoutes();
 
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({
+            const starterPayload = JSON.stringify({
               success: true,
               message: 'Starter draft created successfully at Blogs/standalone/first-article.md!',
               relPath: 'Blogs/standalone/first-article.md',
               slug: 'standalone/first-article',
               title: 'Welcome to Pomegranate',
-            }));
+            });
+
+            if (!res.headersSent) {
+              res.writeHead(200, { 'Content-Type': 'application/json' });
+            }
+            res.end(starterPayload);
           } catch (err) {
-            res.writeHead(500, { 'Content-Type': 'application/json' });
+            if (!res.headersSent) {
+              res.writeHead(500, { 'Content-Type': 'application/json' });
+            }
             res.end(JSON.stringify({ error: err.message || 'Failed to create starter article' }));
           }
         } else {
@@ -1871,7 +1929,7 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
         if (req.method === 'POST') {
           let body = '';
           req.on('data', (chunk) => { body += chunk; });
-          req.on('end', () => {
+          req.on('end', async () => {
             try {
               const { target, url } = JSON.parse(body || '{}');
               if (!target || !['vercel', 'netlify', 'cloudflare'].includes(target)) {
@@ -2281,6 +2339,20 @@ export default defineConfig({
           '**/blogs/**',
           '**/.trash/**',
           '**/.git/**',
+          '**/.tmp*/**',
+          '**/.tmp*',
+          '**/tmp/**',
+          '**/.chrome*/**',
+          '**/*chrome*/**',
+          '**/.cdp*/**',
+          '**/*cdp*/**',
+          '**/.tesseract-cache/**',
+          '**/.pomegranate/**',
+          '**/.blogly/**',
+          '**/test-results/**',
+          '**/playwright-report/**',
+          '**/*.tmp',
+          '**/*.log',
           (filePath) => {
             const normalized = String(filePath || '').replace(/\\/g, '/');
             return (
@@ -2293,7 +2365,19 @@ export default defineConfig({
               normalized.endsWith('/profile.json') ||
               normalized === 'profile.json' ||
               normalized.includes('/.astro/') ||
-              normalized.startsWith('.astro/')
+              normalized.startsWith('.astro/') ||
+              normalized.includes('/.tmp') ||
+              normalized.startsWith('.tmp') ||
+              normalized.includes('/tmp/') ||
+              normalized.includes('chrome') ||
+              normalized.includes('cdp') ||
+              normalized.includes('.tesseract-cache') ||
+              normalized.includes('.pomegranate') ||
+              normalized.includes('.blogly') ||
+              normalized.includes('test-results') ||
+              normalized.includes('playwright-report') ||
+              normalized.endsWith('.tmp') ||
+              normalized.endsWith('.log')
             );
           },
         ],

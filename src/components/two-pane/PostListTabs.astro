@@ -37,15 +37,7 @@ const seriesEnabled = isSectionEnabled(siteConfig, 'series');
 const showBothTabs = standaloneEnabled && seriesEnabled;
 ---
 
-<nav aria-label="Posts catalogue" class="relative bg-surface-container-low border border-outline-variant rounded-none font-mono text-[12px] flex flex-col h-auto max-h-[calc(100vh-13.5rem)]">
-  <!-- HUD Box Corner Frame -->
-  <div class="hud-frame pointer-events-none z-20" aria-hidden="true">
-    <span class="hud-corner hud-corner-tl text-primary"></span>
-    <span class="hud-corner hud-corner-tr text-primary"></span>
-    <span class="hud-corner hud-corner-bl text-primary"></span>
-    <span class="hud-corner hud-corner-br text-primary"></span>
-  </div>
-
+<nav aria-label="Posts catalogue" class="relative bg-surface-container-low border border-outline-variant rounded-xl font-mono text-[12px] flex flex-col h-auto max-h-[calc(100vh-13.5rem)]">
   <!-- Tab Control Header -->
   {showBothTabs ? (
     <div role="tablist" aria-label="Catalogue sections" class="flex items-center border-b border-outline-variant/60 bg-surface/40 p-1 gap-1 shrink-0">
@@ -56,7 +48,7 @@ const showBothTabs = standaloneEnabled && seriesEnabled;
         aria-selected="true"
         aria-controls="panel-standalone"
         tabindex="0"
-        class="tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-none transition-colors cursor-pointer"
+        class="tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-lg transition-colors cursor-pointer"
       >
         [ Standalone ({standalonePosts.length}) ]
       </button>
@@ -67,7 +59,7 @@ const showBothTabs = standaloneEnabled && seriesEnabled;
         aria-selected="false"
         aria-controls="panel-series"
         tabindex="-1"
-        class="tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-none transition-colors cursor-pointer"
+        class="tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-lg transition-colors cursor-pointer"
       >
         [ Series ({seriesMap.size}) ]
       </button>
@@ -110,7 +102,7 @@ const showBothTabs = standaloneEnabled && seriesEnabled;
                 href={getRelativePath(`/blog/${slug}`)}
                 data-slug={slug}
                 aria-current={isActive ? 'page' : undefined}
-                class={`post-card group relative block p-2 border transition-colors rounded-none ${
+                class={`post-card group relative block p-2 border transition-colors rounded-lg ${
                   isActive
                     ? 'bg-surface-container border-primary text-primary'
                     : 'bg-surface/50 border-outline-variant/60 text-on-surface hover:border-outline hover:bg-surface-container-low'
@@ -158,7 +150,7 @@ const showBothTabs = standaloneEnabled && seriesEnabled;
           </div>
         ) : (
         Array.from(seriesMap.entries()).map(([seriesName, posts]) => (
-          <div class="border border-outline-variant/50 p-2 bg-surface/30 rounded-none space-y-1.5">
+          <div class="border border-outline-variant/50 p-2 bg-surface/30 rounded-xl space-y-1.5">
             <div class="flex items-center justify-between text-[11px] font-bold text-primary pb-1 border-b border-outline-variant/40">
               <span class="truncate"># {seriesName}</span>
               <span class="text-[10px] text-outline">[{posts.length} parts]</span>
@@ -174,7 +166,7 @@ const showBothTabs = standaloneEnabled && seriesEnabled;
                     href={getRelativePath(`/blog/${slug}`)}
                     data-slug={slug}
                     aria-current={isActive ? 'page' : undefined}
-                    class={`post-card group relative block p-1.5 border transition-colors rounded-none ${
+                    class={`post-card group relative block p-1.5 border transition-colors rounded-lg ${
                       isActive
                         ? 'bg-surface-container border-primary text-primary'
                         : 'bg-surface/50 border-outline-variant/40 text-on-surface hover:border-outline hover:bg-surface-container-low'
@@ -215,17 +207,17 @@ const showBothTabs = standaloneEnabled && seriesEnabled;
   <!-- Keyboard-Hint Footer Line -->
   <div class="p-2 border-t border-outline-variant/60 bg-surface/40 text-[10px] text-outline font-mono flex items-center justify-between shrink-0 select-none">
     <span>
-      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-none">j</kbd>
+      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-md">j</kbd>
       /
-      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-none">k</kbd>
+      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-md">k</kbd>
       navigate
     </span>
     <span>
-      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-none">/</kbd>
+      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-md">/</kbd>
       search
     </span>
     <span>
-      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-none">Alt+R</kbd>
+      <kbd class="px-1 py-0.2 bg-surface-container border border-outline-variant text-primary rounded-md">Alt+R</kbd>
       comfort
     </span>
   </div>
@@ -244,11 +236,11 @@ const showBothTabs = standaloneEnabled && seriesEnabled;
       if (target === 'series') {
         seriesBtn.setAttribute('aria-selected', 'true');
         seriesBtn.setAttribute('tabindex', '0');
-        seriesBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-none transition-colors cursor-pointer';
+        seriesBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-lg transition-colors cursor-pointer';
 
         standaloneBtn.setAttribute('aria-selected', 'false');
         standaloneBtn.setAttribute('tabindex', '-1');
-        standaloneBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-none transition-colors cursor-pointer';
+        standaloneBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-lg transition-colors cursor-pointer';
 
         seriesPanel.classList.remove('hidden');
         standalonePanel.classList.add('hidden');
@@ -258,11 +250,11 @@ const showBothTabs = standaloneEnabled && seriesEnabled;
       } else {
         standaloneBtn.setAttribute('aria-selected', 'true');
         standaloneBtn.setAttribute('tabindex', '0');
-        standaloneBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-none transition-colors cursor-pointer';
+        standaloneBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-bold text-primary bg-surface-container border border-outline-variant rounded-lg transition-colors cursor-pointer';
 
         seriesBtn.setAttribute('aria-selected', 'false');
         seriesBtn.setAttribute('tabindex', '-1');
-        seriesBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-none transition-colors cursor-pointer';
+        seriesBtn.className = 'tab-btn flex-1 py-1.5 px-2.5 text-center text-[11px] font-medium text-on-surface-variant hover:text-primary bg-transparent border border-transparent rounded-lg transition-colors cursor-pointer';
 
         standalonePanel.classList.remove('hidden');
         seriesPanel.classList.add('hidden');

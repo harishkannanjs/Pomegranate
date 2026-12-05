@@ -1,0 +1,159 @@
+---
+/**
+ * DestroyBlogButton.astro
+ *
+ * Compact reader tool button embedded in the article toolbar.
+ * Powers Hugo Duprez / Sprite Fusion's viral "Destroy This Website" arcade sandbox game.
+ * Dynamically passes the active article's full URL to Sprite Fusion so readers can
+ * blast away and interactively destroy the current blog page in a retro game overlay.
+ */
+import { siteConfig, getRelativePath } from '@/site.config';
+
+interface Props {
+  postSlug?: string;
+  postUrl?: string;
+}
+
+const { postSlug, postUrl } = Astro.props;
+
+// 1. Resolve author's public site base URL (handling placeholder replacements)
+let rawBase = (siteConfig.siteUrl || 'https://pomegranate.sh').trim();
+if (!/^https?:\/\//i.test(rawBase)) {
+  rawBase = `https://${rawBase}`;
+}
+
+if (rawBase.includes('username.github.io') && siteConfig.githubUsername) {
+  rawBase = rawBase.replace('username.github.io', `${siteConfig.githubUsername}.github.io`);
+}
+
+// 2. Determine target blog article URL
+let targetBlogUrl = postUrl;
+if (!targetBlogUrl) {
+  try {
+    const baseParsed = new URL(rawBase);
+    const origin = baseParsed.origin;
+    const basePath = baseParsed.pathname.replace(/\/+$/, '');
+    const relativePath = postSlug
+      ? getRelativePath(`/blog/${postSlug}`)
+      : (Astro.url?.pathname || '/blog');
+    let finalPath = relativePath.startsWith('/') ? relativePath : `/${relativePath}`;
+    if (basePath && basePath !== '/' && !finalPath.startsWith(basePath)) {
+      finalPath = `${basePath}${finalPath}`;
+    }
+    targetBlogUrl = `${origin}${finalPath}`;
+  } catch {
+    targetBlogUrl = rawBase;
+  }
+}
+
+const initialUrl = `https://destroy.spritefusion.com/?from=badge&url=${encodeURIComponent(targetBlogUrl)}`;
+---
+
+<div class="relative group inline-flex" id="destroy-blog-container">
+  <!-- Small Button matching Reader Tools (w-7 h-7) -->
+  <a
+    id="destroy-blog-btn"
+    href={initialUrl}
+    data-blog-url={targetBlogUrl}
+    target="_blank"
+    rel="noopener noreferrer"
+    class="flex items-center justify-center w-7 h-7 rounded-full transition-colors text-on-surface-variant hover:text-red-400 hover:bg-surface-container cursor-pointer select-none"
+    title="Destroy this blog"
+    aria-label="Destroy this blog"
+  >
+    <!-- Retro Arcade Bomb / Laser Blaster Destruction Icon -->
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      class="w-3.5 h-3.5 transition-transform group-hover:scale-110 group-hover:rotate-6 text-red-400/90"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="13" r="7"></circle>
+      <path d="M16 8L19 5"></path>
+      <path d="M19 2C20.66 2 22 3.34 22 5"></path>
+      <circle cx="9" cy="11" r="1" fill="currentColor"></circle>
+    </svg>
+  </a>
+
+  <!-- Floating Hover Description Tooltip -->
+  <span
+    id="destroy-blog-tooltip"
+    class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
+  >
+    Destroy this blog
+  </span>
+</div>
+
+<script is:inline>
+  (function () {
+    function initDestroyBlog() {
+      const container = document.getElementById('destroy-blog-container');
+      const btn = document.getElementById('destroy-blog-btn');
+
+      // 1. Check feature toggle preferences from localStorage
+      try {
+        const savedFeatures =
+          localStorage.getItem('pomegranate_features') || localStorage.getItem('blogly_features');
+        if (savedFeatures && container) {
+          const parsed = JSON.parse(savedFeatures);
+          if (parsed.destroyBlog === false || parsed.destroyPage === false) {
+            container.style.display = 'none';
+            return;
+          } else {
+            container.style.display = '';
+          }
+        }
+      } catch {}
+
+      // 2. Dynamically bind active blog post URL to the Sprite Fusion badge link
+      if (btn) {
+        function updateUrl() {
+          try {
+            const fallbackBlogUrl = btn.getAttribute('data-blog-url') || '';
+            let currentBlogUrl = window.location.href;
+
+            const isLocalhost =
+              !window.location.hostname ||
+              window.location.hostname === 'localhost' ||
+              window.location.hostname === '127.0.0.1';
+
+            if (isLocalhost && fallbackBlogUrl) {
+              try {
+                const parsed = new URL(fallbackBlogUrl);
+                const basePath = parsed.pathname.replace(/\/blog(?:\/.*)?$/, '');
+                const localPath = window.location.pathname;
+                const finalPath = basePath && !localPath.startsWith(basePath)
+                  ? `${basePath}${localPath}`
+                  : localPath;
+                currentBlogUrl = `${parsed.origin}${finalPath}`;
+              } catch {
+                currentBlogUrl = fallbackBlogUrl;
+              }
+            }
+
+            if (currentBlogUrl) {
+              btn.href =
+                'https://destroy.spritefusion.com/?from=badge&url=' +
+                encodeURIComponent(currentBlogUrl);
+            }
+          } catch {}
+        }
+
+        updateUrl();
+        btn.addEventListener('click', updateUrl);
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initDestroyBlog);
+    } else {
+      initDestroyBlog();
+    }
+    document.addEventListener('astro:page-load', initDestroyBlog);
+  })();
+</script>

@@ -84,6 +84,47 @@ function isElementVisible(el: HTMLElement): boolean {
   return true;
 }
 
+function isExcludedTextParent(parent: HTMLElement): boolean {
+  return Boolean(
+    parent.tagName === 'PRE' ||
+      parent.closest('pre') ||
+      parent.closest('.expressive-code') ||
+      parent.closest('.speech-line-controls') ||
+      parent.closest('.heading-anchor') ||
+      parent.closest('.katex') ||
+      parent.closest('button') ||
+      parent.closest('svg') ||
+      parent.closest('[hidden]') ||
+      parent.closest('[aria-hidden="true"]')
+  );
+}
+
+function extractReadableText(el: HTMLElement): string {
+  if (typeof document === 'undefined') {
+    return el.textContent?.trim() || '';
+  }
+
+  const showText = typeof NodeFilter !== 'undefined' ? NodeFilter.SHOW_TEXT : 4;
+  const filterReject = typeof NodeFilter !== 'undefined' ? NodeFilter.FILTER_REJECT : 2;
+  const filterAccept = typeof NodeFilter !== 'undefined' ? NodeFilter.FILTER_ACCEPT : 1;
+
+  const walker = document.createTreeWalker(el, showText, {
+    acceptNode: (node) => {
+      const parent = node.parentElement;
+      if (!parent || isExcludedTextParent(parent)) return filterReject;
+      return filterAccept;
+    },
+  });
+
+  const parts: string[] = [];
+  let currentNode: Node | null = walker.nextNode();
+  while (currentNode) {
+    if (currentNode.nodeValue) parts.push(currentNode.nodeValue);
+    currentNode = walker.nextNode();
+  }
+  return parts.join('').replace(/\s+/g, ' ').trim();
+}
+
 function extractWordRanges(el: HTMLElement): Range[] {
   const ranges: Range[] = [];
   if (typeof document === 'undefined') return ranges;
@@ -96,15 +137,7 @@ function extractWordRanges(el: HTMLElement): Range[] {
     acceptNode: (node) => {
       const parent = node.parentElement;
       if (!parent) return filterReject;
-      if (
-        parent.tagName === 'PRE' ||
-        parent.tagName === 'CODE' ||
-        parent.closest('pre') ||
-        parent.closest('.expressive-code') ||
-        parent.closest('.heading-anchor') ||
-        parent.closest('button') ||
-        parent.closest('svg')
-      ) {
+      if (isExcludedTextParent(parent)) {
         return filterReject;
       }
       return filterAccept;
@@ -147,7 +180,7 @@ export function extractArticleReadableBlocks(articleEl: HTMLElement): ArticleBlo
 
   let titleText = '';
   if (titleEl && isElementVisible(titleEl)) {
-    titleText = titleEl.textContent?.trim() || '';
+    titleText = extractReadableText(titleEl);
     if (titleText.length > 0) {
       blocks.push({
         id: `block-${blockCounter++}`,
@@ -319,7 +352,7 @@ export function extractArticleReadableBlocks(articleEl: HTMLElement): ArticleBlo
 
     // Standard prose tags: P, H1-H6, BLOCKQUOTE, LI
     seenElements.add(el);
-    const rawText = el.textContent?.trim() || '';
+    const rawText = extractReadableText(el);
     if (rawText.length === 0) continue;
 
     let blockType: ArticleBlock['blockType'] = 'paragraph';

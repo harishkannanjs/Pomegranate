@@ -9,11 +9,17 @@ export interface WorkerInitMessage {
   manifestUrl?: string;
 }
 
+export interface WorkerSetVoiceMessage {
+  type: 'set_voice';
+  voice: string;
+}
+
 export interface WorkerSynthesizeMessage {
   type: 'synthesize';
   id: string;
   text: string;
   lang: string;
+  voice?: string;
 }
 
 export interface WorkerAbortMessage {
@@ -27,12 +33,53 @@ export interface WorkerDisposeMessage {
 
 export type WorkerInboundMessage =
   | WorkerInitMessage
+  | WorkerSetVoiceMessage
   | WorkerSynthesizeMessage
   | WorkerAbortMessage
   | WorkerDisposeMessage;
 
+export interface VoiceProfile {
+  id: string;
+  name: string;
+  baseF0: number;
+  carrierFreq: number;
+  formantGain: number;
+}
+
+export const WORKER_VOICE_PROFILES: Record<string, VoiceProfile> = {
+  baritone: {
+    id: 'baritone',
+    name: 'Warm Baritone',
+    baseF0: 108,
+    carrierFreq: 180,
+    formantGain: 0.055,
+  },
+  alto: {
+    id: 'alto',
+    name: 'Crisp Alto',
+    baseF0: 205,
+    carrierFreq: 310,
+    formantGain: 0.045,
+  },
+  british: {
+    id: 'british',
+    name: 'British Accent',
+    baseF0: 135,
+    carrierFreq: 220,
+    formantGain: 0.05,
+  },
+  tenor: {
+    id: 'tenor',
+    name: 'Natural Tenor',
+    baseF0: 138,
+    carrierFreq: 220,
+    formantGain: 0.05,
+  },
+};
+
 let isReady = false;
 let currentAbortId: string | null = null;
+let currentVoice = 'baritone';
 
 export function handleWorkerMessage(
   data: WorkerInboundMessage,
@@ -50,6 +97,13 @@ export function handleWorkerMessage(
       break;
     }
 
+    case 'set_voice': {
+      if (data.voice && WORKER_VOICE_PROFILES[data.voice]) {
+        currentVoice = data.voice;
+      }
+      break;
+    }
+
     case 'synthesize': {
       if (!isReady) {
         postReply({
@@ -64,6 +118,8 @@ export function handleWorkerMessage(
       const text = data.text;
       const words = text.trim().split(/\s+/).filter(Boolean);
       const sampleRate = 24000;
+      const voiceToUse = (data.voice && WORKER_VOICE_PROFILES[data.voice]) ? data.voice : currentVoice;
+      const profile = WORKER_VOICE_PROFILES[voiceToUse] || WORKER_VOICE_PROFILES.baritone;
 
       // Realistic speech synthesis calculation:
       // Approx 150-180 words per minute => ~0.35s per word
@@ -71,10 +127,10 @@ export function handleWorkerMessage(
       const totalSamples = Math.floor(durationSec * sampleRate);
       const pcm = new Float32Array(totalSamples);
 
-      // Simple carrier envelope for synthetic audio buffer
+      // Simple carrier envelope for synthetic audio buffer modulated by profile
       for (let i = 0; i < totalSamples; i++) {
         const t = i / sampleRate;
-        pcm[i] = Math.sin(2 * Math.PI * 220 * t) * 0.05 * Math.sin((Math.PI * i) / totalSamples);
+        pcm[i] = Math.sin(2 * Math.PI * profile.carrierFreq * t) * profile.formantGain * Math.sin((Math.PI * i) / totalSamples);
       }
 
       // Exact word times mapped across chunk duration

@@ -156,8 +156,10 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     // Critical: Post Management buttons must not be choked by stopPropagation
     expect(result).not.toContain('stopPropagation');
 
-    // Author Profile Details
-    expect(result).toContain('data-action="save-author-profile"');
+    // Floating Action Dock replaces individual section save buttons
+    expect(result).toContain('id="settings-floating-dock"');
+    expect(result).toContain('id="dock-save-btn"');
+    expect(result).toContain('id="dock-discard-btn"');
 
     // Appearance & Theming
     expect(result).toContain('data-action="rerun-wizard"');
@@ -168,14 +170,11 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(result).toContain('post-subtab-standalone');
     expect(result).toContain('post-subtab-series');
 
-    // Multi-Target Deploy CTAs & Targets
+    // Multi-Target Deploy CTAs
     expect(result).toContain('data-action="enable-pages"');
     expect(result).toContain('data-action="deploy-vercel"');
-    expect(result).toContain('data-action="save-target-vercel"');
     expect(result).toContain('data-action="deploy-netlify"');
-    expect(result).toContain('data-action="save-target-netlify"');
     expect(result).toContain('data-action="deploy-cloudflare"');
-    expect(result).toContain('data-action="save-target-cloudflare"');
 
     // Advanced & Key tools
     expect(result).toContain('data-action="export-site-zip"');
@@ -206,7 +205,7 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(fileUploadSource).toContain('data-action="save-post"');
     expect(fileUploadSource).toContain('data-action="open-git-push-modal"');
 
-    // 2. Save post flow changes code locally, saves piper audio, and triggers rich floating toast
+    // 2. Save post flow changes code locally and triggers rich floating toast
     expect(fileUploadSource).toContain('showUploadToast');
     expect(fileUploadSource).toContain(
       'Post saved • Audio generated (64kbps mono) • Live synchronized'
@@ -330,5 +329,24 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(settingsSource).toContain("'prof-author-name'");
     expect(settingsSource).toContain('handleAvatarUpload');
     expect(settingsSource).toContain('if (nameInp && nameInp.value) p.author = nameInp.value;');
+  });
+
+  it('guarantees /api/upload-blog does not reference undeclared audioMeta and guards against ERR_HTTP_HEADERS_SENT', () => {
+    const astroConfigSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'astro.config.mjs'),
+      'utf-8'
+    );
+
+    // audioMeta was removed when neural TTS moved to on-device; ensure no dangling references remain
+    expect(astroConfigSource).not.toContain('audioMeta');
+
+    // Ensure /api/upload-blog checks headersSent before writeHead on error
+    const uploadApiMatch = astroConfigSource.match(
+      /registerApi\('\/api\/upload-blog'[\s\S]*?registerApi\('/
+    );
+    expect(uploadApiMatch).not.toBeNull();
+    const uploadApiCode = uploadApiMatch![0];
+    expect(uploadApiCode).toContain('!res.headersSent');
+    expect(uploadApiCode).not.toContain('audioMeta');
   });
 });

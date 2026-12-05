@@ -44,7 +44,12 @@ export function deriveHomeConfig(rawProfile: Record<string, unknown> = {}): Home
     if (existingHome?.social && typeof existingHome.social[platform] === 'object' && existingHome.social[platform] !== null) {
       const existingItem = existingHome.social[platform];
       social[platform] = {
-        enabled: Boolean(existingItem.enabled),
+        enabled:
+          existingItem.enabled !== undefined
+            ? Boolean(existingItem.enabled)
+            : Boolean(
+                typeof existingItem.value === 'string' && existingItem.value.trim().length > 0
+              ),
         value: typeof existingItem.value === 'string' ? existingItem.value : '',
       };
     } else {

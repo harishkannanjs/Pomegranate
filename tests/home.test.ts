@@ -1,59 +1,77 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, it, expect } from 'vitest';
 import IndexPage from '../src/pages/index.astro';
 
-describe('Homepage Smoke Test', () => {
-  it('builds and renders the homepage buffer correctly', async () => {
+describe('Homepage Centered Single-Column Feed', () => {
+  it('builds and renders the centered single-column feed structure correctly', async () => {
     const container = await AstroContainer.create();
     const result = await container.renderToString(IndexPage);
 
     expect(result).toBeDefined();
-    // Verify that the latest blog section is present
-    expect(result).toContain('Latest Blog');
-    // Supports clean empty state ("No posts published in this buffer yet") or populated articles
-    const hasPosts = result.includes('<article');
-    if (hasPosts) {
-      expect(result).toMatch(/<article\s+/);
-    } else {
-      expect(result).toContain('No posts published in this buffer yet.');
-    }
+
+    // 1. Centered column container
+    expect(result).toContain('class="col"');
+
+    // 2. Header inside column with brand and controls
+    expect(result).toContain('class="top"');
     expect(result).toContain('pomegranate_');
+    expect(result).toContain('id="topright"');
+    expect(result).toContain('id="theme-toggle-btn"');
+    expect(result).toContain('id="theme-toggle"');
+    expect(result).toContain('id="theme-carousel-container"');
+
+    // Verify order: theme-toggle-btn before theme-toggle
+    const themeIdx = result.indexOf('id="theme-toggle-btn"');
+    const modeIdx = result.indexOf('id="theme-toggle"');
+    expect(themeIdx).toBeGreaterThan(-1);
+    expect(modeIdx).toBeGreaterThan(-1);
+    expect(themeIdx).toBeLessThan(modeIdx);
+
+    // 3. Title row with Articles h1 and stat pills
+    expect(result).toContain('<h1>Articles</h1>');
+    expect(result).toContain('id="stats"');
+    expect(result).toMatch(/\d+<\/b>\s*articles/);
+
+    // 4. Tab and Filter row
+    expect(result).toContain('id="bar"');
+    expect(result).toContain('Latest');
+    expect(result).toContain('id="filtbtn"');
+    expect(result).toContain('id="panel"');
+
+    // 5. Post feed list
+    expect(result).toContain('id="list"');
+    const hasPosts = result.includes('class="post"');
+    if (hasPosts) {
+      expect(result).toMatch(/<li class="post">/);
+      expect(result).toMatch(/<article>/);
+      expect(result).toContain('class="ex"');
+      expect(result).toContain('class="meta"');
+      expect(result).toMatch(/<time datetime=/);
+      expect(result).toContain('min read');
+    } else {
+      expect(result).toContain('No articles match these filters.');
+    }
+
+    // 6. Progressive enhancement fallback
+    expect(result).toContain('<noscript>');
+    expect(result).toContain('All Articles');
+
+    // 7. Data islands for offline / client interaction
+    expect(result).toContain('id="feed-data"');
   });
 
-  it('renders two-pane master-detail architecture matching the specification', async () => {
+  it('verifies two-pane master-detail architecture is completely replaced', async () => {
     const container = await AstroContainer.create();
     const result = await container.renderToString(IndexPage);
 
-    // 1. Left Column: Persisted Shell with Author Box and Catalogue Tabs
-    expect(result).toContain('id="two-pane-left-column"');
-    expect(result).toMatch(
-      /data-astro-transition-persist="two-pane-left-column"|transition:persist="two-pane-left-column"/
-    );
-    expect(result).toContain('Articles');
-    expect(result).toContain('Series');
-    expect(result).toContain('Words');
-    expect(result).toContain('id="tab-btn-standalone"');
-    expect(result).toContain('id="tab-btn-series"');
-
-    // 2. Main Reader Panel: In-Place Full Post Reader
-    expect(result).toContain('id="main-reader-panel"');
-    expect(result).toMatch(
-      /data-astro-transition-persist="two-pane-bottom-bar"|transition:persist="two-pane-bottom-bar"/
-    );
-    expect(result).toContain('Latest Blog');
-
-    // 3. Bottom Reader Toolbar
-    expect(result).toContain('id="bottom-reader-toolbar"');
-    expect(result).toMatch(
-      /data-astro-transition-persist="two-pane-drawer"|transition:persist="two-pane-drawer"/
-    );
-    expect(result).toContain('id="bottom-bar-pager-label"');
-
-    // 4. Responsive Mobile Drawer (<1200px)
-    expect(result).toContain('id="two-pane-mobile-drawer"');
-    expect(result).toMatch(
-      /data-astro-transition-persist="two-pane-drawer"|transition:persist="two-pane-drawer"/
-    );
+    // Assert that the obsolete two-pane elements are removed from home page
+    expect(result).not.toContain('id="two-pane-left-column"');
+    expect(result).not.toContain('id="main-reader-panel"');
+    expect(result).not.toContain('id="bottom-reader-toolbar"');
+    expect(result).not.toContain('id="two-pane-mobile-drawer"');
+    expect(result).not.toContain('id="two-pane-a11y-live"');
   });
 
   it('verifies publication cadence is completely absent from user-facing surfaces', async () => {
@@ -67,15 +85,20 @@ describe('Homepage Smoke Test', () => {
     expect(result).not.toContain('16-week publication cadence activity matrix');
   });
 
-  it('configures roving keyboard navigation and in-place router synchronization', async () => {
-    const container = await AstroContainer.create();
-    const result = await container.renderToString(IndexPage);
+  it('verifies theme token variables and color-mix derivations', () => {
+    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/index.astro'), 'utf-8');
 
-    // Check synchronization controller and accessibility live region
-    expect(result).toContain('id="two-pane-a11y-live"');
-    expect(result).toContain('handleKeyboardNav');
-    expect(result).toContain('syncTwoPaneUI');
-    expect(result).toContain('cleanupPriorAudio');
-    expect(result).toContain('preloadAudio');
+    // Assert CSS variable contracts and mode splits
+    expect(source).toContain('max-width: 36rem');
+    expect(source).toContain('--bg:');
+    expect(source).toContain('--panel:');
+    expect(source).toContain('--deep:');
+    expect(source).toContain('--fill:');
+    expect(source).toContain('--line:');
+    expect(source).toContain('--ink:');
+    expect(source).toContain('--on-fill:');
+    expect(source).toContain('--mute: color-mix(in srgb, var(--ink)');
+    expect(source).toContain('--faint: color-mix(in srgb, var(--line)');
+    expect(source).toContain('body[data-mode="tui"]');
   });
 });

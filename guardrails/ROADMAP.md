@@ -107,3 +107,16 @@
 - Exit criteria: a highlight survives a reload, disappears after
   `localStorage` is cleared, and is dropped (not misplaced) after the
   highlighted passage is edited out of the post.
+
+## Phase 9: Build-Time Audio Pipeline (Piper Neural TTS)
+- Delivers: static neural audio narration generated at build/push time
+  using Piper TTS (MIT) and public domain `en_US-ljspeech-medium` voice,
+  incremental SHA-256 prose hashing, static 64kbps mono MP3 generation
+  in `public/audio/<slug>.mp3`, and an `<audio>`-backed reader UI
+  replacing runtime `speechSynthesis.speak()`.
+- Depends on: Phase 4 (File Upload & Settings tab integration).
+- Exit criteria: zero `speechSynthesis` calls in production reader bundles;
+  incremental caching skips unchanged posts; audio metadata manifest
+  persisted at `public/audio/manifest.json`; posts without audio render
+  nothing (graceful absence); full test and lint suite passes cleanly.
+

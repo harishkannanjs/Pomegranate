@@ -14,7 +14,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     <button
       type="button"
       id="highlighter-drawer-toggle-btn"
-      class="flex items-center justify-center gap-1 h-7 px-2 bg-surface-container border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary rounded-[2px] transition-colors cursor-pointer select-none font-mono text-[11px]"
+      class="flex items-center justify-center gap-1 h-7 px-1.5 rounded-full transition-colors text-on-surface-variant hover:text-primary hover:bg-surface-container cursor-pointer select-none font-mono text-[11px]"
       title="Your Highlights [Alt+H]"
       aria-label="View highlights on this post"
       aria-expanded="false"
@@ -35,7 +35,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
         <path d="m22 7-4.5-4.5a2.12 2.12 0 0 0-3 0L10.5 6.5l4.5 4.5 4-4a2.12 2.12 0 0 0 0-3Z"></path>
         <line x1="18" y1="11" x2="22" y2="15"></line>
       </svg>
-      <span id="highlighter-count-badge" class="font-bold text-[10px] px-1 bg-read-bg-surface-raised rounded-[2px] text-read-accent">0</span>
+      <span id="highlighter-count-badge" class="font-bold text-[10px] text-primary">0</span>
     </button>
 
     <!-- Tooltip -->
@@ -55,11 +55,11 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     aria-label="Highlighter selection menu"
   >
     <!-- TUI Mode (Pomegranate Signature Theme) -->
-    <div class="chrome-tui-inline items-center gap-1 font-mono text-xs p-1 bg-read-bg-surface border-2 border-read-border-strong shadow-2xl rounded-none select-none">
+    <div class="chrome-tui-inline items-center gap-1 font-mono text-xs p-1 bg-read-bg-surface border-2 border-read-border-strong shadow-2xl rounded-lg select-none">
       <button
         type="button"
         id="hl-confirm-btn-tui"
-        class="chrome-tui-inline items-center gap-1 px-2 py-1 bg-read-bg-surface border-2 border-read-accent text-read-accent hover:bg-read-accent-fill hover:text-[#FDF8F5] font-bold cursor-pointer rounded-none"
+        class="chrome-tui-inline items-center gap-1 px-2 py-1 bg-read-bg-surface border-2 border-read-accent text-read-accent hover:bg-read-accent-fill hover:text-[#FDF8F5] font-bold cursor-pointer rounded-md"
         title="Highlight selected text [H / Alt+H]"
       >
         <span class="text-read-text-tertiary">[</span>
@@ -74,17 +74,17 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
 
       <!-- Multi-Color Chips (TUI) -->
       <div class="flex items-center gap-1 px-1 border-l border-read-border-strong" role="radiogroup" aria-label="Highlight Color">
-        <button type="button" data-color="amber" class="hl-color-btn px-1.5 py-0.5 border border-amber-400 bg-amber-500/20 text-amber-400 font-bold text-[10px] cursor-pointer hover:bg-amber-500 hover:text-black transition-colors" title="Accent Amber" aria-label="Amber" aria-checked="true">A</button>
-        <button type="button" data-color="emerald" class="hl-color-btn px-1.5 py-0.5 border border-emerald-400 bg-emerald-500/20 text-emerald-400 font-bold text-[10px] cursor-pointer hover:bg-emerald-500 hover:text-black transition-colors" title="Neon Emerald" aria-label="Emerald" aria-checked="false">E</button>
-        <button type="button" data-color="cyan" class="hl-color-btn px-1.5 py-0.5 border border-cyan-400 bg-cyan-500/20 text-cyan-400 font-bold text-[10px] cursor-pointer hover:bg-cyan-500 hover:text-black transition-colors" title="Electric Cyan" aria-label="Cyan" aria-checked="false">C</button>
-        <button type="button" data-color="magenta" class="hl-color-btn px-1.5 py-0.5 border border-fuchsia-400 bg-fuchsia-500/20 text-fuchsia-400 font-bold text-[10px] cursor-pointer hover:bg-fuchsia-500 hover:text-white transition-colors" title="Cyber Magenta" aria-label="Magenta" aria-checked="false">M</button>
+        <button type="button" data-color="amber" class="hl-color-btn px-1.5 py-0.5 border border-amber-400 bg-amber-500/20 text-amber-400 font-bold text-[10px] cursor-pointer hover:bg-amber-500 hover:text-black transition-colors rounded-sm" title="Accent Amber" aria-label="Amber" aria-checked="true">A</button>
+        <button type="button" data-color="emerald" class="hl-color-btn px-1.5 py-0.5 border border-emerald-400 bg-emerald-500/20 text-emerald-400 font-bold text-[10px] cursor-pointer hover:bg-emerald-500 hover:text-black transition-colors rounded-sm" title="Neon Emerald" aria-label="Emerald" aria-checked="false">E</button>
+        <button type="button" data-color="cyan" class="hl-color-btn px-1.5 py-0.5 border border-cyan-400 bg-cyan-500/20 text-cyan-400 font-bold text-[10px] cursor-pointer hover:bg-cyan-500 hover:text-black transition-colors rounded-sm" title="Electric Cyan" aria-label="Cyan" aria-checked="false">C</button>
+        <button type="button" data-color="magenta" class="hl-color-btn px-1.5 py-0.5 border border-fuchsia-400 bg-fuchsia-500/20 text-fuchsia-400 font-bold text-[10px] cursor-pointer hover:bg-fuchsia-500 hover:text-white transition-colors rounded-sm" title="Cyber Magenta" aria-label="Magenta" aria-checked="false">M</button>
       </div>
 
       <!-- Listen to selection button (TUI) -->
       <button
         type="button"
         id="hl-listen-btn-tui"
-        class="chrome-tui-inline items-center gap-1 px-2 py-1 bg-read-bg-surface border-2 border-read-border-strong hover:border-read-accent text-read-text-primary hover:text-read-accent font-bold cursor-pointer rounded-none ml-0.5"
+        class="chrome-tui-inline items-center gap-1 px-2 py-1 bg-read-bg-surface border-2 border-read-border-strong hover:border-read-accent text-read-text-primary hover:text-read-accent font-bold cursor-pointer rounded-md ml-0.5"
         title="Listen to selected text"
       >
         <span class="text-read-text-tertiary">[</span>
@@ -146,7 +146,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       <button
         type="button"
         id="hl-remove-btn-tui"
-        class="chrome-tui-inline items-center gap-1 px-2.5 py-1 bg-read-bg-surface border-2 border-chrome-danger text-chrome-danger hover:bg-chrome-danger hover:text-white font-bold shadow-lg cursor-pointer rounded-none"
+        class="chrome-tui-inline items-center gap-1 px-2.5 py-1 bg-read-bg-surface border-2 border-chrome-danger text-chrome-danger hover:bg-chrome-danger hover:text-white font-bold shadow-lg cursor-pointer rounded-md"
       >
         <span class="text-read-text-tertiary">[</span>
         <span>Remove Highlight</span>
@@ -155,7 +155,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       <button
         type="button"
         id="hl-listen-highlight-btn-tui"
-        class="chrome-tui-inline items-center gap-1 px-2.5 py-1 bg-read-bg-surface border-2 border-read-border-strong hover:border-read-accent text-read-text-primary hover:text-read-accent font-bold shadow-lg cursor-pointer rounded-none"
+        class="chrome-tui-inline items-center gap-1 px-2.5 py-1 bg-read-bg-surface border-2 border-read-border-strong hover:border-read-accent text-read-text-primary hover:text-read-accent font-bold shadow-lg cursor-pointer rounded-md"
         title="Listen to this highlight"
       >
         <span class="text-read-text-tertiary">[</span>
@@ -260,12 +260,13 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       </button>
     </div>
   </div>
-  <!-- Toast Notification -->
+  <!-- Toast Notification (Maintained for accessibility & test contract, driven via Dynaura) -->
   <div
     id="highlighter-toast"
-    class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] opacity-0 pointer-events-none transition-all duration-200 px-3 py-1.5 font-mono text-xs border rounded-[2px] shadow-lg flex items-center gap-2 bg-read-bg-surface-raised border-read-border text-read-text-primary"
+    class="hidden"
     role="status"
     aria-live="polite"
+    aria-hidden="true"
   >
     <span id="highlighter-toast-msg"></span>
   </div>
@@ -362,9 +363,9 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     outline: none !important;
   }
 
-  /* Sharp corners in Pomegranate theme (TUI mode) */
+  /* Rounded corners in Pomegranate theme */
   :global(html[data-theme="pomegranate"] mark.pomegranate-highlight) {
-    border-radius: 0 !important;
+    border-radius: 0.25rem !important;
     border-bottom-width: 1px !important;
   }
 
@@ -404,6 +405,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
   } from '@/lib/highlighter/export';
   import { highlighterTTS, type TTSPlayState } from '@/lib/highlighter/tts';
   import type { StoredHighlight } from '@/lib/highlighter/types';
+  import { dynaura, ensureToaster } from '@/lib/toast';
 
   let cleanupHighlighter: (() => void) | null = null;
 
@@ -494,23 +496,14 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       } catch {}
     }
     function showToast(message: string, isError = false) {
-      if (!toast || !toastMsg) return;
-      if (toastTimeout) clearTimeout(toastTimeout);
+      if (toastMsg) toastMsg.textContent = message;
 
-      toastMsg.textContent = message;
-      toast.classList.remove('opacity-0', 'pointer-events-none', '-translate-y-2');
-      toast.classList.add('opacity-100', 'pointer-events-auto', 'translate-y-0');
-
+      ensureToaster();
       if (isError) {
-        toast.classList.add('border-chrome-danger', 'text-chrome-danger');
+        dynaura.error(message);
       } else {
-        toast.classList.remove('border-chrome-danger', 'text-chrome-danger');
+        dynaura.success(message);
       }
-
-      toastTimeout = window.setTimeout(() => {
-        toast.classList.remove('opacity-100', 'pointer-events-auto', 'translate-y-0');
-        toast.classList.add('opacity-0', 'pointer-events-none', '-translate-y-2');
-      }, 2500);
     }
 
     function updateBadge(count: number) {

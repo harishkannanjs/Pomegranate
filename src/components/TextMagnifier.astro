@@ -6,7 +6,7 @@
   <button
     type="button"
     id="magnifier-toggle-btn"
-    class="flex items-center justify-center w-7 h-7 bg-surface-container border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary rounded-[2px] transition-colors cursor-pointer select-none"
+    class="flex items-center justify-center w-7 h-7 rounded-full transition-colors text-on-surface-variant hover:text-primary hover:bg-surface-container cursor-pointer select-none"
     title="Toggle Text Magnifier [Alt+M]"
     aria-label="Toggle Text Magnifier"
     aria-pressed="false"
@@ -30,7 +30,7 @@
   <!-- Hover Tooltip -->
   <span
     id="magnifier-tooltip"
-    class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-surface-container-highest border border-outline-variant text-[10px] text-on-surface px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
+    class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
   >
     Text Magnifier [Alt+M]
   </span>
@@ -55,7 +55,44 @@
   <div class="magnifier-glass-reticle pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full border border-black/60 bg-[#fef08a] shadow-xs" style="pointer-events: none !important;"></div>
 </div>
 
+<!-- Mobile Draggable Magnifier Puck (Visible strictly on mobile / touch when active) -->
+<div
+  id="mobile-magnifier-puck"
+  class="fixed z-[9998] select-none touch-none cursor-grab active:cursor-grabbing will-change-transform"
+  style="display: none; width: 46px; height: 46px; left: 0; top: 0; transform: translate3d(-999px, -999px, 0); touch-action: none;"
+  aria-label="Draggable text magnifier"
+>
+  <!-- Outer pulse ring -->
+  <div class="absolute inset-0 rounded-full border border-primary/40 bg-primary/10 animate-pulse pointer-events-none"></div>
+  <!-- Inner glass body -->
+  <div class="relative w-full h-full rounded-full bg-surface-container/95 backdrop-blur-md border-2 border-primary shadow-lg flex items-center justify-center pointer-events-none transition-transform">
+    <!-- Magnifier SVG Icon -->
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-primary pointer-events-none">
+      <circle cx="11" cy="11" r="6"></circle>
+      <line x1="21" y1="21" x2="16" y2="16"></line>
+    </svg>
+    <!-- Center Precision Target Dot -->
+    <div class="absolute w-1.5 h-1.5 rounded-full bg-primary shadow-xs pointer-events-none" style="top: calc(50% - 1px); left: calc(50% - 1px);"></div>
+  </div>
+  <!-- Drag hint badge -->
+  <span class="absolute -bottom-4.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 bg-read-bg-surface-raised border border-read-border text-[9px] font-mono text-read-text-secondary rounded-[2px] pointer-events-none uppercase tracking-wider shadow-xs">drag</span>
+</div>
+
 <style>
+  @media (pointer: coarse) {
+    :global(html.magnifier-active),
+    :global(html.magnifier-active *) {
+      cursor: auto !important;
+    }
+  }
+
+  #mobile-magnifier-puck {
+    touch-action: none !important;
+    -webkit-touch-callout: none !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+  }
+
   /* Custom small magnifier cursor with precision center dot pointer matching the loupe center */
   :global(html.magnifier-active),
   :global(html.magnifier-active *) {
@@ -129,37 +166,11 @@
       rgba(255, 255, 255, 0) 65%,
       rgba(0, 0, 0, 0.16) 100%
     );
-  }
-
-  /* In magnified mode, strip all audio-reader visual highlights while preserving exact box geometry (padding & border width) so text never shifts */
-  #magnifier-mirror-wrapper :global(.speech-active-block),
-  :global(html:not(.dark)) #magnifier-mirror-wrapper :global(.speech-active-block),
-  :global(html.reader-mode-active) #magnifier-mirror-wrapper :global(.speech-active-block),
-  :global(html.reader-mode-active:not(.dark)) #magnifier-mirror-wrapper :global(.speech-active-block) {
-    background-color: transparent !important;
-    border-left-color: transparent !important;
-    box-shadow: none !important;
-    color: inherit !important;
-  }
-
-  #magnifier-mirror-wrapper :global(.speech-active-block a) {
-    color: var(--primary) !important;
-  }
-
-  #magnifier-mirror-wrapper :global(.speech-active-block code) {
-    color: var(--primary) !important;
-  }
-
-  #magnifier-mirror-wrapper :global(.speech-word-active) {
-    background-color: transparent !important;
-    color: inherit !important;
-    font-weight: inherit !important;
-    box-shadow: none !important;
-    border-radius: 0 !important;
-  }
-
+  /* Hide inline audio part buttons and skip buttons inside the magnified clone */
+  #magnifier-mirror-wrapper :global(.part-listen-btn),
   #magnifier-mirror-wrapper :global(.speech-skip-btn),
-  #magnifier-mirror-wrapper :global(.part-listen-btn) {
+  #magnifier-mirror-wrapper :global(.speech-stop-btn),
+  #magnifier-mirror-wrapper :global(.speech-line-controls) {
     display: none !important;
   }
 </style>
@@ -168,6 +179,7 @@
   (function () {
     const MAGNIFICATION_SCALE = 1.75;
     const LOUPE_RADIUS = 75;
+    const PUCK_RADIUS = 23;
 
     let isMagnifierActive = false;
     let isLoupeVisible = false;
@@ -178,12 +190,24 @@
     let proseObserver = null;
     let observerRaf = null;
 
+    // Mobile touch pointer state
+    let currentPuckX = -999;
+    let currentPuckY = -999;
+    let isDraggingPuck = false;
+    let touchDragOffsetX = 0;
+    let touchDragOffsetY = 0;
+
+    function isMobileMode() {
+      return window.innerWidth < 768 || window.matchMedia('(pointer: coarse)').matches;
+    }
+
     function getElements() {
       return {
         btn: document.getElementById('magnifier-toggle-btn'),
         tooltip: document.getElementById('magnifier-tooltip'),
         loupe: document.getElementById('text-magnifier-loupe'),
         mirrorWrapper: document.getElementById('magnifier-mirror-wrapper'),
+        puck: document.getElementById('mobile-magnifier-puck'),
         article:
           document.querySelector('article[data-pagefind-body]') ||
           document.querySelector('article:not(#magnifier-article-clone)') ||
@@ -191,17 +215,21 @@
       };
     }
 
-    function isPointerOverArticleText(e) {
-      const target = document.elementFromPoint(e.clientX, e.clientY);
+    function isPointOverArticleText(clientX, clientY) {
+      const { puck } = getElements();
+      if (puck) puck.style.pointerEvents = 'none';
+      const target = document.elementFromPoint(clientX, clientY);
+      if (puck) puck.style.pointerEvents = 'auto';
+
       if (!target) return false;
 
       const article = target.closest('article');
       if (!article) return false;
 
-      // Ignore interactive controls, UI buttons, audio skip buttons, or metadata bars
+      // Ignore interactive controls, UI buttons, audio controls, or metadata bars
       if (
         target.closest(
-          'button, input, select, textarea, svg, #mobile-toc-btn, #mobile-toc-modal, .speech-skip-btn, .heading-anchor, .part-listen-btn'
+          'button, input, select, textarea, svg, #mobile-toc-btn, #mobile-toc-modal, .heading-anchor, .part-listen-btn, .speech-skip-btn, .speech-stop-btn, .speech-line-controls, #mobile-magnifier-puck'
         )
       ) {
         return false;
@@ -231,11 +259,15 @@
       // Check if mouse is within element bounds
       const r = target.getBoundingClientRect();
       return (
-        e.clientX >= r.left - 4 &&
-        e.clientX <= r.right + 4 &&
-        e.clientY >= r.top - 4 &&
-        e.clientY <= r.bottom + 4
+        clientX >= r.left - 6 &&
+        clientX <= r.right + 6 &&
+        clientY >= r.top - 6 &&
+        clientY <= r.bottom + 6
       );
+    }
+
+    function isPointerOverArticleText(e) {
+      return isPointOverArticleText(e.clientX, e.clientY);
     }
 
     function syncArticleClone() {
@@ -251,16 +283,12 @@
       clone.removeAttribute('data-pagefind-body');
       clone.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
 
-      // Remove skip button, part listen button, floating UI, or nested tool containers from clone
+      // Remove heading anchor, audio controls, floating UI, or nested tool containers from clone
       clone
         .querySelectorAll(
-          '.speech-skip-btn, .heading-anchor, .part-listen-btn, #text-magnifier-loupe, #magnifier-tool-container'
+          '.heading-anchor, .part-listen-btn, .speech-skip-btn, .speech-stop-btn, .speech-line-controls, #text-magnifier-loupe, #magnifier-tool-container'
         )
         .forEach((el) => el.remove());
-
-      // Note: We preserve the .speech-active-block class on the clone because our CSS transparentizes
-      // the background and border-color while preserving the padding (0.85rem / 4.75rem) and border-width (3px).
-      // This guarantees the text geometry and line breaks inside the loupe match the real DOM 100%.
 
       clone.style.width = `${article.offsetWidth}px`;
       clone.style.margin = '0';
@@ -302,15 +330,9 @@
       proseObserver = new MutationObserver((mutations) => {
         if (!isMagnifierActive) return;
 
-        // Ignore rapid word-level audio highlight mutations to prevent unnecessary re-cloning
         const isStructural = mutations.some((m) => {
           if (m.type === 'childList') return true;
           if (m.type === 'attributes' && m.attributeName === 'class') {
-            const el = m.target;
-            if (el instanceof HTMLElement) {
-              if (el.classList.contains('speech-word')) return false;
-              if (el.classList.contains('part-listen-btn')) return false;
-            }
             return true;
           }
           return false;
@@ -372,8 +394,144 @@
       mirrorWrapper.style.transformOrigin = '0 0';
     }
 
-    function handleMouseMove(e) {
+    function updateMobileMagnifier(x, y) {
+      const { loupe, mirrorWrapper } = getElements();
+      if (!loupe || !mirrorWrapper || !cachedArticle) return;
+
+      const overText = isPointOverArticleText(x, y);
+
+      if (overText) {
+        if (!isLoupeVisible) {
+          isLoupeVisible = true;
+          loupe.style.opacity = '1';
+        }
+
+        // Float loupe above the finger/puck so magnified text is 100% visible and unblocked
+        let loupeY = y - 115;
+        if (loupeY - LOUPE_RADIUS < 60) {
+          // If near top edge of mobile screen, flip loupe below puck
+          loupeY = y + 115;
+        }
+
+        // Clamp loupeX within viewport bounds
+        const loupeX = Math.round(
+          Math.max(LOUPE_RADIUS + 8, Math.min(window.innerWidth - LOUPE_RADIUS - 8, x))
+        );
+        loupe.style.transform = `translate3d(${Math.round(loupeX - LOUPE_RADIUS)}px, ${Math.round(loupeY - LOUPE_RADIUS)}px, 0)`;
+
+        if (!cachedArticleRect) {
+          cachedArticleRect = cachedArticle.getBoundingClientRect();
+        }
+
+        // Magnify exact point (x, y) under the puck's reticle
+        const dx = x - cachedArticleRect.left;
+        const dy = y - cachedArticleRect.top;
+
+        const tx = LOUPE_RADIUS - dx * MAGNIFICATION_SCALE;
+        const ty = LOUPE_RADIUS - dy * MAGNIFICATION_SCALE;
+
+        mirrorWrapper.style.transform = `translate(${tx}px, ${ty}px) scale(${MAGNIFICATION_SCALE})`;
+        mirrorWrapper.style.transformOrigin = '0 0';
+      } else {
+        if (isLoupeVisible) {
+          isLoupeVisible = false;
+          loupe.style.opacity = '0';
+        }
+      }
+    }
+
+    function onPuckTouchStart(e) {
       if (!isMagnifierActive) return;
+      const touch = e.touches[0];
+      if (!touch) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+
+      isDraggingPuck = true;
+      const { puck } = getElements();
+      if (puck) {
+        puck.classList.add('scale-105');
+      }
+
+      touchDragOffsetX = touch.clientX - currentPuckX;
+      touchDragOffsetY = touch.clientY - currentPuckY;
+
+      updateMobileMagnifier(currentPuckX, currentPuckY);
+    }
+
+    function onPuckTouchMove(e) {
+      if (!isMagnifierActive || !isDraggingPuck) return;
+      const touch = e.touches[0];
+      if (!touch) return;
+
+      e.preventDefault();
+
+      const rawX = touch.clientX - touchDragOffsetX;
+      const rawY = touch.clientY - touchDragOffsetY;
+
+      // Keep within mobile viewport
+      currentPuckX = Math.round(
+        Math.max(PUCK_RADIUS + 4, Math.min(window.innerWidth - PUCK_RADIUS - 4, rawX))
+      );
+      currentPuckY = Math.round(
+        Math.max(PUCK_RADIUS + 50, Math.min(window.innerHeight - PUCK_RADIUS - 10, rawY))
+      );
+
+      const { puck } = getElements();
+      if (puck) {
+        puck.style.transform = `translate3d(${currentPuckX - PUCK_RADIUS}px, ${currentPuckY - PUCK_RADIUS}px, 0)`;
+      }
+
+      updateMobileMagnifier(currentPuckX, currentPuckY);
+    }
+
+    function onPuckTouchEnd() {
+      if (!isDraggingPuck) return;
+      isDraggingPuck = false;
+      const { puck } = getElements();
+      if (puck) {
+        puck.classList.remove('scale-105');
+      }
+      if (isMagnifierActive && currentPuckX >= 0 && currentPuckY >= 0) {
+        updateMobileMagnifier(currentPuckX, currentPuckY);
+      }
+    }
+
+    function onArticleClickMobile(e) {
+      if (!isMagnifierActive || !isMobileMode() || isDraggingPuck) return;
+
+      const target = e.target;
+      if (
+        target &&
+        target.closest(
+          'button, a, input, select, textarea, #mobile-toc-btn, #mobile-toc-modal, #mobile-magnifier-puck'
+        )
+      ) {
+        return;
+      }
+
+      const clickX = e.clientX;
+      const clickY = e.clientY;
+
+      if (isPointOverArticleText(clickX, clickY)) {
+        currentPuckX = Math.round(
+          Math.max(PUCK_RADIUS + 4, Math.min(window.innerWidth - PUCK_RADIUS - 4, clickX))
+        );
+        currentPuckY = Math.round(
+          Math.max(PUCK_RADIUS + 50, Math.min(window.innerHeight - PUCK_RADIUS - 10, clickY))
+        );
+
+        const { puck } = getElements();
+        if (puck) {
+          puck.style.transform = `translate3d(${currentPuckX - PUCK_RADIUS}px, ${currentPuckY - PUCK_RADIUS}px, 0)`;
+        }
+        updateMobileMagnifier(currentPuckX, currentPuckY);
+      }
+    }
+
+    function handleMouseMove(e) {
+      if (!isMagnifierActive || isMobileMode()) return;
 
       lastMouseX = e.clientX;
       lastMouseY = e.clientY;
@@ -397,8 +555,40 @@
     function handleScrollOrResize() {
       if (!isMagnifierActive || !cachedArticle) return;
       cachedArticleRect = cachedArticle.getBoundingClientRect();
-      if (isLoupeVisible && lastMouseX >= 0 && lastMouseY >= 0) {
-        updateLoupeTransform(lastMouseX, lastMouseY);
+
+      if (isMobileMode()) {
+        const { puck } = getElements();
+        if (puck && puck.style.display === 'none') {
+          // Resized into mobile mode
+          window.removeEventListener('mousemove', handleMouseMove);
+          puck.style.display = 'block';
+          if (currentPuckX < 0) {
+            currentPuckX = Math.round(window.innerWidth / 2);
+            currentPuckY = Math.round(window.innerHeight * 0.45);
+          }
+          puck.style.transform = `translate3d(${currentPuckX - PUCK_RADIUS}px, ${currentPuckY - PUCK_RADIUS}px, 0)`;
+          puck.addEventListener('touchstart', onPuckTouchStart, { passive: false });
+          window.addEventListener('touchmove', onPuckTouchMove, { passive: false });
+          window.addEventListener('touchend', onPuckTouchEnd, { passive: true });
+          window.addEventListener('touchcancel', onPuckTouchEnd, { passive: true });
+        }
+        if (currentPuckX >= 0 && currentPuckY >= 0) {
+          updateMobileMagnifier(currentPuckX, currentPuckY);
+        }
+      } else {
+        const { puck } = getElements();
+        if (puck && puck.style.display !== 'none') {
+          // Resized into desktop mode
+          puck.style.display = 'none';
+          puck.removeEventListener('touchstart', onPuckTouchStart);
+          window.removeEventListener('touchmove', onPuckTouchMove);
+          window.removeEventListener('touchend', onPuckTouchEnd);
+          window.removeEventListener('touchcancel', onPuckTouchEnd);
+          window.addEventListener('mousemove', handleMouseMove, { passive: true });
+        }
+        if (isLoupeVisible && lastMouseX >= 0 && lastMouseY >= 0) {
+          updateLoupeTransform(lastMouseX, lastMouseY);
+        }
       }
     }
 
@@ -423,7 +613,43 @@
         startProseObserver();
         window.addEventListener('audioreader:change', onAudioReaderChange);
 
-        window.addEventListener('mousemove', handleMouseMove, { passive: true });
+        if (isMobileMode()) {
+          const { puck, article } = getElements();
+          if (puck) {
+            let initX = Math.round(window.innerWidth / 2);
+            let initY = Math.round(window.innerHeight * 0.45);
+
+            if (article) {
+              const p = article.querySelector('section.prose p, section.prose h2, section.prose');
+              if (p) {
+                const r = p.getBoundingClientRect();
+                if (r.top > 70 && r.bottom < window.innerHeight - 70) {
+                  initX = Math.round(Math.max(60, Math.min(window.innerWidth - 60, r.left + 50)));
+                  initY = Math.round(r.top + Math.min(40, r.height / 2));
+                }
+              }
+            }
+
+            currentPuckX = initX;
+            currentPuckY = initY;
+            puck.style.display = 'block';
+            puck.style.transform = `translate3d(${currentPuckX - PUCK_RADIUS}px, ${currentPuckY - PUCK_RADIUS}px, 0)`;
+
+            puck.addEventListener('touchstart', onPuckTouchStart, { passive: false });
+            window.addEventListener('touchmove', onPuckTouchMove, { passive: false });
+            window.addEventListener('touchend', onPuckTouchEnd, { passive: true });
+            window.addEventListener('touchcancel', onPuckTouchEnd, { passive: true });
+
+            if (article) {
+              article.addEventListener('click', onArticleClickMobile);
+            }
+
+            updateMobileMagnifier(currentPuckX, currentPuckY);
+          }
+        } else {
+          window.addEventListener('mousemove', handleMouseMove, { passive: true });
+        }
+
         window.addEventListener('scroll', handleScrollOrResize, { passive: true });
         window.addEventListener('resize', handleScrollOrResize, { passive: true });
       } else {
@@ -439,7 +665,7 @@
         stopProseObserver();
         window.removeEventListener('audioreader:change', onAudioReaderChange);
 
-        const { mirrorWrapper } = getElements();
+        const { mirrorWrapper, puck, article } = getElements();
         if (mirrorWrapper) {
           mirrorWrapper.replaceChildren();
         }
@@ -452,6 +678,22 @@
         }
         isLoupeVisible = false;
 
+        // Mobile cleanup
+        if (puck) {
+          puck.style.display = 'none';
+          puck.style.transform = 'translate3d(-999px, -999px, 0)';
+          puck.removeEventListener('touchstart', onPuckTouchStart);
+        }
+        window.removeEventListener('touchmove', onPuckTouchMove);
+        window.removeEventListener('touchend', onPuckTouchEnd);
+        window.removeEventListener('touchcancel', onPuckTouchEnd);
+        if (article) {
+          article.removeEventListener('click', onArticleClickMobile);
+        }
+        isDraggingPuck = false;
+        currentPuckX = -999;
+        currentPuckY = -999;
+
         window.removeEventListener('mousemove', handleMouseMove);
         window.removeEventListener('scroll', handleScrollOrResize);
         window.removeEventListener('resize', handleScrollOrResize);
@@ -463,9 +705,12 @@
     }
 
     function initTextMagnifier() {
-      const { btn, loupe } = getElements();
+      const { btn, loupe, puck } = getElements();
       if (loupe && loupe.parentElement !== document.body) {
         document.body.appendChild(loupe);
+      }
+      if (puck && puck.parentElement !== document.body) {
+        document.body.appendChild(puck);
       }
       if (btn) {
         btn.onclick = (e) => {

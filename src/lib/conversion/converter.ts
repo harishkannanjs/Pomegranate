@@ -4,6 +4,7 @@ import TurndownService from 'turndown';
 import { PDFParse } from 'pdf-parse';
 import Papa from 'papaparse';
 import { createWorker } from 'tesseract.js';
+import { reconstructMarkdownFromTsv, formatDigitalPdfText } from './ocr-layout.ts';
 
 export class MissingGroqApiKeyError extends Error {
   constructor(message = 'Add a Groq API key in Settings to convert audio files') {
@@ -100,34 +101,72 @@ export async function docxToMarkdown(buffer: Buffer): Promise<string> {
 }
 
 /**
- * Extract text from PDF buffer and format into Markdown paragraphs
+ * Extract text from PDF buffer and format into Markdown with layout preservation.
+ * If the PDF is scanned or image-only (< 50 extractable characters), automatically performs
+ * on-device OCR on extracted page images.
  */
 export async function pdfToMarkdown(buffer: Buffer): Promise<string> {
   try {
     const parser = new PDFParse({ data: buffer });
     try {
-      const textResult = await parser.getText();
-      const rawText = (textResult.text || '').trim();
-      if (!rawText) {
-        return '> *Note: This PDF does not contain extractable text (it may be a scanned image or protected document).*';
+      let rawText = '';
+      try {
+        const textResult = await parser.getText({ parseHyperlinks: true, lineEnforce: true });
+        rawText = (textResult.text || '').trim();
+      } catch {
+        rawText = '';
       }
-      // Split on double line breaks for distinct paragraphs/sections
-      const blocks = rawText.split(/\r?\n\s*\r?\n+/);
-      const formattedBlocks = blocks
-        .map((block) => {
-          const lines = block
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean);
-          // If lines start with list markers or headings, keep line breaks intact
-          if (lines.some((l) => /^[-*•#]|\d+\./.test(l))) {
-            return lines.join('\n');
+
+      // If PDF has substantial extractable digital text, format it with layout preservation
+      if (rawText.length >= 50) {
+        return formatDigitalPdfText(rawText);
+      }
+
+      // If digital text is missing or sparse (< 50 chars), it is likely a scanned or image-only PDF.
+      // Perform on-device OCR on extracted page images.
+      const cachePath = path.resolve(process.cwd(), '.tesseract-cache');
+      let imageResult;
+      try {
+        imageResult = await parser.getImage({ imageBuffer: true });
+      } catch {
+        imageResult = null;
+      }
+
+      if (imageResult && imageResult.pages && imageResult.pages.length > 0) {
+        const worker = await createWorker('eng', 1, { cachePath });
+        try {
+          const pageSections: string[] = [];
+          for (const page of imageResult.pages) {
+            for (const img of page.images) {
+              if (img.data && img.data.length > 0) {
+                const ret = await worker.recognize(Buffer.from(img.data), {}, { tsv: true });
+                let pageMd = '';
+                if (ret.data?.tsv) {
+                  pageMd = reconstructMarkdownFromTsv(ret.data.tsv);
+                }
+                if (!pageMd && ret.data?.text) {
+                  pageMd = ret.data.text.trim();
+                }
+                if (pageMd.trim()) {
+                  pageSections.push(pageMd.trim());
+                }
+              }
+            }
           }
-          // Otherwise join wrapped prose lines with space
-          return lines.join(' ');
-        })
-        .filter(Boolean);
-      return formattedBlocks.join('\n\n');
+          if (pageSections.length > 0) {
+            return pageSections.join('\n\n---\n\n');
+          }
+        } finally {
+          await worker.terminate();
+        }
+      }
+
+      // If there was some digital text (< 50 chars), return it formatted
+      if (rawText.length > 0) {
+        return formatDigitalPdfText(rawText);
+      }
+
+      return '> *Note: This PDF does not contain extractable text (it may be an empty or protected document).*';
     } finally {
       await parser.destroy();
     }
@@ -137,7 +176,8 @@ export async function pdfToMarkdown(buffer: Buffer): Promise<string> {
 }
 
 /**
- * Optical character recognition (OCR) on image buffer via Tesseract.js (Tier 1 on-device)
+ * Optical character recognition (OCR) and Document Layout Analysis (DLA) on image buffer via Tesseract.js (Tier 1 on-device).
+ * Preserves titles, headings, bullet/numbered lists, tables, and paragraphs.
  */
 export async function imageToMarkdown(buffer: Buffer, filename: string): Promise<string> {
   const cachePath = path.resolve(process.cwd(), '.tesseract-cache');
@@ -146,16 +186,22 @@ export async function imageToMarkdown(buffer: Buffer, filename: string): Promise
       cachePath,
     });
     try {
-      const ret = await worker.recognize(buffer);
-      const text = (ret.data?.text || '').trim();
-      if (!text) {
+      const ret = await worker.recognize(buffer, {}, { tsv: true });
+      let structuredMd = '';
+      if (ret.data?.tsv) {
+        structuredMd = reconstructMarkdownFromTsv(ret.data.tsv);
+      }
+      if (!structuredMd && ret.data?.text) {
+        structuredMd = ret.data.text
+          .split(/\r?\n\s*\r?\n+/)
+          .map((p: string) => p.replace(/\s+/g, ' ').trim())
+          .filter(Boolean)
+          .join('\n\n');
+      }
+      if (!structuredMd.trim()) {
         return `> *Image OCR completed for ${filename}: No text recognized in image.*`;
       }
-      return text
-        .split(/\r?\n\s*\r?\n+/)
-        .map((p) => p.replace(/\s+/g, ' ').trim())
-        .filter(Boolean)
-        .join('\n\n');
+      return structuredMd.trim();
     } finally {
       await worker.terminate();
     }

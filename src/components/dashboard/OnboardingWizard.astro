@@ -16,7 +16,6 @@ const defaultTitle = initialProfile.title || siteConfig.title || 'Pomegranate';
 const defaultDesc = initialProfile.description || siteConfig.description || 'A terminal-inspired technical blog and research platform.';
 const defaultTheme = initialProfile.appearance?.theme || 'pomegranate';
 const defaultMode = initialProfile.appearance?.mode || 'dark';
-const defaultFont = initialProfile.appearance?.font || 'Consolas';
 const isCompleted = initialProfile.onboardingCompleted === true;
 ---
 
@@ -131,11 +130,11 @@ const isCompleted = initialProfile.onboardingCompleted === true;
         </div>
       </div>
 
-      <!-- STEP 2: APPEARANCE (THEME & FONT) -->
+      <!-- STEP 2: APPEARANCE (THEME & COLOR MODE) -->
       <div id="wizard-step-2" class="wizard-step space-y-5 hidden">
         <div>
           <span class="text-[11px] text-read-accent uppercase tracking-wider font-semibold">02 // Visual Signature</span>
-          <h2 class="text-[20px] font-bold text-read-text-primary mt-1">Choose your palette & typography</h2>
+          <h2 class="text-[20px] font-bold text-read-text-primary mt-1">Choose your palette & color mode</h2>
           <p class="text-[12px] text-read-text-secondary mt-1">
             Pomegranate features 7 high-contrast terminal palettes. Switching themes applies live across your blog.
           </p>
@@ -173,45 +172,28 @@ const isCompleted = initialProfile.onboardingCompleted === true;
           </div>
         </div>
 
-        <!-- Typography & Mode Selection -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-          <div class="space-y-1.5">
-            <label for="wizard-font-select" class="block text-[11px] text-read-text-tertiary uppercase">Monospace Typography</label>
-            <select
-              id="wizard-font-select"
-              name="font"
-              class="w-full bg-read-bg-base border border-read-border focus:border-read-accent text-read-text-primary px-3 py-2 text-[13px] rounded-[2px] outline-none transition-colors cursor-pointer"
+        <!-- Initial Color Mode Selection -->
+        <div class="pt-2 max-w-sm space-y-1.5">
+          <label class="block text-[11px] text-read-text-tertiary uppercase">Initial Color Mode</label>
+          <div class="flex items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              id="wizard-mode-dark"
+              class={`flex-1 py-1.5 px-3 border rounded-[2px] text-[12px] font-medium transition-colors cursor-pointer ${
+                defaultMode === 'dark' ? 'border-read-accent bg-read-accent text-[#FDF8F5] font-bold' : 'border-read-border bg-read-bg-base text-read-text-secondary'
+              }`}
             >
-              <option value="Consolas" selected={defaultFont === 'Consolas'}>Consolas (Pomegranate Default)</option>
-              <option value="JetBrains Mono" selected={defaultFont === 'JetBrains Mono'}>JetBrains Mono (Ligatures)</option>
-              <option value="Fira Code" selected={defaultFont === 'Fira Code'}>Fira Code</option>
-              <option value="Monocraft" selected={defaultFont === 'Monocraft'}>Monocraft (Pixel Art)</option>
-              <option value="ui-monospace, monospace" selected={defaultFont === 'ui-monospace, monospace'}>System Monospace</option>
-            </select>
-          </div>
-
-          <div class="space-y-1.5">
-            <label class="block text-[11px] text-read-text-tertiary uppercase">Initial Color Mode</label>
-            <div class="flex items-center gap-2 pt-0.5">
-              <button
-                type="button"
-                id="wizard-mode-dark"
-                class={`flex-1 py-1.5 px-3 border rounded-[2px] text-[12px] font-medium transition-colors cursor-pointer ${
-                  defaultMode === 'dark' ? 'border-read-accent bg-read-accent text-[#FDF8F5] font-bold' : 'border-read-border bg-read-bg-base text-read-text-secondary'
-                }`}
-              >
-                &gt; Dark Mode
-              </button>
-              <button
-                type="button"
-                id="wizard-mode-light"
-                class={`flex-1 py-1.5 px-3 border rounded-[2px] text-[12px] font-medium transition-colors cursor-pointer ${
-                  defaultMode === 'light' ? 'border-read-accent bg-read-accent text-[#FDF8F5] font-bold' : 'border-read-border bg-read-bg-base text-read-text-secondary'
-                }`}
-              >
-                # Light Mode
-              </button>
-            </div>
+              &gt; Dark Mode
+            </button>
+            <button
+              type="button"
+              id="wizard-mode-light"
+              class={`flex-1 py-1.5 px-3 border rounded-[2px] text-[12px] font-medium transition-colors cursor-pointer ${
+                defaultMode === 'light' ? 'border-read-accent bg-read-accent text-[#FDF8F5] font-bold' : 'border-read-border bg-read-bg-base text-read-text-secondary'
+              }`}
+            >
+              # Light Mode
+            </button>
           </div>
         </div>
 
@@ -221,8 +203,6 @@ const isCompleted = initialProfile.onboardingCompleted === true;
             <span class="text-read-accent font-bold">&gt;_</span>
             <span class="text-read-text-primary font-semibold">Active Theme:</span>
             <span id="wizard-active-theme-label" class="text-read-accent font-bold capitalize">Pomegranate</span>
-            <span class="text-read-text-tertiary">·</span>
-            <span id="wizard-active-font-label" class="text-read-text-secondary">Consolas</span>
           </div>
           <span class="text-[10px] text-read-text-tertiary uppercase">Live Previewing</span>
         </div>
@@ -264,7 +244,7 @@ const isCompleted = initialProfile.onboardingCompleted === true;
             <div>
               <div class="text-[13px] font-semibold text-read-text-primary">Audio Reader (Listen)</div>
               <div class="text-[11px] text-read-text-secondary mt-0.5 leading-snug">
-                Client-side synthesized speech player to listen to your posts.
+                Pre-generated neural narration player for your posts.
               </div>
             </div>
           </label>
@@ -323,10 +303,6 @@ const isCompleted = initialProfile.onboardingCompleted === true;
           <div class="flex items-center justify-between pb-2 border-b border-read-border">
             <span class="text-read-text-tertiary uppercase text-[10px]">Active Theme & Mode</span>
             <span id="review-theme" class="font-semibold text-read-accent capitalize">Pomegranate (dark)</span>
-          </div>
-          <div class="flex items-center justify-between pb-2 border-b border-read-border">
-            <span class="text-read-text-tertiary uppercase text-[10px]">Typography</span>
-            <span id="review-font" class="font-semibold text-read-text-secondary">Consolas</span>
           </div>
           <div class="flex items-center justify-between">
             <span class="text-read-text-tertiary uppercase text-[10px]">Deployment Target</span>
@@ -391,7 +367,6 @@ const isCompleted = initialProfile.onboardingCompleted === true;
 
     let selectedTheme = localStorage.getItem('theme-pack') || 'pomegranate';
     let selectedMode = localStorage.getItem('mode') || 'dark';
-    let selectedFont = 'Consolas';
 
     // Theme card selection
     const themeCards = document.querySelectorAll('[data-wizard-theme]');
@@ -410,7 +385,10 @@ const isCompleted = initialProfile.onboardingCompleted === true;
 
         // Apply live preview to document
         document.documentElement.setAttribute('data-theme', themeId);
-        localStorage.setItem('theme-pack', themeId);
+        try {
+          localStorage.setItem('theme-pack', themeId);
+          localStorage.setItem('pomegranate_theme', themeId);
+        } catch (_) {}
 
         const label = document.getElementById('wizard-active-theme-label');
         if (label) label.textContent = themeId;
@@ -444,14 +422,6 @@ const isCompleted = initialProfile.onboardingCompleted === true;
 
     modeDarkBtn?.addEventListener('click', () => updateModeUI('dark'));
     modeLightBtn?.addEventListener('click', () => updateModeUI('light'));
-
-    // Font selection
-    const fontSelect = document.getElementById('wizard-font-select') as HTMLSelectElement | null;
-    fontSelect?.addEventListener('change', () => {
-      selectedFont = fontSelect.value;
-      const label = document.getElementById('wizard-active-font-label');
-      if (label) label.textContent = selectedFont;
-    });
 
     function showStep(step: number) {
       currentStep = step;
@@ -497,12 +467,10 @@ const isCompleted = initialProfile.onboardingCompleted === true;
       const revAuthor = document.getElementById('review-author');
       const revTitle = document.getElementById('review-title');
       const revTheme = document.getElementById('review-theme');
-      const revFont = document.getElementById('review-font');
 
       if (revAuthor) revAuthor.textContent = `${authorVal} (${handleVal})`;
       if (revTitle) revTitle.textContent = titleVal;
       if (revTheme) revTheme.textContent = `${selectedTheme} (${selectedMode})`;
-      if (revFont) revFont.textContent = selectedFont;
     }
 
     btnNext?.addEventListener('click', () => {
@@ -559,7 +527,6 @@ const isCompleted = initialProfile.onboardingCompleted === true;
             appearance: {
               theme: selectedTheme,
               mode: selectedMode,
-              font: selectedFont,
             },
             features,
           };
@@ -577,6 +544,7 @@ const isCompleted = initialProfile.onboardingCompleted === true;
       localStorage.setItem('pomegranate_onboarding_completed', 'true');
       if (!skip) {
         localStorage.setItem('theme-pack', selectedTheme);
+        localStorage.setItem('pomegranate_theme', selectedTheme);
         localStorage.setItem('mode', selectedMode);
         localStorage.setItem('pomegranate_features', JSON.stringify(features));
       }

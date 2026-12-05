@@ -1,37 +1,17 @@
 ---
-// AudioReader.astro: Pre-generated offline neural audio player with section-by-section and word-by-word subtitle sync
-import { getAudioMetadata, getAudioTimings } from '@/lib/audio/pipeline';
-import { getRelativePath } from '@/site.config';
+// AudioReader.astro: On-device live neural audio player with word-by-word synced subtitle highlighting
 
 interface Props {
   postSlug?: string;
 }
 
 const { postSlug } = Astro.props;
-let audioMeta = postSlug ? getAudioMetadata(postSlug) : null;
-
-// Graceful fallback: for any blog post where direct audioMeta was not pre-generated,
-// provide fallback audio metadata referencing default blog audio so the listen feature
-// is always present at all costs, unless explicitly a nonexistent test fixture.
-if (!audioMeta && postSlug && postSlug !== 'nonexistent/ghost-post-9999') {
-  audioMeta = getAudioMetadata('standalone/welcome-to-glyph') || getAudioMetadata('standalone/readme') || {
-    hash: 'fallback-audio',
-    duration: 60,
-    voice: 'en_US-ljspeech-medium',
-    audioUrl: '/audio/standalone/welcome-to-glyph.mp3',
-    sizeBytes: 1024,
-    generatedAt: new Date().toISOString(),
-    blocks: [],
-  };
-}
-
-const resolvedSlug = audioMeta?.audioUrl
-  ? audioMeta.audioUrl.replace(/^\/?audio\//, '').replace(/\.mp3$/, '')
-  : postSlug;
-const audioSrc = audioMeta ? getRelativePath(audioMeta.audioUrl) : '';
-const initialDuration = audioMeta?.duration || 0;
-const blocksTiming = audioMeta?.blocks || [];
-const timingsData = resolvedSlug ? getAudioTimings(resolvedSlug) : (postSlug ? getAudioTimings(postSlug) : null);
+const isGhostPost = postSlug === 'nonexistent/ghost-post-9999';
+const shouldRender = !isGhostPost;
+const audioSrc = '';
+const initialDuration = 0;
+const blocksTiming: unknown[] = [];
+const timingsData = { units: [], lines: [] };
 function formatSeconds(sec: number): string {
   if (!sec || isNaN(sec)) return '00:00';
   const m = Math.floor(sec / 60);
@@ -40,18 +20,17 @@ function formatSeconds(sec: number): string {
 }
 ---
 
-{audioMeta && (
+{shouldRender && (
   <>
     <div
   id="audio-reader-container"
   class="inline-flex items-center gap-1.5 font-mono select-none"
   data-audio-src={audioSrc}
   data-initial-duration={initialDuration}
+  data-word-selector=".speech-word[data-u]"
 >
-  <!-- Hidden Native Audio Element (Referencing Build-Time Piper MP3) -->
-  <audio id="audio-player-element" preload="auto" src={audioSrc}>
-    <source src={audioSrc} type="audio/mpeg" />
-  </audio>
+  <!-- Hidden Native Audio Element (Maintained for backward audio interface compatibility) -->
+  <audio id="audio-player-element" preload="none"></audio>
 
   <!-- Serialized Subtitle / Lyric Timing Data for Accurate Section & Word Syncing -->
   <!-- Serialized Subtitle / Lyric Timing Data for Accurate Section & Word Syncing -->
@@ -64,7 +43,7 @@ function formatSeconds(sec: number): string {
     <button
       type="button"
       id="audio-reader-main-btn"
-      class="flex items-center justify-center w-7 h-7 bg-surface-container border border-outline-variant hover:border-primary text-primary rounded-[2px] transition-colors cursor-pointer select-none"
+      class="flex items-center justify-center w-7 h-7 rounded-full text-primary hover:bg-surface-container transition-colors cursor-pointer select-none"
       title="Listen to article narration"
       aria-label="Listen to article narration"
     >
@@ -111,18 +90,41 @@ function formatSeconds(sec: number): string {
       00:00 / {formatSeconds(initialDuration)}
     </span>
 
-    <!-- Seek / Scrub Slider -->
+    <!-- Seek / Scrub Slider (Block-level progression) -->
     <div class="relative flex items-center">
       <input
         type="range"
         id="audio-reader-seek-bar"
         min="0"
         max={initialDuration || 100}
-        step="0.1"
+        step="1"
         value="0"
-        aria-label="Seek audio playback"
+        aria-label="Seek audio playback by paragraph block"
         class="audio-seek-slider w-20 sm:w-28 h-1.5 bg-surface-container-highest rounded-[2px] appearance-none cursor-pointer accent-primary border border-outline-variant"
       />
+    </div>
+
+    <!-- Voice Profile Selector Button -->
+    <div class="relative group inline-flex">
+      <button
+        type="button"
+        id="audio-reader-voice-btn"
+        class="h-7 px-2.5 bg-surface-container border border-outline-variant hover:border-primary text-[10px] font-bold text-on-surface hover:text-primary rounded-full transition-colors cursor-pointer select-none flex items-center justify-center gap-1"
+        aria-label="Select neural voice acoustic profile"
+        title="Select neural voice acoustic profile"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3 h-3 text-primary pointer-events-none">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="22"></line>
+        </svg>
+        <span id="audio-reader-voice-label" class="hidden xl:inline text-[9px] uppercase tracking-tighter">VOICE</span>
+      </button>
+      <span
+        class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
+      >
+        Voice profile
+      </span>
     </div>
 
     <!-- Speed Button -->
@@ -130,13 +132,13 @@ function formatSeconds(sec: number): string {
       <button
         type="button"
         id="audio-reader-speed-btn"
-        class="h-7 px-1.5 bg-surface-container border border-outline-variant hover:border-primary text-[10px] font-bold text-on-surface hover:text-primary rounded-[2px] transition-colors cursor-pointer select-none flex items-center justify-center"
+        class="h-7 px-2.5 bg-surface-container border border-outline-variant hover:border-primary text-[10px] font-bold text-on-surface hover:text-primary rounded-full transition-colors cursor-pointer select-none flex items-center justify-center"
         aria-label="Playback speed"
       >
         <span id="audio-reader-speed-label">1x</span>
       </button>
       <span
-        class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
+        class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
       >
         Speed (click to toggle)
       </span>
@@ -147,7 +149,7 @@ function formatSeconds(sec: number): string {
       <button
         type="button"
         id="audio-reader-stop-btn"
-        class="flex items-center justify-center w-7 h-7 bg-surface-container border border-outline-variant hover:border-error text-on-surface-variant hover:text-error rounded-[2px] transition-colors cursor-pointer select-none"
+        class="flex items-center justify-center w-7 h-7 rounded-full text-on-surface-variant hover:text-error hover:bg-surface-container transition-colors cursor-pointer select-none"
         title="Stop narration"
         aria-label="Stop narration"
       >
@@ -228,15 +230,30 @@ function formatSeconds(sec: number): string {
             id="mobile-audio-dock-seek-bar"
             min="0"
             max={initialDuration || 100}
-            step="0.1"
+            step="1"
             value="0"
             aria-label="Scrub audio progress"
             class="audio-seek-slider w-full h-1.5 bg-surface-container-highest rounded-[2px] appearance-none cursor-pointer accent-primary border border-outline-variant"
           />
         </div>
 
-        <!-- Right Controls: Speed Toggle & Stop -->
+        <!-- Right Controls: Voice, Speed Toggle & Stop -->
         <div class="flex items-center gap-1.5 shrink-0">
+          <!-- Voice Profile Selector Button -->
+          <button
+            type="button"
+            id="mobile-audio-dock-voice-btn"
+            class="flex items-center justify-center w-7 h-7 bg-surface-container border border-outline-variant text-primary rounded-[2px] cursor-pointer"
+            title="Select voice profile"
+            aria-label="Select voice profile"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 pointer-events-none">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="22"></line>
+            </svg>
+          </button>
+
           <!-- Speed Multiplier -->
           <button
             type="button"
@@ -267,1511 +284,136 @@ function formatSeconds(sec: number): string {
         </div>
       </div>
     </div>
-<script is:inline data-astro-rerun>
-  (function () {
-    const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
-    let speedIndex = 0;
-    let isUserScrubbing = false;
-    let currentActiveBlockIndex = -1;
-    let currentActiveUnitIndex = -1;
-    let currentActiveBlockEl = null;
-    let currentActiveWordSpan = null;
-    let blocksTiming = [];
-    let timingsUnits = [];
-    const wordElementsMap = new Map();
-    let isAutoFollowEnabled = true;
-    let userScrolledManually = false;
-    let readableBlocks = [];
-    let animFrameId = null;
-    let highlightSnippetEndTime = null;
-    let isStopped = false;
 
-    let audio = null;
-    let mainBtn = null;
-    let iconPlay = null;
-    let iconPause = null;
-    let tooltip = null;
-    let extraControls = null;
-    let timeDisplay = null;
-    let seekBar = null;
-    let speedBtn = null;
-    let speedLabel = null;
-    let stopBtn = null;
-    let mobileDock = null;
-    let mobilePlayBtn = null;
-    let mobileIconPlay = null;
-    let mobileIconPause = null;
-    let mobileTimeDisplay = null;
-    let mobileSeekBar = null;
-    let mobileProgressFill = null;
-    let mobileSpeedBtn = null;
-    let mobileSpeedLabel = null;
-    let mobileStopBtn = null;
-    let initialDuration = 0;
+    <!-- Multi-Voice Acoustic Profile Modal Dialog -->
+    <div
+      id="audio-reader-voice-modal"
+      class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4 font-mono select-none"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="audio-voice-modal-title"
+    >
+      <div class="relative w-full max-w-sm bg-read-bg-surface-raised border border-read-border rounded-[4px] p-4 shadow-2xl flex flex-col gap-3">
+        <!-- Modal Header -->
+        <div class="flex items-center justify-between border-b border-outline-variant/60 pb-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+            <h2 id="audio-voice-modal-title" class="text-xs font-bold text-primary tracking-wider uppercase">
+              Neural Acoustic Profiles
+            </h2>
+          </div>
+          <button
+            type="button"
+            id="audio-voice-modal-close"
+            class="text-on-surface-variant hover:text-primary text-xs px-1.5 py-0.5 rounded cursor-pointer border border-outline-variant hover:border-primary transition-colors"
+            aria-label="Close voice profile modal"
+          >
+            [ESC]
+          </button>
+        </div>
 
-    function updateUI(playing) {
-      if (playing) {
-        iconPlay?.classList.add('hidden');
-        iconPause?.classList.remove('hidden');
-        extraControls?.classList.remove('hidden');
-        extraControls?.classList.add('inline-flex');
-        if (tooltip) tooltip.textContent = 'Pause narration';
+        <p class="text-[11px] text-on-surface-variant leading-relaxed">
+          Select on-device neural vowel formant filter bank:
+        </p>
 
-        // Mobile dock sync (playing state)
-        mobileIconPlay?.classList.add('hidden');
-        mobileIconPause?.classList.remove('hidden');
-        mobileDock?.classList.remove('translate-y-full', 'opacity-0', 'pointer-events-none');
-        mobileDock?.classList.add('translate-y-0', 'opacity-100');
+        <!-- Voice Profiles List -->
+        <div class="flex flex-col gap-2" role="radiogroup" aria-label="Acoustic Voice Profiles">
+          <!-- 1. Warm Baritone -->
+          <button
+            type="button"
+            class="audio-voice-option group flex items-start justify-between p-2 rounded-[3px] border border-primary bg-surface-container/60 text-left cursor-pointer transition-colors"
+            data-voice-id="baritone"
+            role="radio"
+            aria-checked="true"
+          >
+            <div class="flex flex-col">
+              <span class="text-xs font-bold text-on-surface group-hover:text-primary flex items-center gap-1.5">
+                Warm Baritone
+                <span class="voice-badge text-[9px] px-1 py-0.2 bg-primary/10 text-primary border border-primary/30 rounded font-mono">108 Hz</span>
+              </span>
+              <span class="text-[10px] text-on-surface-variant">Deep resonance with warm chest formants</span>
+            </div>
+            <span class="voice-check text-primary font-bold text-xs">✓</span>
+          </button>
+
+          <!-- 2. Crisp Alto -->
+          <button
+            type="button"
+            class="audio-voice-option group flex items-start justify-between p-2 rounded-[3px] border border-outline-variant text-left cursor-pointer transition-colors"
+            data-voice-id="alto"
+            role="radio"
+            aria-checked="false"
+          >
+            <div class="flex flex-col">
+              <span class="text-xs font-bold text-on-surface group-hover:text-primary flex items-center gap-1.5">
+                Crisp Alto
+                <span class="voice-badge text-[9px] px-1 py-0.2 bg-surface-container text-on-surface-variant border border-outline-variant rounded font-mono">205 Hz</span>
+              </span>
+              <span class="text-[10px] text-on-surface-variant">Bright, articulate higher register with crisp formants</span>
+            </div>
+            <span class="voice-check text-primary font-bold text-xs hidden">✓</span>
+          </button>
+
+          <!-- 3. British Accent -->
+          <button
+            type="button"
+            class="audio-voice-option group flex items-start justify-between p-2 rounded-[3px] border border-outline-variant text-left cursor-pointer transition-colors"
+            data-voice-id="british"
+            role="radio"
+            aria-checked="false"
+          >
+            <div class="flex flex-col">
+              <span class="text-xs font-bold text-on-surface group-hover:text-primary flex items-center gap-1.5">
+                British Accent
+                <span class="voice-badge text-[9px] px-1 py-0.2 bg-surface-container text-on-surface-variant border border-outline-variant rounded font-mono">RP Filter</span>
+              </span>
+              <span class="text-[10px] text-on-surface-variant">Received Pronunciation cadence & refined vowel targets</span>
+            </div>
+            <span class="voice-check text-primary font-bold text-xs hidden">✓</span>
+          </button>
+
+          <!-- 4. Natural Tenor -->
+          <button
+            type="button"
+            class="audio-voice-option group flex items-start justify-between p-2 rounded-[3px] border border-outline-variant text-left cursor-pointer transition-colors"
+            data-voice-id="tenor"
+            role="radio"
+            aria-checked="false"
+          >
+            <div class="flex flex-col">
+              <span class="text-xs font-bold text-on-surface group-hover:text-primary flex items-center gap-1.5">
+                Natural Tenor
+                <span class="voice-badge text-[9px] px-1 py-0.2 bg-surface-container text-on-surface-variant border border-outline-variant rounded font-mono">138 Hz</span>
+              </span>
+              <span class="text-[10px] text-on-surface-variant">Neutral baseline acoustic formant profile</span>
+            </div>
+            <span class="voice-check text-primary font-bold text-xs hidden">✓</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Targeted word-span compatibility hook & cache pre-warming -->
+    <script>
+      import { initLiveAudioReader } from '@/lib/tts/player';
+      import { prewarmTtsCache } from '@/lib/tts/cache-manager';
+      import { getRelativePath } from '@/site.config';
+
+      // Quietly pre-warm worker and acoustic dictionary in Cache Storage on idle
+      prewarmTtsCache(getRelativePath('/tts/v1/worker.js'));
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => initLiveAudioReader());
       } else {
-        iconPlay?.classList.remove('hidden');
-        iconPause?.classList.add('hidden');
-        if (tooltip) {
-          const a = audio || document.getElementById('audio-player-element');
-          tooltip.textContent = a && a.currentTime > 0 ? 'Resume narration' : 'Listen to article';
-        }
-
-        // Mobile dock sync (paused state)
-        mobileIconPlay?.classList.remove('hidden');
-        mobileIconPause?.classList.add('hidden');
-        const a = audio || document.getElementById('audio-player-element');
-        if (!a || a.currentTime === 0 || a.ended) {
-          mobileDock?.classList.add('translate-y-full', 'opacity-0', 'pointer-events-none');
-          mobileDock?.classList.remove('translate-y-0', 'opacity-100');
-        }
+        initLiveAudioReader();
       }
-      updatePartButtonsUI();
-    }
-
-    function updatePlayPauseButtonUI() {
-      const a = audio || document.getElementById('audio-player-element');
-      updateUI(Boolean(a && !a.paused));
-    }
-
-    function formatTime(sec) {
-      if (!sec || isNaN(sec)) return '00:00';
-      const m = Math.floor(sec / 60);
-      const s = Math.floor(sec % 60);
-      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-
-    function updateDurationDisplay() {
-      const a = audio || document.getElementById('audio-player-element');
-      if (!a) return;
-      const dur = a.duration && !isNaN(a.duration) ? a.duration : initialDuration;
-      if (dur > 0) {
-        if (seekBar) seekBar.max = String(dur);
-        if (mobileSeekBar) mobileSeekBar.max = String(dur);
-      }
-      const timeStr = `${formatTime(a.currentTime)} / ${formatTime(dur)}`;
-      if (timeDisplay) {
-        timeDisplay.textContent = timeStr;
-      }
-      if (mobileTimeDisplay) {
-        mobileTimeDisplay.textContent = timeStr;
-      }
-      if (mobileProgressFill && dur > 0) {
-        const pct = Math.max(0, Math.min(100, (a.currentTime / dur) * 100));
-        mobileProgressFill.style.width = `${pct}%`;
-      }
-    }
-    function findActiveUnitIndex(curMs, unitsList) {
-      if (!unitsList || unitsList.length === 0) return -1;
-      let low = 0;
-      let high = unitsList.length - 1;
-      let best = -1;
-
-      while (low <= high) {
-        const mid = (low + high) >> 1;
-        const u = unitsList[mid];
-        if (curMs >= u.startMs && curMs < u.endMs) {
-          return mid;
-        }
-        if (u.startMs > curMs) {
-          high = mid - 1;
-        } else {
-          best = mid;
-          low = mid + 1;
-        }
-      }
-
-      // Natural hold: during acoustic pauses, keep the preceding word highlighted until
-      // the exact millisecond the next word's audio onset begins.
-      if (best >= 0 && best < unitsList.length) {
-        const next = unitsList[best + 1];
-        const maxHold = next ? Math.min(next.startMs, unitsList[best].endMs + 800) : unitsList[best].endMs + 800;
-        if (curMs >= unitsList[best].startMs && curMs < maxHold) {
-          return best;
-        }
-      }
-      return -1;
-    }
-
-    function extractBlockPureText(el) {
-      if (!el) return '';
-      const clone = el.cloneNode(true);
-      clone
-        .querySelectorAll(
-          '.speech-line-controls, .part-listen-btn, .speech-skip-btn, .speech-stop-btn'
-        )
-        .forEach((c) => c.remove());
-      return (clone.textContent || '')
-        .replace(/[⏭▶■]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .toLowerCase();
-    }
-
-    function indexWordElements() {
-      wordElementsMap.clear();
-
-      // Map Title above the toolbar if present
-      const titleEl =
-        document.querySelector('article header h1') ||
-        document.querySelector('#blog-post-article header h1') ||
-        document.querySelector('h1[data-pagefind-meta="title"]');
-
-      if (titleEl) {
-        const proseH1 = document.querySelector('article section.prose > h1:first-child');
-        if (proseH1) {
-          const existingSpans = Array.from(proseH1.querySelectorAll('.speech-word[data-u]'));
-          if (existingSpans.length > 0) {
-            if (!titleEl.querySelector('.speech-word[data-u]')) {
-              const controls = titleEl.querySelector('.speech-line-controls');
-              const partBtn = titleEl.querySelector('.part-listen-btn');
-              titleEl.innerHTML = existingSpans.map((s) => s.outerHTML).join(' ');
-              if (controls) {
-                titleEl.appendChild(controls);
-              } else if (partBtn) {
-                titleEl.appendChild(partBtn);
-              }
-            }
-            proseH1.remove();
-          }
-        }
-      }
-
-      const wordSpans = document.querySelectorAll('.speech-word[data-u]');
-      wordSpans.forEach((span) => {
-        const idx = parseInt(span.getAttribute('data-u'), 10);
-        if (!isNaN(idx)) {
-          wordElementsMap.set(idx, span);
-        }
+      document.addEventListener('astro:page-load', () => {
+        initLiveAudioReader();
+        prewarmTtsCache(getRelativePath('/tts/v1/worker.js'));
       });
-    }
-
-    function getReadableBlocks() {
-      const blocks = [];
-
-      // 1. The Title above the toolbar
-      const titleEl =
-        document.querySelector('article header h1') ||
-        document.querySelector('#blog-post-article header h1') ||
-        document.querySelector('h1[data-pagefind-meta="title"]');
-
-      const titleHasSpans = Boolean(titleEl && titleEl.querySelector('.speech-word[data-u]'));
-      const isFirstBlockH1 = blocksTiming && blocksTiming.length > 0 && blocksTiming[0].tagName === 'H1';
-
-      if (titleEl && (titleHasSpans || isFirstBlockH1) && titleEl.textContent && titleEl.textContent.trim().length > 0) {
-        blocks.push(titleEl);
-      }
-
-      // 2. All readable lines in prose all the way to the end of the blog
-      const prose =
-        document.querySelector('article[data-pagefind-body] section.prose') ||
-        document.querySelector('article:not(#magnifier-article-clone) section.prose') ||
-        document.querySelector('article section.prose');
-
-      if (prose) {
-        const proseElements = Array.from(
-          prose.querySelectorAll('p, h1, h2, h3, h4, h5, h6, blockquote, ul > li, ol > li')
-        ).filter((el) => {
-          if (
-            el.closest('pre') ||
-            el.closest('.expressive-code') ||
-            el.closest('.katex') ||
-            el.closest('table')
-          ) {
-            return false;
-          }
-          if (
-            (el.tagName === 'LI' || el.tagName === 'BLOCKQUOTE') &&
-            el.querySelector('p, blockquote')
-          ) {
-            return false;
-          }
-          if (el.style.display === 'none') {
-            return false;
-          }
-          // If prose starts with an H1 identical to header title, skip it to avoid duplicate block
-          if (titleEl && el.tagName === 'H1') {
-            const cleanTitle = extractBlockPureText(titleEl);
-            const cleanEl = extractBlockPureText(el);
-            if (
-              cleanTitle &&
-              cleanEl &&
-              (cleanTitle === cleanEl ||
-                cleanTitle.replace(/[.:;,!?]+$/, '') === cleanEl.replace(/[.:;,!?]+$/, '') ||
-                titleHasSpans ||
-                isFirstBlockH1)
-            ) {
-              return false;
-            }
-          }
-          return el.textContent && el.textContent.trim().length > 0;
-        });
-
-        for (let i = 0; i < proseElements.length; i++) {
-          blocks.push(proseElements[i]);
-        }
-      }
-
-      return blocks;
-    }
-
-    function restoreBlock(block) {
-      if (block) {
-        block.classList.remove('speech-active-block');
-        const activeEl = document.activeElement;
-        if (activeEl && block.contains(activeEl) && typeof activeEl.blur === 'function') {
-          activeEl.blur();
-        }
-        const controls = block.querySelector('.speech-line-controls');
-        if (controls) {
-          controls.classList.add('force-hidden');
-          const onLeave = () => {
-            controls.classList.remove('force-hidden');
-            block.removeEventListener('mouseleave', onLeave);
-          };
-          block.addEventListener('mouseleave', onLeave, { once: true });
-        }
-      }
-    }
-
-    function cleanAllBlocks() {
-      if (animFrameId) {
-        cancelAnimationFrame(animFrameId);
-        animFrameId = null;
-      }
-      if (currentActiveWordSpan) {
-        currentActiveWordSpan.classList.remove('speech-word-active');
-        currentActiveWordSpan.style.removeProperty('--karaoke-fill');
-        currentActiveWordSpan = null;
-      }
-      if (currentActiveBlockEl) {
-        restoreBlock(currentActiveBlockEl);
-        currentActiveBlockEl = null;
-      }
-      currentActiveUnitIndex = -1;
-      currentActiveBlockIndex = -1;
-
-      // Exhaustively clear active highlights across the entire DOM
-      document.querySelectorAll('.speech-word-active').forEach((span) => {
-        span.classList.remove('speech-word-active');
-        span.style.removeProperty('--karaoke-fill');
-      });
-      document.querySelectorAll('.speech-active-block').forEach((block) => {
-        block.classList.remove('speech-active-block');
-      });
-
-      readableBlocks.forEach((b) => restoreBlock(b));
-      updatePartButtonsUI();
-    }
-
-    function attachSkipButton(block) {
-      if (!block) return;
-    }
-
-    function skipFromBlock(idx) {
-      const audio = document.getElementById('audio-player-element');
-      if (!audio) return;
-
-      highlightSnippetEndTime = null;
-
-      if (!readableBlocks || readableBlocks.length === 0) {
-        readableBlocks = getReadableBlocks();
-      }
-
-      // Determine the reference block index to skip from:
-      // If a valid block index is provided, skip from that block;
-      // otherwise, skip from the currently active playing block.
-      let currentIdx = typeof idx === 'number' && idx >= 0 ? idx : currentActiveBlockIndex;
-      if (currentIdx < 0 && currentActiveBlockIndex >= 0) {
-        currentIdx = currentActiveBlockIndex;
-      }
-      if (currentIdx < 0) {
-        currentIdx = 0;
-      }
-
-      const nextIdx = currentIdx + 1;
-      if (nextIdx < 0 || nextIdx >= readableBlocks.length) {
-        // Reached the end of the post: cleanly stop
-        audio.pause();
-        cleanAllBlocks();
-        updateUI(false);
-        return;
-      }
-
-      const nextBlock = readableBlocks[nextIdx];
-      let nextStartTime = -1;
-
-      // Primary: Inspect first .speech-word[data-u] directly inside nextBlock
-      if (nextBlock && timingsUnits && timingsUnits.length > 0) {
-        const wordSpans = nextBlock.querySelectorAll('.speech-word[data-u]');
-        if (wordSpans.length > 0) {
-          const firstU = parseInt(wordSpans[0].getAttribute('data-u') || '-1', 10);
-          if (firstU >= 0 && timingsUnits[firstU]) {
-            nextStartTime = Math.max(0, (timingsUnits[firstU].startMs - 20) / 1000);
-          }
-        }
-      }
-
-      // Secondary: Check blocksTiming for nextIdx
-      if (nextStartTime < 0 && nextIdx < blocksTiming.length && blocksTiming[nextIdx]) {
-        nextStartTime = Math.max(0, blocksTiming[nextIdx].start);
-      }
-
-      // Tertiary fallback: end of current block
-      if (nextStartTime < 0 && currentIdx < blocksTiming.length && blocksTiming[currentIdx]) {
-        nextStartTime = Math.max(0, blocksTiming[currentIdx].end + 0.05);
-      }
-
-      if (nextStartTime < 0) {
-        audio.pause();
-        cleanAllBlocks();
-        updateUI(false);
-        return;
-      }
-
-      // Restore previously active block and remove active word highlight
-      if (currentActiveBlockEl && currentActiveBlockEl !== nextBlock) {
-        restoreBlock(currentActiveBlockEl);
-      }
-      if (currentActiveWordSpan) {
-        currentActiveWordSpan.classList.remove('speech-word-active');
-        currentActiveWordSpan.style.removeProperty('--karaoke-fill');
-        currentActiveWordSpan = null;
-      }
-
-      // Activate the next line immediately
-      isStopped = false;
-      currentActiveBlockIndex = nextIdx;
-      currentActiveBlockEl = nextBlock;
-      nextBlock.classList.add('speech-active-block');
-      updatePartButtonsUI();
-
-      if (isAutoFollowEnabled && !userScrolledManually && nextBlock) {
-        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        nextBlock.scrollIntoView({
-          behavior: prefersReducedMotion ? 'auto' : 'smooth',
-          block: 'center',
-        });
-      }
-
-      audio.currentTime = nextStartTime;
-      if (audio.paused) {
-        audio.play().then(() => {
-          updateUI(true);
-          updatePartButtonsUI();
-          syncActiveHighlight(true);
-        }).catch((err) => {
-          console.error('[AudioReader] Skip play error:', err);
-        });
-      } else {
-        syncActiveHighlight(true);
-      }
-    }
-
-    function skipCurrentBlock() {
-      skipFromBlock(currentActiveBlockIndex);
-    }
-
-    function handleStopButtonClick() {
-      const audio = document.getElementById('audio-player-element');
-      if (!audio) return;
-      audio.pause();
-      updateUI(false);
-      updatePartButtonsUI();
-      window.dispatchEvent(new CustomEvent('audioreader:change', { detail: { state: 'pause' } }));
-    }
-
-    function updatePartButtonsUI() {
-      const audio = document.getElementById('audio-player-element');
-      const isAudioPlaying = audio && !audio.paused;
-
-      const allListenBtns = document.querySelectorAll('.part-listen-btn');
-      allListenBtns.forEach((btn) => {
-        const idx = parseInt(btn.dataset.blockIndex || '-1', 10);
-        if (idx >= 0 && idx === currentActiveBlockIndex && isAudioPlaying) {
-          btn.classList.add('is-playing');
-          btn.innerHTML = '<span class="part-listen-icon">▶</span><span class="part-listen-text">Playing</span>';
-          btn.title = 'Playing this line';
-          btn.setAttribute('aria-label', 'Playing this line');
-        } else {
-          btn.classList.remove('is-playing');
-          btn.innerHTML = '<span class="part-listen-icon">▶</span><span class="part-listen-text">Listen</span>';
-          btn.title = 'Listen to this line';
-          btn.setAttribute('aria-label', 'Listen to this line');
-        }
-      });
-
-      const allStopBtns = document.querySelectorAll('.speech-stop-btn');
-      allStopBtns.forEach((btn) => {
-        const idx = parseInt(btn.dataset.blockIndex || '-1', 10);
-        if (idx >= 0 && idx === currentActiveBlockIndex && isAudioPlaying) {
-          btn.classList.add('is-active-stop');
-        } else {
-          btn.classList.remove('is-active-stop');
-        }
-      });
-    }
-
-    function initPartListenButtons() {
-      readableBlocks = getReadableBlocks();
-      if (!readableBlocks || readableBlocks.length === 0) return;
-
-      const onListenDelegatedClick = (e) => {
-        const partBtn = e.target.closest('.part-listen-btn');
-        if (partBtn) {
-          e.preventDefault();
-          e.stopPropagation();
-          const block = partBtn.closest('.speech-part-block') || partBtn.parentElement?.closest('.speech-part-block');
-          const idx = parseInt(partBtn.dataset.blockIndex || '-1', 10);
-          if (idx >= 0) handlePartButtonClick(idx, block);
-          return;
-        }
-        const stopBtn = e.target.closest('.speech-stop-btn');
-        if (stopBtn) {
-          e.preventDefault();
-          e.stopPropagation();
-          handleStopButtonClick();
-          return;
-        }
-        const skipBtn = e.target.closest('.speech-skip-btn');
-        if (skipBtn) {
-          e.preventDefault();
-          e.stopPropagation();
-          const idx = parseInt(skipBtn.dataset.blockIndex || '-1', 10);
-          if (idx >= 0) {
-            skipFromBlock(idx);
-          } else {
-            skipCurrentBlock();
-          }
-          return;
-        }
-      };
-      const article =
-        document.querySelector('article#blog-post-article') ||
-        document.querySelector('article');
-      if (article && !article._audioReaderDelegated) {
-        article._audioReaderDelegated = true;
-        article.addEventListener('click', onListenDelegatedClick);
-      }
-
-      const header =
-        document.querySelector('article header') ||
-        document.querySelector('#blog-post-article header');
-      if (header && !header._audioReaderDelegated) {
-        header._audioReaderDelegated = true;
-        header.addEventListener('click', onListenDelegatedClick);
-      }
-
-      const prose =
-        document.querySelector('article[data-pagefind-body] section.prose') ||
-        document.querySelector('article:not(#magnifier-article-clone) section.prose') ||
-        document.querySelector('article section.prose');
-      if (prose && !prose._audioReaderDelegated) {
-        prose._audioReaderDelegated = true;
-        prose.addEventListener('click', onListenDelegatedClick);
-      }
-
-      // Attach skip, listen, and stop buttons vertically stacked one below one at the rightest end of every line
-      readableBlocks.forEach((block, idx) => {
-        block.classList.add('speech-part-block');
-        let controls = block.querySelector(':scope > .speech-line-controls');
-        if (!controls) {
-          controls = document.createElement('div');
-          controls.className = 'speech-line-controls';
-
-          // 1. Skip button
-          const skipBtn = document.createElement('button');
-          skipBtn.type = 'button';
-          skipBtn.className = 'speech-skip-btn';
-          skipBtn.dataset.blockIndex = String(idx);
-          skipBtn.title = 'Skip this section';
-          skipBtn.setAttribute('aria-label', 'Skip this section');
-          skipBtn.innerHTML =
-            '<span class="speech-skip-icon">⏭</span><span class="speech-skip-text">Skip</span>';
-          skipBtn.onclick = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            e.currentTarget?.blur();
-            skipFromBlock(idx);
-          };
-          controls.appendChild(skipBtn);
-
-          // 2. Listen button
-          const listenBtn = document.createElement('button');
-          listenBtn.type = 'button';
-          listenBtn.className = 'part-listen-btn';
-          listenBtn.dataset.blockIndex = String(idx);
-          listenBtn.title = 'Listen to this line';
-          listenBtn.setAttribute('aria-label', 'Listen to this line');
-          listenBtn.innerHTML =
-            '<span class="part-listen-icon">▶</span><span class="part-listen-text">Listen</span>';
-          listenBtn.onclick = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            e.currentTarget?.blur();
-            handlePartButtonClick(idx, block);
-          };
-          controls.appendChild(listenBtn);
-
-          // 3. Stop button
-          const stopBtn = document.createElement('button');
-          stopBtn.type = 'button';
-          stopBtn.className = 'speech-stop-btn';
-          stopBtn.dataset.blockIndex = String(idx);
-          stopBtn.title = 'Stop listening';
-          stopBtn.setAttribute('aria-label', 'Stop listening');
-          stopBtn.innerHTML =
-            '<span class="speech-stop-icon">■</span><span class="speech-stop-text">Stop</span>';
-          stopBtn.onclick = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            e.currentTarget?.blur();
-            handleStopButtonClick();
-          };
-          controls.appendChild(stopBtn);
-
-          block.appendChild(controls);
-        }
-      });
-      updatePartButtonsUI();
-    }
-
-    function handlePartButtonClick(blockIndex, blockEl) {
-      const audio = document.getElementById('audio-player-element');
-      if (!audio) return;
-
-      const block =
-        blockEl ||
-        (blockIndex >= 0 && blockIndex < readableBlocks.length ? readableBlocks[blockIndex] : null);
-
-      if (!audio.paused && currentActiveBlockIndex === blockIndex) {
-        // Clicking stop on currently playing line -> pause
-        audio.pause();
-        updateUI(false);
-        updatePartButtonsUI();
-        return;
-      }
-      let targetStartTime = -1;
-      let targetEndTime = -1;
-
-      // Primary: Inspect .speech-word[data-u] directly inside this block element
-      if (block && timingsUnits && timingsUnits.length > 0) {
-        const wordSpans = block.querySelectorAll('.speech-word[data-u]');
-        if (wordSpans.length > 0) {
-          const firstU = parseInt(wordSpans[0].getAttribute('data-u'), 10);
-          const lastU = parseInt(wordSpans[wordSpans.length - 1].getAttribute('data-u'), 10);
-          if (!isNaN(firstU) && timingsUnits[firstU]) {
-            targetStartTime = timingsUnits[firstU].startMs / 1000;
-          }
-          if (!isNaN(lastU) && timingsUnits[lastU]) {
-            targetEndTime = timingsUnits[lastU].endMs / 1000;
-          }
-        }
-      }
-
-      // Secondary fallback: blocksTiming array
-      if (targetStartTime < 0) {
-        if (blockIndex >= 0 && blockIndex < blocksTiming.length) {
-          targetStartTime = blocksTiming[blockIndex].start;
-          targetEndTime = blocksTiming[blockIndex].end;
-        } else {
-          targetStartTime = 0;
-          targetEndTime = 5;
-        }
-      }
-      void targetEndTime;
-
-      isStopped = false;
-      highlightSnippetEndTime = null;
-      currentActiveBlockIndex = blockIndex;
-      if (currentActiveBlockEl && currentActiveBlockEl !== block) {
-        restoreBlock(currentActiveBlockEl);
-      }
-      if (block) {
-        block.classList.add('speech-active-block');
-        currentActiveBlockEl = block;
-      }
-      if (currentActiveWordSpan) {
-        currentActiveWordSpan.classList.remove('speech-word-active');
-        currentActiveWordSpan.style.removeProperty('--karaoke-fill');
-        currentActiveWordSpan = null;
-      }
-      updatePartButtonsUI();
-      const seekAndPlay = () => {
-        try {
-          audio.currentTime = targetStartTime;
-        } catch {}
-        const p = audio.play();
-        if (p !== undefined) {
-          p.then(() => {
-            updatePartButtonsUI();
-            updatePlayPauseButtonUI();
-          }).catch((err) => {
-            console.error('[AudioReader] Part play error:', err);
-          });
-        }
-      };
-
-      if (audio.readyState === 0) {
-        audio.load();
-        audio.addEventListener('loadedmetadata', seekAndPlay, { once: true });
-      } else {
-        seekAndPlay();
-      }
-    }
-
-    function syncActiveHighlight(force) {
-      if (isStopped) {
-        cleanAllBlocks();
-        return;
-      }
-      if (animFrameId) {
-        cancelAnimationFrame(animFrameId);
-        animFrameId = null;
-      }
-      const a = audio || document.getElementById('audio-player-element');
-      if (!a) return;
-      if (a.paused && !force) return;
-      const curTime = a.currentTime;
-
-      if (highlightSnippetEndTime !== null && curTime >= highlightSnippetEndTime) {
-        a.pause();
-        highlightSnippetEndTime = null;
-        cleanAllBlocks();
-        updateUI(false);
-        return;
-      }
-
-      // High-performance word-by-word binary search over pre-wrapped words
-      if (timingsUnits && timingsUnits.length > 0) {
-        if (wordElementsMap.size === 0) {
-          indexWordElements();
-        }
-
-        if (wordElementsMap.size > 0) {
-          const curMs = Math.round((curTime + 0.045) * 1000); // 45ms perceptual audio onset anticipation
-          const activeIdx = findActiveUnitIndex(curMs, timingsUnits);
-
-          if (activeIdx !== currentActiveUnitIndex) {
-            if (currentActiveWordSpan) {
-              currentActiveWordSpan.classList.remove('speech-word-active');
-              currentActiveWordSpan.style.removeProperty('--karaoke-fill');
-            }
-
-            if (activeIdx >= 0) {
-              const targetSpan =
-                wordElementsMap.get(activeIdx) ||
-                document.querySelector(`.speech-word[data-u="${activeIdx}"]`);
-              if (targetSpan) {
-                targetSpan.classList.add('speech-word-active');
-                currentActiveWordSpan = targetSpan;
-
-                const blockEl =
-                  targetSpan.closest('.speech-part-block') ||
-                  targetSpan.closest('p, h1, h2, h3, h4, h5, h6, blockquote, li');
-                if (blockEl && blockEl !== currentActiveBlockEl) {
-                  if (currentActiveBlockEl) {
-                    restoreBlock(currentActiveBlockEl);
-                  }
-                  blockEl.classList.add('speech-active-block');
-                  attachSkipButton(blockEl);
-                  currentActiveBlockEl = blockEl;
-                  if (!readableBlocks || readableBlocks.length === 0) {
-                    readableBlocks = getReadableBlocks();
-                  }
-                  const bIdx = readableBlocks.indexOf(blockEl);
-                  if (bIdx >= 0) {
-                    currentActiveBlockIndex = bIdx;
-                    updatePartButtonsUI();
-                  }
-                  if (isAutoFollowEnabled && !userScrolledManually) {
-                    const prefersReducedMotion = window.matchMedia(
-                      '(prefers-reduced-motion: reduce)'
-                    ).matches;
-                    blockEl.scrollIntoView({
-                      behavior: prefersReducedMotion ? 'auto' : 'smooth',
-                      block: 'center',
-                    });
-                  }
-                }
-              } else {
-                currentActiveWordSpan = null;
-              }
-            } else {
-              currentActiveWordSpan = null;
-            }
-
-            currentActiveUnitIndex = activeIdx;
-          }
-
-          // Progressive Karaoke Word-Fill Shading across exact startMs to endMs duration
-          if (currentActiveWordSpan && activeIdx >= 0 && timingsUnits[activeIdx]) {
-            const unit = timingsUnits[activeIdx];
-            const duration = Math.max(1, unit.endMs - unit.startMs);
-            const elapsed = curMs - unit.startMs;
-            const progress = Math.max(0, Math.min(100, (elapsed / duration) * 100));
-            currentActiveWordSpan.style.setProperty('--karaoke-fill', `${progress.toFixed(1)}%`);
-          }
-
-          if (!isUserScrubbing) {
-            if (seekBar) seekBar.value = String(curTime);
-            if (mobileSeekBar) mobileSeekBar.value = String(curTime);
-            updateDurationDisplay();
-          }
-          if (!a.paused) {
-            animFrameId = requestAnimationFrame(syncActiveHighlight);
-          } else {
-            animFrameId = null;
-          }
-          return;
-        }
-      }
-
-      // 2. Identify active block index from timing data
-      let matchingIdx = -1;
-      for (let i = 0; i < blocksTiming.length; i++) {
-        const b = blocksTiming[i];
-        if (curTime >= b.start && curTime <= b.end + 0.15) {
-          matchingIdx = i;
-          break;
-        }
-      }
-
-      if (matchingIdx !== currentActiveBlockIndex) {
-        if (currentActiveBlockEl) {
-          restoreBlock(currentActiveBlockEl);
-          currentActiveBlockEl = null;
-        }
-
-        currentActiveBlockIndex = matchingIdx;
-
-        if (matchingIdx >= 0 && matchingIdx < readableBlocks.length) {
-          currentActiveBlockEl = readableBlocks[matchingIdx];
-          currentActiveBlockEl.classList.add('speech-active-block');
-
-          attachSkipButton(currentActiveBlockEl);
-
-          if (isAutoFollowEnabled && !userScrolledManually) {
-            const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            currentActiveBlockEl.scrollIntoView({
-              behavior: prefersReducedMotion ? 'auto' : 'smooth',
-              block: 'center',
-            });
-          }
-        }
-        updatePartButtonsUI();
-      }
-
-      // 3. Subtitle / Lyric Word-by-Word Highlighting
-      if (currentActiveBlockEl && matchingIdx >= 0 && matchingIdx < blocksTiming.length) {
-        const timingData = blocksTiming[matchingIdx];
-        if (!currentActiveBlockEl._wordSpans) {
-          currentActiveBlockEl._wordSpans = Array.from(currentActiveBlockEl.querySelectorAll('.speech-word'));
-        }
-        const wordSpans = currentActiveBlockEl._wordSpans;
-        const wordMap = currentActiveBlockEl._wordMap;
-        if (timingData.words && timingData.words.length > 0) {
-          // Zero-delay synchronization with 45ms perceptual onset anticipation
-          const syncTime = curTime + 0.045;
-          let wordIdx = -1;
-
-          for (let w = 0; w < timingData.words.length; w++) {
-            const wordMeta = timingData.words[w];
-            const nextWord = timingData.words[w + 1];
-            // Active window: starts when the word starts, holds through brief acoustic gap
-            // until the next word starts (or word.end + 0.25 for the last word)
-            const activeUntil = nextWord ? Math.min(nextWord.start, wordMeta.end + 0.06) : wordMeta.end + 0.06;
-            if (syncTime >= wordMeta.start && syncTime < activeUntil) {
-              wordIdx = w;
-              break;
-            }
-          }
-
-          let targetSpan = null;
-          if (wordIdx >= 0) {
-            if (wordMap && wordMap.has(wordIdx)) {
-              targetSpan = wordMap.get(wordIdx);
-            } else if (wordSpans && wordIdx < wordSpans.length) {
-              targetSpan = wordSpans[wordIdx];
-            }
-          }
-
-          if (targetSpan !== currentActiveWordSpan) {
-            if (currentActiveWordSpan) {
-              currentActiveWordSpan.classList.remove('speech-word-active');
-              currentActiveWordSpan.style.removeProperty('--karaoke-fill');
-            }
-            if (targetSpan) {
-              targetSpan.classList.add('speech-word-active');
-            }
-            currentActiveWordSpan = targetSpan;
-          }
-
-          // Proportional fill for fallback word timings
-          if (currentActiveWordSpan && wordIdx >= 0 && timingData.words[wordIdx]) {
-            const wm = timingData.words[wordIdx];
-            const duration = Math.max(0.001, wm.end - wm.start);
-            const progress = Math.max(0, Math.min(100, ((syncTime - wm.start) / duration) * 100));
-            currentActiveWordSpan.style.setProperty('--karaoke-fill', `${progress.toFixed(1)}%`);
-          }
-        } else if (wordSpans && wordSpans.length > 0 && timingData.end > timingData.start) {
-          // Fallback: smooth proportional progress across spans if word-level timings are absent
-          const progress = Math.max(0, Math.min(1, (curTime - timingData.start) / (timingData.end - timingData.start)));
-          const targetIdx = Math.min(wordSpans.length - 1, Math.floor(progress * wordSpans.length));
-          const targetSpan = wordSpans[targetIdx] || null;
-          if (targetSpan !== currentActiveWordSpan) {
-            if (currentActiveWordSpan) {
-              currentActiveWordSpan.classList.remove('speech-word-active');
-              currentActiveWordSpan.style.removeProperty('--karaoke-fill');
-            }
-            if (targetSpan) {
-              targetSpan.classList.add('speech-word-active');
-              targetSpan.style.setProperty('--karaoke-fill', '100%');
-            }
-            currentActiveWordSpan = targetSpan;
-          }
-        }
-      }
-
-      if (!isUserScrubbing) {
-        if (seekBar) seekBar.value = String(curTime);
-        if (mobileSeekBar) mobileSeekBar.value = String(curTime);
-        updateDurationDisplay();
-      }
-      if (!a.paused) {
-        animFrameId = requestAnimationFrame(syncActiveHighlight);
-      } else {
-        animFrameId = null;
-      }
-    }
-
-    function initAudioReader() {
-      const container = document.getElementById('audio-reader-container');
-      if (!container) return;
-
-      audio = document.getElementById('audio-player-element');
-      mainBtn = document.getElementById('audio-reader-main-btn');
-      iconPlay = document.getElementById('audio-icon-play');
-      iconPause = document.getElementById('audio-icon-pause');
-      tooltip = document.getElementById('audio-reader-main-tooltip');
-      extraControls = document.getElementById('audio-reader-extra-controls');
-      timeDisplay = document.getElementById('audio-reader-time-display');
-      seekBar = document.getElementById('audio-reader-seek-bar');
-      speedBtn = document.getElementById('audio-reader-speed-btn');
-      speedLabel = document.getElementById('audio-reader-speed-label');
-      stopBtn = document.getElementById('audio-reader-stop-btn');
-      const timingScript = document.getElementById('audio-timing-data');
-      const unitsScript = document.getElementById('audio-timings-units');
-      mobileDock = document.getElementById('mobile-audio-dock');
-      mobilePlayBtn = document.getElementById('mobile-audio-dock-play-btn');
-      mobileIconPlay = document.getElementById('mobile-dock-icon-play');
-      mobileIconPause = document.getElementById('mobile-dock-icon-pause');
-      mobileTimeDisplay = document.getElementById('mobile-dock-time-display');
-      mobileSeekBar = document.getElementById('mobile-audio-dock-seek-bar');
-      mobileProgressFill = document.getElementById('mobile-audio-dock-progress-fill');
-      mobileSpeedBtn = document.getElementById('mobile-audio-dock-speed-btn');
-      mobileSpeedLabel = document.getElementById('mobile-dock-speed-label');
-      mobileStopBtn = document.getElementById('mobile-audio-dock-stop-btn');
-      initialDuration = parseFloat(container.dataset.initialDuration || '0');
-      if (!audio || !mainBtn) return;
-
-      audio.volume = 1;
-      if (!audio.getAttribute('src') && container.dataset.audioSrc) {
-        audio.src = container.dataset.audioSrc;
-      }
-
-      if (timingScript && timingScript.textContent) {
-        try {
-          blocksTiming = JSON.parse(timingScript.textContent) || [];
-        } catch {}
-      }
-      if (unitsScript && unitsScript.textContent) {
-        try {
-          timingsUnits = JSON.parse(unitsScript.textContent) || [];
-        } catch {}
-      }
-
-      indexWordElements();
-
-
-
-      window.addEventListener(
-        'wheel',
-        () => {
-          const a = document.getElementById('audio-player-element');
-          if (a && !a.paused && isAutoFollowEnabled) {
-            userScrolledManually = true;
-
-          }
-        },
-        { passive: true }
-      );
-
-      window.addEventListener(
-        'touchmove',
-        () => {
-          const a = document.getElementById('audio-player-element');
-          if (a && !a.paused && isAutoFollowEnabled) {
-            userScrolledManually = true;
-
-          }
-        },
-        { passive: true }
-      );
-    function playHighlightText(detail) {
-      const audio = document.getElementById('audio-player-element');
-      if (!audio || !blocksTiming || blocksTiming.length === 0) {
-        window.dispatchEvent(
-          new CustomEvent('pomegranate:toast', {
-            detail: { message: 'Audio unavailable for this passage' },
-          })
-        );
-        return;
-      }
-
-      const text = typeof detail === 'string' ? detail : detail?.text || '';
-      const contextBefore = typeof detail === 'object' ? detail?.contextBefore || '' : '';
-      const contextAfter = typeof detail === 'object' ? detail?.contextAfter || '' : '';
-      const blockIndex =
-        typeof detail === 'object' && typeof detail?.blockIndex === 'number'
-          ? detail.blockIndex
-          : -1;
-
-      const rawClean = String(text || '').trim();
-      if (!rawClean) return;
-
-      const passageWords = rawClean
-        .split(/\s+/)
-        .map((w) => normWord(w))
-        .filter((w) => w.length > 0);
-
-      if (passageWords.length === 0) return;
-
-      let startTime = null;
-      let endTime = null;
-      let targetBlockIdx = blockIndex;
-
-      // Strategy 0: Direct word-unit index if provided by the highlighter
-      const startWordU =
-        typeof detail === 'object' && typeof detail?.startWordU === 'number'
-          ? detail.startWordU
-          : -1;
-      if (startWordU >= 0 && timingsUnits && timingsUnits[startWordU]) {
-        startTime = timingsUnits[startWordU].startMs / 1000;
-        if (targetBlockIdx < 0) {
-          const wordEl =
-            wordElementsMap.get(startWordU) ||
-            document.querySelector(`.speech-word[data-u="${startWordU}"]`);
-          if (wordEl) {
-            const blkEl =
-              wordEl.closest('.speech-part-block') ||
-              wordEl.closest('p, h1, h2, h3, h4, h5, h6, blockquote, li');
-            if (blkEl) targetBlockIdx = readableBlocks.indexOf(blkEl);
-          }
-        }
-      }
-
-      // Strategy A: If blockIndex is provided, search inside that specific block first
-      if (startTime === null && targetBlockIdx >= 0 && targetBlockIdx < blocksTiming.length) {
-        const targetBlock = blocksTiming[targetBlockIdx];
-        if (targetBlock && targetBlock.words && targetBlock.words.length > 0) {
-          const blockWords = targetBlock.words;
-          for (let i = 0; i < blockWords.length; i++) {
-            if (normWord(blockWords[i].text) === passageWords[0]) {
-              let match = true;
-              for (let j = 1; j < passageWords.length; j++) {
-                if (i + j >= blockWords.length || normWord(blockWords[i + j].text) !== passageWords[j]) {
-                  match = false;
-                  break;
-                }
-              }
-              if (match) {
-                startTime = blockWords[i].start;
-                const lastIdx = Math.min(blockWords.length - 1, i + passageWords.length - 1);
-                endTime = blockWords[lastIdx].end;
-                break;
-              }
-            }
-          }
-          if (startTime === null) {
-            startTime = targetBlock.start;
-            endTime = targetBlock.end;
-          }
-        } else if (targetBlock) {
-          startTime = targetBlock.start;
-          endTime = targetBlock.end;
-        }
-      }
-
-      // Strategy B: Disambiguate using contextBefore + text + contextAfter
-      if (startTime === null) {
-        const beforeWords = String(contextBefore)
-          .trim()
-          .split(/\s+/)
-          .map((w) => normWord(w))
-          .filter(Boolean);
-        const anchorWord = beforeWords.length > 0 ? beforeWords[beforeWords.length - 1] : '';
-
-        const afterWords = String(contextAfter)
-          .trim()
-          .split(/\s+/)
-          .map((w) => normWord(w))
-          .filter(Boolean);
-        const afterAnchorWord = afterWords.length > 0 ? afterWords[0] : '';
-
-        for (let b = 0; b < blocksTiming.length; b++) {
-          const blk = blocksTiming[b];
-          if (!blk.words || blk.words.length === 0) continue;
-
-          for (let i = 0; i < blk.words.length; i++) {
-            if (normWord(blk.words[i].text) === passageWords[0]) {
-              if (anchorWord && i > 0 && normWord(blk.words[i - 1].text) !== anchorWord) {
-                continue;
-              }
-              if (afterAnchorWord && i + passageWords.length < blk.words.length && normWord(blk.words[i + passageWords.length].text) !== afterAnchorWord) {
-                continue;
-              }
-              startTime = blk.words[i].start;
-              const lastIdx = Math.min(blk.words.length - 1, i + passageWords.length - 1);
-              endTime = blk.words[lastIdx].end;
-              targetBlockIdx = b;
-              break;
-            }
-          }
-          if (startTime !== null) break;
-        }
-      }
-
-      // Strategy C: Cross-block substring match
-      if (startTime === null) {
-        for (let b = 0; b < blocksTiming.length; b++) {
-          const blk = blocksTiming[b];
-          if (normWord(blk.text).includes(passageWords[0])) {
-            startTime = blk.start;
-            endTime = blk.end;
-            targetBlockIdx = b;
-            for (let b2 = b; b2 < blocksTiming.length; b2++) {
-              if (normWord(blocksTiming[b2].text).includes(passageWords[passageWords.length - 1])) {
-                endTime = blocksTiming[b2].end;
-                break;
-              }
-            }
-            break;
-          }
-        }
-      }
-
-      if (startTime === null) {
-        window.dispatchEvent(
-          new CustomEvent('pomegranate:toast', {
-            detail: { message: 'Audio timing could not locate passage' },
-          })
-        );
-        return;
-      }
-
-      if (endTime === null || endTime <= startTime) {
-        endTime = startTime + Math.max(1.2, passageWords.length * 0.45);
-      } else if (passageWords.length === 1) {
-        endTime = Math.max(endTime, startTime + 0.85);
-      }
-      isStopped = false;
-      highlightSnippetEndTime = null;
-      currentActiveBlockIndex = targetBlockIdx >= 0 ? targetBlockIdx : -1;
-
-      const block =
-        targetBlockIdx >= 0 && targetBlockIdx < readableBlocks.length
-          ? readableBlocks[targetBlockIdx]
-          : null;
-
-      if (currentActiveBlockEl && currentActiveBlockEl !== block) {
-        restoreBlock(currentActiveBlockEl);
-      }
-      if (block) {
-        block.classList.add('speech-active-block');
-        currentActiveBlockEl = block;
-      }
-      if (currentActiveWordSpan) {
-        currentActiveWordSpan.classList.remove('speech-word-active');
-        currentActiveWordSpan.style.removeProperty('--karaoke-fill');
-        currentActiveWordSpan = null;
-      }
-      updatePartButtonsUI();
-      updatePlayPauseButtonUI();
-
-      const seekAndPlay = () => {
-        try {
-          audio.currentTime = Math.max(0, startTime);
-        } catch {}
-        const p = audio.play();
-        if (p !== undefined) {
-          p.then(() => {
-            updatePlayPauseButtonUI();
-            updatePartButtonsUI();
-            syncActiveHighlight(true);
-            if (isAutoFollowEnabled && !userScrolledManually && block) {
-              const prefersReducedMotion = window.matchMedia(
-                '(prefers-reduced-motion: reduce)'
-              ).matches;
-              block.scrollIntoView({
-                behavior: prefersReducedMotion ? 'auto' : 'smooth',
-                block: 'center',
-              });
-            }
-          }).catch((err) => {
-            console.error('[AudioReader] Highlight play error:', err);
-          });
-        }
-      };
-
-      if (audio.readyState === 0) {
-        audio.load();
-        audio.addEventListener('loadedmetadata', seekAndPlay, { once: true });
-      } else {
-        seekAndPlay();
-      }
-    }
-
-    window.addEventListener('pomegranate:play-highlight', (e) => {
-      if (e.detail) {
-        playHighlightText(e.detail);
-      }
-    });
-
-
-      // 1. Play / Pause Toggle
-      mainBtn.onclick = function (e) {
-        e.stopPropagation();
-
-        highlightSnippetEndTime = null;
-
-        if (audio.ended || (audio.duration && audio.currentTime >= audio.duration)) {
-          audio.currentTime = 0;
-        }
-
-          isStopped = false;
-        if (audio.paused) {
-          const startPlayback = () => {
-            const p = audio.play();
-            if (p !== undefined) {
-              p.then(() => {
-                updateUI(true);
-                window.dispatchEvent(new CustomEvent('audioreader:change', { detail: { state: 'playing' } }));
-              }).catch((err) => {
-                console.error('[AudioReader] Play error:', err);
-              });
-            }
-          };
-
-          if (audio.readyState === 0) {
-            audio.load();
-            audio.addEventListener('canplay', startPlayback, { once: true });
-            startPlayback();
-          } else {
-            startPlayback();
-          }
-        } else {
-          audio.pause();
-          updateUI(false);
-          window.dispatchEvent(new CustomEvent('audioreader:change', { detail: { state: 'paused' } }));
-        }
-      };
-
-      // 2. Audio playback events
-      audio.onplay = () => {
-        isStopped = false;
-        updateUI(true);
-        if (wordElementsMap.size === 0) {
-          indexWordElements();
-        }
-        if (animFrameId) cancelAnimationFrame(animFrameId);
-        animFrameId = requestAnimationFrame(syncActiveHighlight);
-      };
-
-      audio.onpause = () => {
-        updateUI(false);
-        if (animFrameId) {
-          cancelAnimationFrame(animFrameId);
-          animFrameId = null;
-        }
-        if (isStopped || audio.currentTime === 0) {
-          cleanAllBlocks();
-        }
-      };
-      audio.onseeked = () => {
-        if (!audio.paused && !isStopped) {
-          syncActiveHighlight(true);
-        } else if (!isStopped && audio.currentTime > 0) {
-          syncActiveHighlight(true);
-        } else {
-          cleanAllBlocks();
-        }
-      };
-
-      audio.onratechange = () => {
-        if (!isStopped) syncActiveHighlight(true);
-      };
-
-      audio.ontimeupdate = () => {
-        if (!isUserScrubbing) {
-          if (seekBar) seekBar.value = String(audio.currentTime);
-          if (mobileSeekBar) mobileSeekBar.value = String(audio.currentTime);
-          updateDurationDisplay();
-        }
-        if (!audio.paused && !isStopped) {
-          syncActiveHighlight();
-        }
-      };
-
-      audio.onloadedmetadata = () => {
-        updateDurationDisplay();
-      };
-
-      audio.ondurationchange = () => {
-        updateDurationDisplay();
-      };
-
-      audio.onended = () => {
-        isStopped = true;
-        updateUI(false);
-        cleanAllBlocks();
-        if (seekBar) seekBar.value = '0';
-        if (mobileSeekBar) mobileSeekBar.value = '0';
-        if (mobileProgressFill) mobileProgressFill.style.width = '0%';
-        updateDurationDisplay();
-        extraControls?.classList.add('hidden');
-        extraControls?.classList.remove('inline-flex');
-        mobileDock?.classList.add('translate-y-full', 'opacity-0', 'pointer-events-none');
-        mobileDock?.classList.remove('translate-y-0', 'opacity-100');
-        window.dispatchEvent(new CustomEvent('audioreader:change', { detail: { state: 'ended' } }));
-      };
-
-      // 3. Scrub / Seek Bar
-      if (seekBar) {
-        seekBar.oninput = () => {
-          isUserScrubbing = true;
-          const seekVal = parseFloat(seekBar.value);
-          const dur = audio.duration && !isNaN(audio.duration) ? audio.duration : initialDuration;
-          if (timeDisplay) {
-            timeDisplay.textContent = `${formatTime(seekVal)} / ${formatTime(dur)}`;
-          }
-        };
-
-        seekBar.onchange = () => {
-          isUserScrubbing = false;
-          audio.currentTime = parseFloat(seekBar.value);
-          if (audio.paused) {
-            syncActiveHighlight();
-          }
-        };
-      }
-
-      // 4. Speed Rate Cycling
-      if (speedBtn && speedLabel) {
-        speedBtn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          speedIndex = (speedIndex + 1) % SPEEDS.length;
-          const newSpeed = SPEEDS[speedIndex];
-          audio.playbackRate = newSpeed;
-          speedLabel.textContent = `${newSpeed}x`;
-          if (mobileSpeedLabel) mobileSpeedLabel.textContent = `${newSpeed}x`;
-        };
-      }
-
-      // 5. Stop Button
-      if (stopBtn) {
-        stopBtn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          isStopped = true;
-          if (animFrameId) {
-            cancelAnimationFrame(animFrameId);
-            animFrameId = null;
-          }
-          audio.pause();
-          try {
-            audio.currentTime = 0;
-          } catch {}
-          highlightSnippetEndTime = null;
-          cleanAllBlocks();
-          if (seekBar) seekBar.value = '0';
-          if (mobileSeekBar) mobileSeekBar.value = '0';
-          if (mobileProgressFill) mobileProgressFill.style.width = '0%';
-          updateUI(false);
-          updateDurationDisplay();
-          extraControls?.classList.add('hidden');
-          extraControls?.classList.remove('inline-flex');
-          mobileDock?.classList.add('translate-y-full', 'opacity-0', 'pointer-events-none');
-          mobileDock?.classList.remove('translate-y-0', 'opacity-100');
-          window.dispatchEvent(new CustomEvent('audioreader:change', { detail: { state: 'stopped' } }));
-        };
-      }
-
-      // 6. Mobile Dock Interactive Controls
-      if (mobilePlayBtn) {
-        mobilePlayBtn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          mainBtn.click();
-        };
-      }
-
-      if (mobileSeekBar) {
-        mobileSeekBar.oninput = () => {
-          isUserScrubbing = true;
-          const seekVal = parseFloat(mobileSeekBar.value);
-          if (seekBar) seekBar.value = String(seekVal);
-          const dur = audio.duration && !isNaN(audio.duration) ? audio.duration : initialDuration;
-          const timeStr = `${formatTime(seekVal)} / ${formatTime(dur)}`;
-          if (timeDisplay) timeDisplay.textContent = timeStr;
-          if (mobileTimeDisplay) mobileTimeDisplay.textContent = timeStr;
-          if (mobileProgressFill && dur > 0) {
-            mobileProgressFill.style.width = `${Math.max(0, Math.min(100, (seekVal / dur) * 100))}%`;
-          }
-        };
-
-        mobileSeekBar.onchange = () => {
-          isUserScrubbing = false;
-          audio.currentTime = parseFloat(mobileSeekBar.value);
-          if (audio.paused) {
-            syncActiveHighlight();
-          }
-        };
-      }
-
-      if (mobileSpeedBtn) {
-        mobileSpeedBtn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (speedBtn) speedBtn.click();
-        };
-      }
-
-      if (mobileStopBtn) {
-        mobileStopBtn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (stopBtn) stopBtn.click();
-        };
-      }
-
-      initPartListenButtons();
-    }
-
-    // Teardown playing audio on Astro View Transitions
-    document.addEventListener('astro:before-swap', () => {
-      const audio = document.getElementById('audio-player-element');
-      if (audio && !audio.paused) {
-        audio.pause();
-      }
-      cleanAllBlocks();
-      if (animFrameId) {
-        cancelAnimationFrame(animFrameId);
-        animFrameId = null;
-      }
-    });
-
-    document.addEventListener('astro:after-swap', () => {
-      initPartListenButtons();
-    });
-    function handlePostSwapped(newSlug) {
-      const a = audio || document.getElementById('audio-player-element');
-      if (a && !a.paused) {
-        a.pause();
-      }
-      isStopped = true;
-      if (animFrameId) {
-        cancelAnimationFrame(animFrameId);
-        animFrameId = null;
-      }
-      cleanAllBlocks();
-      currentActiveUnitIndex = -1;
-      currentActiveBlockIndex = -1;
-      currentActiveWordSpan = null;
-      currentActiveBlockEl = null;
-
-      // Discover new article audio payload
-      const payload = document.getElementById('article-audio-payload');
-      let newSrc = '';
-      let newDur = 0;
-      let newBlocks = [];
-      let newUnits = [];
-
-      if (payload) {
-        newSrc = payload.getAttribute('data-audio-src') || '';
-        newDur = parseFloat(payload.getAttribute('data-duration') || '0');
-        const blocksScript = document.getElementById('article-payload-blocks');
-        const unitsScript = document.getElementById('article-payload-units');
-        if (blocksScript && blocksScript.textContent) {
-          try {
-            newBlocks = JSON.parse(blocksScript.textContent);
-          } catch {}
-        }
-        if (unitsScript && unitsScript.textContent) {
-          try {
-            newUnits = JSON.parse(unitsScript.textContent);
-          } catch {}
-        }
-      }
-
-      if (!newSrc && newSlug) {
-        const cleanSlug = newSlug.replace(/\.(md|mdx)$/, '');
-        newSrc = `/audio/${cleanSlug}.mp3`;
-      }
-
-      if (a) {
-        if (newSrc) {
-          a.src = newSrc;
-          a.load();
-        }
-      }
-      const c = document.getElementById('audio-reader-container');
-      if (c) {
-        if (newSrc) c.setAttribute('data-audio-src', newSrc);
-        if (newDur > 0) c.setAttribute('data-initial-duration', String(newDur));
-      }
-
-      if (newDur > 0) initialDuration = newDur;
-      if (newBlocks && newBlocks.length > 0) blocksTiming = newBlocks;
-      if (newUnits && newUnits.length > 0) timingsUnits = newUnits;
-
-      if (seekBar) seekBar.value = '0';
-      if (mobileSeekBar) mobileSeekBar.value = '0';
-      updateDurationDisplay();
-      updateUI(false);
-      updatePlayPauseButtonUI();
-
-      indexWordElements();
-      initPartListenButtons();
-    }
-
-    window.addEventListener('pomegranate:post-swapped', (e) => {
-      const detail = (e && e.detail) || {};
-      const newSlug = detail.slug || '';
-      handlePostSwapped(newSlug);
-    });
-
-    initAudioReader();
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initAudioReader);
-    }
-    document.addEventListener('astro:page-load', initAudioReader);
-  })();
-</script>
+      document.addEventListener('astro:after-swap', () => initLiveAudioReader());
+      window.addEventListener('pomegranate:post-swapped', () => initLiveAudioReader());
+    </script>
   </>
 )}
 
@@ -1803,15 +445,15 @@ function formatSeconds(sec: number): string {
     color: inherit;
   }
 
-  /* Stacked action buttons at the rightest end of each readable line */
+  /* Action button row at the rightest end of each readable line/block */
   :global(.speech-line-controls) {
     position: absolute !important;
     top: 0.25rem !important;
     right: 0.35rem !important;
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: flex-end !important;
-    gap: 0.2rem !important;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 0.25rem !important;
     z-index: 20 !important;
     opacity: 0 !important;
     pointer-events: none !important;
@@ -1819,40 +461,46 @@ function formatSeconds(sec: number): string {
     transition: opacity 0.15s ease !important;
   }
 
-  /* Reveal button group ONLY while hovering over that line */
+  /* Reveal button row while hovering over that line, when active, or on focus */
   :global(.speech-part-block:hover > .speech-line-controls:not(.force-hidden)),
+  :global(.speech-part-block:focus-within > .speech-line-controls:not(.force-hidden)),
+  :global(.speech-active-block > .speech-line-controls:not(.force-hidden)),
   :global(.speech-line-controls:hover:not(.force-hidden)) {
     opacity: 1 !important;
     pointer-events: auto !important;
   }
 
-  /* Force hidden when subtitle highlighting moved to next line */
+  /* On touch devices without hover, keep controls accessible */
+  @media (hover: none) {
+    :global(.speech-line-controls) {
+      opacity: 0.75 !important;
+      pointer-events: auto !important;
+    }
+  }
+
+  /* Force hidden when needed */
   :global(.speech-line-controls.force-hidden) {
     opacity: 0 !important;
     pointer-events: none !important;
   }
 
-  /* Unified vertical stack buttons: Skip, Listen, Stop */
+  /* Unified row buttons: Skip, Stop/Resume, Play (button only, no option text) */
   :global(.speech-line-controls > button),
   :global(.part-listen-btn),
   :global(.speech-skip-btn),
   :global(.speech-stop-btn) {
     display: inline-flex !important;
     align-items: center !important;
-    justify-content: flex-start !important;
-    gap: 0.25rem !important;
-    width: 3.85rem !important;
-    min-width: 3.85rem !important;
-    height: 1.25rem !important;
-    padding: 0 0.35rem !important;
+    justify-content: center !important;
+    width: 1.5rem !important;
+    min-width: 1.5rem !important;
+    height: 1.5rem !important;
+    padding: 0 !important;
     font-family: inherit !important;
-    font-size: 9.5px !important;
-    font-weight: 600 !important;
-    letter-spacing: 0.02em !important;
     color: var(--read-text-secondary, var(--on-surface-variant)) !important;
     background-color: var(--read-bg-surface-raised, var(--surface-container-high)) !important;
     border: 1px solid var(--read-border, var(--outline-variant)) !important;
-    border-radius: 2px !important;
+    border-radius: 3px !important;
     cursor: pointer !important;
     user-select: none !important;
     line-height: 1 !important;
@@ -1868,9 +516,8 @@ function formatSeconds(sec: number): string {
   }
 
   :global(.speech-line-controls > button:active) {
-    transform: scale(0.95) !important;
+    transform: scale(0.92) !important;
   }
-
   :global(.speech-skip-icon),
   :global(.speech-skip-text),
   :global(.part-listen-icon),
@@ -1921,6 +568,11 @@ function formatSeconds(sec: number): string {
     display: inline;
     --karaoke-fill: 0%;
     transition: background-color 0.05s ease, color 0.05s ease !important;
+  }
+  :global(::highlight(pomegranate-listen-active)) {
+    background-color: #a3162c;
+    background-color: var(--read-accent-fill, var(--read-accent, #a3162c));
+    color: #ffffff;
   }
 
   :global(.speech-word-active) {

@@ -25,7 +25,7 @@ const pubDateStr = new Date(post.data.pubDate).toISOString().split('T')[0];
 >
   <div class="sm:flex sm:items-start sm:gap-6 w-full">
     <!-- Date Column (Bear Blog aesthetic) -->
-    <time datetime={pubDateStr} class="text-outline text-[12px] font-mono shrink-0 sm:w-28 pt-0.5 select-none block mb-1 sm:mb-0">
+    <time datetime={pubDateStr} class="text-on-surface-variant font-medium text-[12px] font-mono shrink-0 sm:w-28 pt-0.5 select-none block mb-1 sm:mb-0">
       {pubDateStr}
     </time>
 
@@ -34,10 +34,15 @@ const pubDateStr = new Date(post.data.pubDate).toISOString().split('T')[0];
       <!-- Title Link with View Transition -->
       <a class="block group/title mb-1.5" href={postUrl}>
         <h2
-          class="text-[17px] sm:text-[19px] font-semibold tracking-tight leading-snug font-mono text-on-surface group-hover/title:text-primary transition-colors break-words"
+          class="text-[17px] sm:text-[19px] font-semibold tracking-tight leading-snug font-mono text-on-surface group-hover/title:text-primary transition-colors break-words flex flex-wrap items-center gap-2"
           transition:name={`post-title-${slug}`}
         >
-          {post.data.title}
+          <span>{post.data.title}</span>
+          {post.data.draft && (
+            <span class="inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider border border-amber-500/70 text-amber-400 bg-amber-500/10 rounded-[2px] select-none shadow-[0_0_8px_rgba(245,158,11,0.2)]">
+              [DRAFT · STAGED]
+            </span>
+          )}
         </h2>
       </a>
 
@@ -47,7 +52,7 @@ const pubDateStr = new Date(post.data.pubDate).toISOString().split('T')[0];
       </p>
 
       <!-- Subtle Metadata Row: Reading Time / Tags / Series / Read Link -->
-      <div class="flex items-center gap-3 text-[11px] font-mono text-outline flex-wrap">
+      <div class="flex items-center gap-3 text-[11px] font-mono text-on-surface-variant flex-wrap">
         <span class="text-primary font-bold shrink-0 select-none">$</span>
         <span class="text-on-surface-variant shrink-0">{reading.text}</span>
         <span class="text-outline-variant">·</span>

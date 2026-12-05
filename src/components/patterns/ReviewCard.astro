@@ -1,0 +1,182 @@
+---
+interface FieldItem {
+  label: string;
+  value: string;
+}
+
+interface Props {
+  title?: string;
+  actionText?: string;
+  actionHref?: string;
+  actionId?: string;
+  fields?: FieldItem[];
+  levelLabel?: string;
+  levelText?: string;
+  levelPercent?: number;
+  assessmentTitle?: string;
+  assessmentLines?: string[];
+  cancelText?: string;
+  cancelId?: string;
+  approveText?: string;
+  approveId?: string;
+  class?: string;
+}
+
+const {
+  title = 'Operation Requires Approval',
+  actionText = 'View All',
+  actionHref,
+  actionId,
+  fields = [
+    { label: 'TARGET ENGINE', value: 'ASTRO 5 STATIC' },
+    { label: 'DEPLOY PIPELINE', value: 'GITHUB PAGES' },
+    { label: 'AUTHENTICATION', value: 'DEVICE FLOW' },
+    { label: 'SECURITY BOUNDARY', value: 'LOCAL ONLY' },
+    { label: 'STORAGE MEDIUM', value: 'BROWSER LOCAL' },
+    { label: 'SEARCH RUNTIME', value: 'PAGEFIND 1.5' },
+  ],
+  levelLabel = 'BUFFER HEALTH',
+  levelText = 'OPTIMAL',
+  levelPercent = 85,
+  assessmentTitle = 'Engine Assessment:',
+  assessmentLines = [
+    'Static artifact integrity verified: 0 leaky routes',
+    'Local-only security boundary enforced across dev server',
+    'Recommended Action: PROCEED with production compilation',
+  ],
+  cancelText = 'Cancel',
+  cancelId = 'review-card-cancel',
+  approveText = 'Approve',
+  approveId = 'review-card-approve',
+  class: className = '',
+} = Astro.props;
+
+// Compute 10 segments for level bar
+const totalSegments = 10;
+const activeSegments = Math.round((levelPercent / 100) * totalSegments);
+---
+
+<div
+  class:list={[
+    'relative p-4 sm:p-5 bg-read-bg-surface border border-read-border/50 rounded-[2px] font-mono text-xs space-y-4 select-none',
+    className,
+  ]}
+>
+  <!-- HUD Corner Tick Accents (Pattern #1) -->
+  <span
+    class="absolute top-0 left-0 text-[10px] leading-none text-read-accent font-mono select-none -translate-x-[2px] -translate-y-[2px]"
+    aria-hidden="true">┌</span
+  >
+  <span
+    class="absolute top-0 right-0 text-[10px] leading-none text-read-accent font-mono select-none translate-x-[2px] -translate-y-[2px]"
+    aria-hidden="true">┐</span
+  >
+  <span
+    class="absolute bottom-0 left-0 text-[10px] leading-none text-read-accent font-mono select-none -translate-x-[2px] translate-y-[2px]"
+    aria-hidden="true">└</span
+  >
+  <span
+    class="absolute bottom-0 right-0 text-[10px] leading-none text-read-accent font-mono select-none translate-x-[2px] translate-y-[2px]"
+    aria-hidden="true">┘</span
+  >
+
+  <!-- Header Row (Pattern #2) -->
+  <div class="flex items-center justify-between pb-2.5 border-b border-read-border/50 gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="w-1 h-3.5 bg-read-accent rounded-[1px] inline-block shrink-0" aria-hidden="true"></span>
+      <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-read-text-primary truncate">
+        {title}
+      </h3>
+    </div>
+    {
+      actionText && actionHref && (
+        <a
+          href={actionHref}
+          class="text-[11px] font-mono text-read-text-tertiary hover:text-read-accent transition-colors shrink-0"
+        >
+          {actionText} &gt;
+        </a>
+      )
+    }
+    {
+      actionText && !actionHref && (
+        <button
+          type="button"
+          id={actionId}
+          class="text-[11px] font-mono text-read-text-tertiary hover:text-read-accent transition-colors cursor-pointer shrink-0"
+        >
+          {actionText} &gt;
+        </button>
+      )
+    }
+  </div>
+
+  <!-- 3-Column Label/Value Grid (Pattern #6) -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 pt-1">
+    {
+      fields.map((f) => (
+        <div class="space-y-0.5">
+          <div class="text-[10px] uppercase font-bold text-read-text-tertiary tracking-wider truncate">
+            {f.label}
+          </div>
+          <div class="text-xs sm:text-[13px] font-bold text-read-text-primary uppercase tracking-tight truncate">
+            {f.value}
+          </div>
+        </div>
+      ))
+    }
+
+    <!-- Segmented Level Bar Indicator -->
+    <div class="col-span-2 sm:col-span-3 pt-1 space-y-1.5">
+      <div class="flex items-center justify-between text-[10px] uppercase font-bold">
+        <span class="text-read-text-tertiary tracking-wider">{levelLabel}</span>
+        <span class="text-read-accent tracking-wide">{levelText}</span>
+      </div>
+      <div class="flex items-center gap-1">
+        {
+          Array.from({ length: totalSegments }).map((_, i) => (
+            <div
+              class:list={[
+                'h-3.5 flex-1 rounded-[1px] transition-colors',
+                i < activeSegments ? 'bg-read-accent' : 'bg-read-border/40',
+              ]}
+            />
+          ))
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Left-Accent Bordered Callout Assessment Block -->
+  <div class="p-3 bg-read-bg-base/70 border-l-2 border-read-accent rounded-r-[2px] space-y-1.5 text-[11px] font-mono">
+    <div class="text-[10px] uppercase font-bold text-read-text-tertiary">
+      {assessmentTitle}
+    </div>
+    {
+      assessmentLines.map((line) => (
+        <div class="flex items-start gap-1.5 text-read-text-secondary leading-snug">
+          <span class="text-read-accent shrink-0 select-none">&gt;</span>
+          <span class="break-words">{line}</span>
+        </div>
+      ))
+    }
+  </div>
+
+  <!-- Paired Action Buttons (Outline Secondary / Filled Primary) -->
+  <div class="grid grid-cols-2 gap-3 pt-1">
+    <button
+      type="button"
+      id={cancelId}
+      class="w-full py-2 px-3 border border-read-border/80 hover:border-read-border-strong text-read-text-secondary hover:text-read-text-primary rounded-[2px] font-bold uppercase tracking-wider text-[11px] transition-colors cursor-pointer bg-read-bg-base text-center"
+    >
+      {cancelText}
+    </button>
+    <button
+      type="button"
+      id={approveId}
+      class="w-full py-2 px-3 bg-read-accent hover:opacity-90 text-read-bg-base rounded-[2px] font-bold uppercase tracking-wider text-[11px] transition-opacity cursor-pointer text-center"
+    >
+      {approveText}
+    </button>
+  </div>
+</div>

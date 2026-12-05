@@ -165,4 +165,52 @@ describe('Public Site Section & Feature Gating Integration Tests', () => {
       siteConfig.home = originalHome;
     }
   });
+
+  it('renders footer privacy note when footerNote is enabled, hides when disabled', async () => {
+    const Footer = (await import('../src/components/Footer.astro')).default;
+    const originalPrivacy = JSON.parse(JSON.stringify(siteConfig.privacy || {}));
+
+    try {
+      siteConfig.privacy = { ...originalPrivacy, footerNote: true };
+      const container = await AstroContainer.create();
+      const htmlOn = await container.renderToString(Footer);
+      expect(htmlOn).toContain('data-footer-privacy-note');
+      expect(htmlOn).toContain('Privacy-first blog · No cookies or trackers');
+
+      siteConfig.privacy = { ...originalPrivacy, footerNote: false };
+      const htmlOff = await container.renderToString(Footer);
+      expect(htmlOff).not.toContain('<div data-footer-privacy-note');
+      expect(htmlOff).not.toContain('Privacy-first blog · No cookies or trackers');
+    } finally {
+      siteConfig.privacy = originalPrivacy;
+    }
+  });
+
+  it('hides individual social icons when toggled off in AuthorBox and Footer', async () => {
+    const Footer = (await import('../src/components/Footer.astro')).default;
+    const originalHome = JSON.parse(JSON.stringify(siteConfig.home));
+
+    try {
+      // Toggle off twitter and github
+      siteConfig.home.social.github = { enabled: false, value: 'https://github.com/user' };
+      siteConfig.home.social.twitter = { enabled: false, value: 'https://x.com/user' };
+      siteConfig.home.social.email = { enabled: true, value: 'user@example.com' };
+
+      const container = await AstroContainer.create();
+      const authorHtml = await container.renderToString(AuthorBox, {
+        props: { allPosts: mockPosts, seriesCount: 1 },
+      });
+      const footerHtml = await container.renderToString(Footer);
+
+      expect(authorHtml).not.toContain('data-profile-github');
+      expect(authorHtml).not.toContain('data-profile-twitter');
+      expect(authorHtml).toContain('data-profile-email');
+
+      expect(footerHtml).not.toContain('data-footer-github');
+      expect(footerHtml).not.toContain('data-footer-twitter');
+      expect(footerHtml).toContain('data-footer-email');
+    } finally {
+      siteConfig.home = originalHome;
+    }
+  });
 });

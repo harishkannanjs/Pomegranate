@@ -53,29 +53,17 @@ const tocHeadings = (headings || []).filter((h) => h.depth >= 1 && h.depth <= 4)
 >
   <!-- Left: Pager Controls -->
   <div class="flex items-center gap-1.5 shrink-0">
-    <!-- Mobile Drawer Trigger (< 1200px) -->
-    <button
-      type="button"
-      id="bottom-bar-drawer-btn"
-      class="xl:hidden flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline-variant hover:border-primary text-primary text-[11px] font-bold rounded-full sm:rounded-md transition-colors cursor-pointer select-none"
-      title="Open catalogue drawer"
-      aria-label="Open catalogue drawer"
-    >
-      <span aria-hidden="true">&gt;</span>
-      <span class="hidden xs:inline">Posts</span>
-    </button>
-
-    <div class="flex items-center gap-0.5 bg-surface-container/60 border border-outline-variant/60 p-0.5 rounded-full sm:rounded-md">
+    <div class="flex items-center gap-0.5 bg-surface-container/60 border border-outline-variant/60 p-0.5 rounded-full">
       <a
         id="bottom-bar-prev-btn"
         href={prevSlug ? getRelativePath(`/blog/${prevSlug}`) : '#'}
-        class={`w-6 h-6 flex items-center justify-center text-[12px] font-bold text-on-surface hover:text-primary hover:bg-surface-container transition-colors rounded-full sm:rounded-sm ${
+        class={`w-6 h-6 flex items-center justify-center text-[12px] font-bold text-on-surface hover:text-primary hover:bg-surface-container transition-colors rounded-full ${
           !prevSlug ? 'pointer-events-none opacity-30 text-outline' : ''
         }`}
         title="Previous post"
         aria-label="Previous post"
       >
-        &lt;
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
       </a>
 
       <span
@@ -89,13 +77,13 @@ const tocHeadings = (headings || []).filter((h) => h.depth >= 1 && h.depth <= 4)
       <a
         id="bottom-bar-next-btn"
         href={nextSlug ? getRelativePath(`/blog/${nextSlug}`) : '#'}
-        class={`w-6 h-6 flex items-center justify-center text-[12px] font-bold text-on-surface hover:text-primary hover:bg-surface-container transition-colors rounded-full sm:rounded-sm ${
+        class={`w-6 h-6 flex items-center justify-center text-[12px] font-bold text-on-surface hover:text-primary hover:bg-surface-container transition-colors rounded-full ${
           !nextSlug ? 'pointer-events-none opacity-30 text-outline' : ''
         }`}
         title="Next post"
         aria-label="Next post"
       >
-        &gt;
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
       </a>
     </div>
   </div>
@@ -120,10 +108,11 @@ const tocHeadings = (headings || []).filter((h) => h.depth >= 1 && h.depth <= 4)
   <!-- Right: Reader Feature Actions -->
   <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
     <!-- Audio Reader -->
-    <!-- Audio Reader (Always present for all blogs at any cost) -->
-    <div data-feature="audioReader" id="toolbar-audio-reader" class="inline-flex items-center">
-      <AudioReader postSlug={activeSlug || (allPosts && allPosts[0] ? allPosts[0].id.replace(/\.(md|mdx)$/, '') : 'standalone/welcome-to-glyph')} />
-    </div>
+    {features.audioReader !== false && (
+      <div data-feature="audioReader" id="toolbar-audio-reader" class="inline-flex items-center">
+        <AudioReader postSlug={activeSlug || (allPosts && allPosts[0] ? allPosts[0].id.replace(/\.(md|mdx)$/, '') : '')} />
+      </div>
+    )}
 
     <!-- Eye Comfort (Alt+R) -->
     {features.readerMode !== false && (
@@ -175,7 +164,7 @@ const tocHeadings = (headings || []).filter((h) => h.depth >= 1 && h.depth <= 4)
           id="toolbar-toc-toggle-btn"
           aria-expanded="false"
           aria-controls="toolbar-toc-popover"
-          class="flex items-center gap-1 px-2 py-1 bg-surface-container border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary text-[11px] font-bold rounded-full sm:rounded-md transition-colors cursor-pointer select-none"
+          class="flex items-center gap-1 h-7 px-2 rounded-full transition-colors text-on-surface-variant hover:text-primary hover:bg-surface-container text-[11px] font-bold cursor-pointer select-none"
           title="Table of Contents"
         >
           <span class="text-primary font-bold">#</span>

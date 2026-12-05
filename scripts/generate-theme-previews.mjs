@@ -13,6 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 
@@ -210,7 +211,7 @@ async function run() {
     }
 
     cdpPort = 9555;
-    tmpProfile = path.resolve(process.cwd(), '.tmp-cdp-profile');
+    tmpProfile = path.join(os.tmpdir(), `.pomegranate-cdp-profile-${Date.now()}`);
     fs.mkdirSync(tmpProfile, { recursive: true });
 
     spawnedChrome = spawn(exe, [

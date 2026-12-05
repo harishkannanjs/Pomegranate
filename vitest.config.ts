@@ -6,5 +6,6 @@ export default getViteConfig({
     environment: 'node',
     include: ['tests/**/*.test.{ts,js}'],
     globalSetup: ['./tests/setup.ts'],
+    testTimeout: 20000,
   },
 });

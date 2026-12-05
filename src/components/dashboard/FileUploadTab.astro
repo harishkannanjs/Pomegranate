@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Button from '@/components/chrome/Button.astro';
 import Input from '@/components/chrome/Input.astro';
-import Panel from '@/components/chrome/Panel.astro';
 
 interface SeriesItem {
   name: string;
@@ -36,15 +35,39 @@ try {
     }
   }
 } catch {}
+
+const defaultTitle = 'Welcome to Pomegranate Editor';
+const defaultFilename = 'welcome-to-pomegranate-editor.md';
+const defaultPubDate = new Date().toISOString().split('T')[0];
+const defaultInitialDraft = `---
+title: "Welcome to Pomegranate Editor"
+pubDate: "${defaultPubDate}"
+tags:
+  - welcome
+  - guide
+description: "A distraction-free terminal-grade writing environment."
+draft: false
+---
+
+# Welcome to Pomegranate Editor
+
+A distraction-free terminal-grade writing environment.
+
+- Write or paste Markdown on the left
+- View instant rendered output on the right
+- Click "Preview blog site" to preview with your active theme
+- Click "Save post" to store changes locally
+- Click "Push to github" to commit and deploy to your GitHub repository
+`;
 ---
 
 <div class="file-upload-tab-container space-y-6">
   <!-- Top Command Toolbar -->
-  <div class="flex flex-wrap items-center justify-between gap-3 p-3 bg-read-bg-surface-raised border border-read-border rounded-[2px]">
+  <div class="relative flex flex-wrap items-center justify-between gap-3 p-3 bg-read-bg-surface-raised border border-read-border rounded-xl">
     <div class="flex items-center gap-2 text-xs font-mono">
       <span class="text-read-accent font-bold">$</span>
-      <span class="text-read-text-primary font-semibold">pomegranate upload --split-editor</span>
-      <span id="editor-dirty-indicator" class="hidden text-read-accent text-[10px] px-1.5 py-0.2 border border-read-accent rounded-[2px]">[modified]</span>
+      <span class="text-read-text-primary font-semibold">pomegranate upload</span>
+      <span id="editor-dirty-indicator-bar" class="hidden text-read-accent text-[10px] px-1.5 py-0.5 border border-read-accent rounded-[2px]">[modified]</span>
     </div>
 
     <div class="flex items-center gap-2 flex-wrap">
@@ -52,241 +75,704 @@ try {
         New Draft
       </Button>
       <Button variant="secondary" data-action="open-file" shortcut="Ctrl+O">
-        Open File
+        Open file
       </Button>
       <Button variant="secondary" data-action="preview-blog-site" shortcut="Alt+P">
-        Preview Blog site
+        Preview blog site
       </Button>
       <Button variant="primary" data-action="save-post" shortcut="Ctrl+S">
-        Save Post
+        Save post
       </Button>
       <Button variant="secondary" data-action="open-git-push-modal" shortcut="Ctrl+G">
-        Push to GitHub
+        Push to github
       </Button>
     </div>
   </div>
 
-  <!-- Notification Banner -->
-  <div id="upload-alert-banner" class="hidden p-3 border rounded-[2px] text-xs font-mono flex items-start justify-between gap-2">
-    <div class="flex items-center gap-2">
-      <span id="upload-alert-icon" class="font-bold">ℹ</span>
-      <span id="upload-alert-text"></span>
-    </div>
-    <button type="button" id="close-alert-btn" class="text-read-text-tertiary hover:text-read-text-primary font-bold cursor-pointer">✕</button>
-  </div>
-
-  <!-- File Dropzone -->
+  <!-- Legacy Progress & Status Banner (Kept hidden for test compatibility; notifications routed exclusively via Dynaura) -->
   <div
-    id="file-dropzone"
-    class="relative border-2 border-dashed border-read-border-strong hover:border-read-accent transition-colors bg-read-bg-surface/50 rounded-[2px] p-6 text-center cursor-pointer group"
+    id="upload-alert-banner"
+    class="hidden"
+    role="status"
+    aria-live="polite"
+    aria-hidden="true"
   >
-    <input type="file" id="file-picker-input" class="hidden" accept="*/*" />
-    <div class="flex flex-col items-center justify-center space-y-2 pointer-events-none">
-      <div class="w-10 h-10 rounded-full bg-read-bg-surface-raised flex items-center justify-center text-read-accent text-lg font-mono border border-read-border group-hover:scale-105 transition-transform">
-        ↓
+    <!-- Top Row: Icon, Title / Message, Percent, and Dismiss Button -->
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <span id="upload-alert-icon" class="font-bold text-sm shrink-0">ℹ</span>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <span id="upload-alert-text" class="font-semibold truncate"></span>
+            <span id="upload-progress-percent" class="hidden font-bold text-read-accent shrink-0">0%</span>
+          </div>
+        </div>
       </div>
-      <div class="text-xs font-mono text-read-text-primary font-semibold">
-        Drag &amp; drop any writeup, document, or audio file here
+      <button
+        type="button"
+        id="close-alert-btn"
+        class="text-read-text-tertiary hover:text-read-text-primary font-bold cursor-pointer px-1 -mr-1 -mt-0.5 shrink-0"
+        title="Dismiss"
+      >
+        ✕
+      </button>
+    </div>
+
+    <!-- Visual Progress Bar Container (active during saving / uploading / converting) -->
+    <div id="upload-progress-container" class="hidden mt-2.5 space-y-1.5">
+      <!-- Progress Bar Track -->
+      <div class="w-full h-2 bg-read-bg-surface/80 border border-read-border rounded-[2px] overflow-hidden relative">
+        <div
+          id="upload-progress-bar"
+          class="h-full bg-read-accent transition-all duration-300 ease-out relative w-0"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <!-- Shimmering visual highlight for continuous activity indication -->
+          <div class="absolute inset-0 bg-white/20 animate-pulse"></div>
+        </div>
       </div>
-      <p class="text-[11px] font-mono text-read-text-secondary max-w-md">
-        Direct pass-through for <span class="text-read-accent font-semibold">.md</span> &amp; <span class="text-read-accent font-semibold">.mdx</span> files.
-        <span class="text-read-text-tertiary block mt-0.5">Supports DOCX, PDF, HTML, CSV, JSON, OCR, and Audio via the Phase 5 conversion seam.</span>
-      </p>
+
+      <!-- Step Status & Live Elapsed Ticker -->
+      <div class="flex items-center justify-between gap-2 text-[11px] text-read-text-secondary">
+        <span id="upload-progress-step" class="truncate font-mono">Saving post locally...</span>
+        <span id="upload-progress-elapsed" class="font-mono text-read-text-tertiary shrink-0">0.0s</span>
+      </div>
+    </div>
+
+    <!-- Temporary Success Message with Blog Link (active after successful save/upload) -->
+    <div
+      id="upload-success-link-box"
+      class="hidden mt-2.5 pt-2.5 border-t border-read-border/70 flex flex-wrap items-center justify-between gap-2.5"
+    >
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-read-text-secondary text-[11px]">Published blog link:</span>
+        <a
+          id="upload-success-blog-link"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-read-accent text-read-bg-base font-bold font-mono text-xs rounded-[2px] hover:opacity-90 transition-opacity shadow-sm"
+        >
+          <span id="upload-success-link-text">/blog/...</span>
+          <span aria-hidden="true" class="text-[10px]">↗</span>
+        </a>
+      </div>
+      <div class="flex items-center gap-3 text-[11px] text-read-text-tertiary">
+        <span id="upload-success-filepath" class="truncate max-w-[200px] sm:max-w-[300px]"></span>
+        <span id="upload-success-countdown" class="font-mono text-read-accent">[ auto-dismiss in 15s ]</span>
+      </div>
     </div>
   </div>
 
-  <!-- Article Metadata Configuration Panel -->
-  <Panel title="Article Metadata">
-    <div class="space-y-4 text-xs font-mono">
-      <!-- Article Type Switcher -->
-      <div class="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-read-border">
-        <div class="flex items-center gap-3">
-          <span class="text-read-text-secondary">Publishing Track:</span>
-          <div class="inline-flex rounded-[2px] border border-read-border p-0.5 bg-read-bg-base">
-            <button
-              type="button"
-              id="track-standalone-btn"
-              class="px-3 py-1 text-xs font-mono rounded-[2px] bg-read-accent text-read-bg-base font-bold transition-all cursor-pointer"
-            >
-              Standalone
-            </button>
-            <button
-              type="button"
-              id="track-series-btn"
-              class="px-3 py-1 text-xs font-mono rounded-[2px] text-read-text-secondary hover:text-read-text-primary transition-all cursor-pointer"
-            >
-              Series Entry
-            </button>
-          </div>
-        </div>
+  <!-- File Dropzone with Football Pitch Game -->
+  <div class="football-zone-wrap space-y-2">
+    <div
+      id="file-dropzone"
+      tabindex="0"
+      role="button"
+      aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Space Shift+ArrowUp Shift+ArrowLeft Shift+ArrowRight Shift+ArrowDown Enter"
+      aria-label="Football upload. Score in the right UPLOAD goal to choose a file, or in the left IMPORT goal to import posts from a link. When the upload view is active: left and right arrows move, up arrow jumps, down arrow slides, tap Space for a ground pass, hold Space for a lofted kick, Shift plus an arrow performs a skill: up for a rainbow flick or bicycle kick, right for a step-over, left for a roulette spin, down for a Cruyff turn. Press Enter to choose a file directly."
+      aria-describedby="file-dropzone-description"
+      class="relative border-2 border-dashed border-read-border-strong hover:border-read-accent transition-colors bg-read-bg-surface/50 rounded-xl h-[clamp(150px,17vw,190px)] overflow-hidden select-none cursor-pointer touch-manipulation focus-visible:outline-2 focus-visible:outline-read-border-strong focus-visible:outline-offset-2"
+    >
+      <canvas id="pitch" class="absolute inset-0 w-full h-full block" aria-hidden="true"></canvas>
+      <div id="hud" class="absolute left-3 top-2.5 text-xs text-read-text-primary font-mono tracking-wider pointer-events-none min-h-[18px]" aria-hidden="true"></div>
 
-        <div id="target-path-pill" class="text-[11px] text-read-text-tertiary">
-          Target: <code class="text-read-accent font-bold" id="target-path-display">Blogs/standalone/untitled.md</code>
-        </div>
-      </div>
+      <input type="file" id="file-picker-input" class="hidden" accept="*/*" />
 
-      <!-- Series Specific Settings (shown when series track selected) -->
-      <div id="series-metadata-box" class="hidden p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-3">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="sm:col-span-1 space-y-1">
-            <label for="meta-series-name" class="text-[11px] text-read-text-secondary">Series Name:</label>
-            <Input id="meta-series-name" placeholder="e.g. distributed-systems" list="existing-series-datalist" />
-            <datalist id="existing-series-datalist">
-              {seriesList.map((s) => (
-                <option value={s.name}>{s.displayName}</option>
-              ))}
-            </datalist>
-          </div>
-          <div class="space-y-1">
-            <label for="meta-series-part" class="text-[11px] text-read-text-secondary">Episode Number:</label>
-            <Input id="meta-series-part" type="number" value="1" min="1" />
-          </div>
-          <div class="space-y-1">
-            <label for="meta-series-total" class="text-[11px] text-read-text-secondary">Total Episodes in Series:</label>
-            <Input id="meta-series-total" type="number" value="1" min="1" />
-          </div>
-        </div>
+      <!-- Accessible information for screen readers only -->
+      <div id="file-dropzone-description" class="sr-only">
+        Direct pass-through for <span class="text-read-accent font-semibold">.md</span> &amp; <span class="text-read-accent font-semibold">.mdx</span> files. Score in the right UPLOAD goal to choose a file, or score in the left IMPORT goal (or use the Import from link field below) to bulk import from Medium, RSS/Atom feeds, sitemaps, or a Medium export ZIP.
+        <span class="block mt-0.5">Supports DOCX, PDF, HTML, CSV, JSON, OCR, and Audio via the Phase 5 conversion seam.</span>
       </div>
-
-      <!-- General Metadata Fields -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="space-y-1">
-          <label for="meta-title" class="text-[11px] text-read-text-secondary">Article Title:</label>
-          <Input id="meta-title" placeholder="Understanding Linux Namespaces" required />
-        </div>
-        <div class="space-y-1">
-          <label for="meta-filename" class="text-[11px] text-read-text-secondary">Filename (.md/.mdx):</label>
-          <Input id="meta-filename" placeholder="understanding-linux-namespaces.md" required />
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div class="sm:col-span-2 space-y-1">
-          <label for="meta-tags" class="text-[11px] text-read-text-secondary">Tags (comma-separated):</label>
-          <Input id="meta-tags" placeholder="linux, kernel, security, systems" />
-        </div>
-        <div class="space-y-1">
-          <label for="meta-date" class="text-[11px] text-read-text-secondary">Publish Date:</label>
-          <Input id="meta-date" type="date" />
-        </div>
-      </div>
-
-      <div class="space-y-1">
-        <label for="meta-desc" class="text-[11px] text-read-text-secondary">Brief Description / Subtitle:</label>
-        <Input id="meta-desc" placeholder="A deep-dive investigation into Linux isolation primitives..." />
-      </div>
+      <div id="football-live-announcer" class="sr-only" aria-live="polite"></div>
     </div>
-  </Panel>
 
-  <!-- Raw / Rendered Split Editor -->
-  <div class="split-editor-container border border-read-border rounded-[2px] overflow-hidden bg-read-bg-surface">
-    <!-- Editor Header & View Mode Switcher -->
-    <div class="flex items-center justify-between px-3 py-2 bg-read-bg-surface-raised border-b border-read-border font-mono text-xs">
-      <div class="flex items-center gap-3">
-        <span class="text-read-accent font-bold">&gt;</span>
-        <span class="font-semibold text-read-text-primary">Split Editor</span>
-        <span id="editor-stats" class="text-read-text-tertiary text-[11px]">0 words · ~0 min read</span>
+    <!-- Temporary Controls Preview (shown briefly on load or section change, then auto-hides) -->
+    <div
+      id="football-controls-preview"
+      class="football-controls-preview hidden"
+      role="region"
+      aria-label="Football upload controls preview"
+    >
+      <div class="fcp-header">
+        <div class="fcp-title-wrap">
+          <span class="fcp-tui-bracket" aria-hidden="true">┌─</span>
+          <span class="fcp-title">Controls Preview</span>
+          <span class="fcp-tui-bracket" aria-hidden="true">─┐</span>
+          <span class="fcp-subtitle">Score in UPLOAD to choose file · IMPORT to fetch from link</span>
+        </div>
+        <div class="fcp-meta">
+          <span id="football-controls-timer" class="fcp-timer">auto-hide 8s</span>
+          <button
+            type="button"
+            id="football-controls-dismiss"
+            class="fcp-dismiss"
+            aria-label="Dismiss controls preview"
+            title="Dismiss"
+          >
+            ✕
+          </button>
+        </div>
       </div>
 
-      <!-- Quick formatting helpers -->
-      <div class="flex items-center gap-1 text-[11px]">
-        <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="h1" title="Heading 1">H1</button>
-        <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="h2" title="Heading 2">H2</button>
-        <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="bold" title="Bold">**B**</button>
-        <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="italic" title="Italic">*I*</button>
-        <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="code" title="Code">`code`</button>
-        <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="quote" title="Quote">&gt; quote</button>
-        <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="list" title="Unordered list">- list</button>
-        <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="link" title="Link">[link]</button>
+      <div class="fcp-grid">
+        <div class="fcp-group">
+          <div class="fcp-group-label">Navigation</div>
+          <div class="fcp-items">
+            <span class="fcp-item"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> Move</span>
+            <span class="fcp-item"><kbd>&uarr;</kbd> Jump</span>
+            <span class="fcp-item"><kbd>&darr;</kbd> Slide</span>
+          </div>
+        </div>
+
+        <div class="fcp-group">
+          <div class="fcp-group-label">Shooting</div>
+          <div class="fcp-items">
+            <span class="fcp-item"><kbd>Space</kbd> Tap pass</span>
+            <span class="fcp-item"><kbd>Space</kbd> Hold loft</span>
+            <span class="fcp-item"><kbd>Enter</kbd> Upload file</span>
+          </div>
+        </div>
+
+        <div class="fcp-group">
+          <div class="fcp-group-label">Skills</div>
+          <div class="fcp-items">
+            <span class="fcp-item"><kbd>Shift</kbd>+<kbd>&uarr;</kbd> Rainbow / Bicycle / Flip</span>
+            <span class="fcp-item"><kbd>Shift</kbd>+<kbd>&rarr;</kbd> Step-over</span>
+            <span class="fcp-item"><kbd>Shift</kbd>+<kbd>&larr;</kbd> Roulette</span>
+            <span class="fcp-item"><kbd>Shift</kbd>+<kbd>&darr;</kbd> Cruyff</span>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- 2-Pane Editor / Preview Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-read-border min-h-[500px]">
-      <!-- Left Pane: Raw Markdown Editor -->
-      <div class="flex flex-col bg-read-bg-base">
-        <div class="px-3 py-1.5 bg-read-bg-surface/50 border-b border-read-border flex items-center justify-between text-[11px] font-mono text-read-text-secondary">
-          <span>Raw Markdown &amp; Frontmatter</span>
-          <span class="text-read-text-tertiary">Live Sync</span>
+    <!-- On-screen touch controls (shown on coarse pointers / mobile) -->
+    <div id="football-pad" class="football-pad" aria-label="On-screen football controls">
+      <div class="football-pad-group">
+        <button type="button" data-pad="ArrowLeft" aria-label="Move left">&larr;</button>
+        <button type="button" data-pad="ArrowRight" aria-label="Move right">&rarr;</button>
+      </div>
+      <div class="football-pad-group">
+        <button type="button" data-pad="ArrowDown" aria-label="Slide">&darr;</button>
+        <button type="button" data-pad="ArrowUp" aria-label="Jump">&uarr;</button>
+        <button type="button" data-pad="kick" aria-label="Kick (hold for a higher kick)">Kick</button>
+      </div>
+    </div>
+
+    <!-- File-picker fallback CTA (hidden unless browser blocks async picker after a goal) -->
+    <button type="button" id="football-cont-btn" class="import-btn import-btn-pri football-cont">
+      <span class="import-tui-b" aria-hidden="true">[ </span>Choose file<span class="import-tui-b" aria-hidden="true"> ]</span>
+    </button>
+  </div>
+
+  <!-- Bulk Import Entry Bar -->
+  <div class="import-entry-wrap space-y-2">
+    <form id="import-link-form" class="import-linkbar" autocomplete="off" novalidate>
+      <label for="import-url-input" class="import-link-label">Import from link</label>
+      <input
+        id="import-url-input"
+        type="text"
+        inputmode="url"
+        placeholder="https://medium.com/@you   or   your blog   or   feed.xml / sitemap.xml"
+        aria-describedby="import-status-live"
+        class="import-url-input"
+      />
+      <button type="submit" id="import-find-btn" class="import-btn">
+        <span class="import-tui-b" aria-hidden="true">[ </span>Find posts<span class="import-tui-b" aria-hidden="true"> ]</span>
+      </button>
+      <button type="button" id="import-zip-btn" class="import-btn">
+        <span class="import-tui-b" aria-hidden="true">[ </span>Medium export ZIP<span class="import-tui-b" aria-hidden="true"> ]</span>
+      </button>
+      <input id="import-zip-input" type="file" accept=".zip,application/zip" class="hidden" />
+    </form>
+    <div class="import-entry-rights">
+      <label class="import-foot-check" for="import-rights-entry">
+        <input type="checkbox" id="import-rights-entry" />
+        <span>I wrote these posts, or I have the right to republish them.</span>
+      </label>
+    </div>
+    <details class="import-manual" id="import-manual">
+      <summary>Site blocked? Import a saved page</summary>
+      <div class="import-manual-body">
+        <p class="import-manual-hint">
+          Open the post in your browser, choose <b>Save page as &rarr; HTML</b>, then drop the
+          saved file below or paste its HTML. The original link above is used to resolve relative
+          links and images. Maximum 10 MB.
+        </p>
+        <div class="import-html-drop" id="import-html-drop">
+          <input
+            id="import-html-input"
+            type="file"
+            accept=".html,.htm,text/html"
+            class="import-html-file hidden"
+          />
+          <button type="button" id="import-html-btn" class="import-btn">
+            <span class="import-tui-b" aria-hidden="true">[ </span>Choose saved .html<span class="import-tui-b" aria-hidden="true"> ]</span>
+          </button>
+          <span class="import-manual-drop-label">or drop a saved .html file here</span>
         </div>
         <textarea
-          id="raw-markdown-input"
-          class="w-full flex-1 p-4 bg-transparent text-read-text-primary font-mono text-xs leading-relaxed resize-none focus:outline-none placeholder:text-read-text-tertiary selection:bg-read-accent selection:text-read-bg-base"
-          placeholder="Write or paste your Markdown content here..."
+          id="import-html-text"
+          class="import-html-text"
+          rows="5"
           spellcheck="false"
+          placeholder="...or paste the saved page HTML here"
+          aria-label="Paste saved page HTML"
         ></textarea>
-      </div>
-
-      <!-- Right Pane: Live Rendered Preview -->
-      <div class="flex flex-col bg-read-bg-surface overflow-hidden">
-        <div class="px-3 py-1.5 bg-read-bg-surface/50 border-b border-read-border flex items-center justify-between text-[11px] font-mono text-read-text-secondary">
-          <span>Rendered HTML Preview</span>
-          <span class="text-read-accent font-semibold">[Client Render]</span>
-        </div>
-        <div
-          id="rendered-markdown-output"
-          class="flex-1 p-6 overflow-y-auto prose prose-invert max-w-none text-read-text-primary text-[13px] leading-relaxed select-text"
-        >
-          <p class="text-read-text-tertiary italic font-mono text-xs">Preview will appear here as you type...</p>
+        <div class="import-actions-row">
+          <button type="button" id="import-html-paste-btn" class="import-btn">
+            <span class="import-tui-b" aria-hidden="true">[ </span>Import pasted HTML<span class="import-tui-b" aria-hidden="true"> ]</span>
+          </button>
         </div>
       </div>
+    </details>
+    <div class="import-status-line" aria-live="polite">
+      <span class="import-status-k">import</span>
+      <span id="import-status-live" class="import-status-v">ready</span>
     </div>
+    <datalist id="import-series-datalist">
+      {seriesList.map((s) => (
+        <option value={s.name}>{s.displayName}</option>
+      ))}
+    </datalist>
   </div>
 
-  <!-- Live Blog Site Preview Modal -->
+  <!-- Collapsible Bulk Import Wizard Panel -->
+  <section
+    id="import-wizard-panel"
+    class="hidden import-panel"
+    aria-label="Bulk import"
+    aria-live="polite"
+  ></section>
+
+  <!-- Live Blog Site Preview & Editor Modal -->
   <div id="live-preview-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-    <div class="bg-read-bg-base border border-read-border-strong w-full max-w-7xl h-[92vh] flex flex-col rounded-[2px] shadow-2xl overflow-hidden font-mono">
+    <div class="relative bg-read-bg-base border border-read-border-strong w-full max-w-7xl h-[92vh] flex flex-col rounded-xl shadow-2xl font-mono overflow-hidden">
+
       <!-- Modal Header -->
-      <div class="flex items-center justify-between px-4 py-2.5 bg-read-bg-surface border-b border-read-border">
-        <div class="flex items-center gap-2 text-xs">
+      <div class="flex items-center justify-between px-4 py-2.5 bg-read-bg-surface border-b border-read-border shrink-0 gap-3 flex-wrap">
+        <div class="flex items-center gap-2 text-xs min-w-0">
           <span class="text-read-accent font-bold">&gt;</span>
-          <span class="text-read-text-primary font-semibold">Live Site Preview (Real Layout)</span>
-          <span class="text-read-text-tertiary text-[10px]">[Theme Active]</span>
+          <span id="modal-screen-title" class="text-read-text-primary font-semibold truncate">Live Site Preview &amp; Editor</span>
+          <span id="modal-step-badge" class="text-read-accent text-[10px] px-1.5 py-0.5 border border-read-border rounded-[2px]">[Step 1/2: Preview &amp; Edit]</span>
+          <span id="modal-view-mode-indicator" class="text-read-text-tertiary text-[10px] hidden sm:inline">[Preview Mode]</span>
+          <span id="editor-dirty-indicator" class="hidden text-read-accent text-[10px] px-1.5 py-0.5 border border-read-accent rounded-[2px]">[modified]</span>
         </div>
-        <div class="flex items-center gap-2">
-          <Button variant="secondary" data-action="close-preview-modal">Close Preview</Button>
-          <Button variant="primary" data-action="save-from-preview">Save &amp; Publish</Button>
+
+        <!-- Button Section: Edit Blog, Preview Blog, Split, Next / Back, Save Blog, Close Symbol -->
+        <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <!-- Step 1 Navigation & Actions -->
+          <div id="modal-step1-actions" class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+            <!-- Edit Blog Button -->
+            <button
+              type="button"
+              id="modal-btn-edit-blog"
+              data-action="modal-view-edit"
+              class="px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer border-read-border text-read-text-secondary hover:text-read-text-primary hover:bg-read-bg-surface-raised flex items-center gap-1"
+              title="Edit Markdown & Frontmatter"
+            >
+              <span class="text-read-text-tertiary" aria-hidden="true">[</span>
+              <span>Edit Blog</span>
+              <span class="text-read-text-tertiary" aria-hidden="true">]</span>
+            </button>
+
+            <!-- Preview Blog Button -->
+            <button
+              type="button"
+              id="modal-btn-preview-blog"
+              data-action="modal-view-preview"
+              class="px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer border-read-accent bg-read-accent/15 text-read-accent font-bold flex items-center gap-1"
+              title="View rendered blog preview"
+            >
+              <span class="text-read-text-tertiary" aria-hidden="true">[</span>
+              <span>Preview Blog</span>
+              <span class="text-read-text-tertiary" aria-hidden="true">]</span>
+            </button>
+
+            <!-- Split Button (Toggle side-by-side editor + preview) -->
+            <button
+              type="button"
+              id="modal-btn-split"
+              data-action="modal-toggle-split"
+              class="px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer border-read-border text-read-text-secondary hover:text-read-text-primary hover:bg-read-bg-surface-raised flex items-center gap-1"
+              title="Toggle split screen (Editor & Preview)"
+            >
+              <span class="text-read-text-tertiary" aria-hidden="true">[</span>
+              <span id="modal-split-label">Split</span>
+              <span class="text-read-text-tertiary" aria-hidden="true">]</span>
+            </button>
+
+            <!-- Next Button (Transitions from Preview/Editor to Article Metadata Step 2) -->
+            <button
+              type="button"
+              id="modal-btn-next-step"
+              data-action="modal-go-metadata"
+              class="px-3 py-1 text-xs font-mono font-bold rounded-[2px] bg-read-accent text-read-bg-base hover:opacity-90 transition-all cursor-pointer flex items-center gap-1"
+              title="Proceed to Article Metadata (Next Step)"
+            >
+              <span>Next</span>
+              <span aria-hidden="true">&gt;</span>
+            </button>
+          </div>
+
+          <!-- Step 2 Navigation & Actions: < Back, Save post -->
+          <div id="modal-step2-actions" class="hidden items-center gap-1.5 sm:gap-2 flex-wrap">
+            <button
+              type="button"
+              id="modal-btn-back-editor"
+              data-action="modal-back-preview"
+              class="px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer border-read-border text-read-text-secondary hover:text-read-text-primary hover:bg-read-bg-surface-raised flex items-center gap-1"
+              title="Back to Preview & Editor"
+            >
+              <span aria-hidden="true">&lt;</span>
+              <span>Back</span>
+            </button>
+
+            <button
+              type="button"
+              id="modal-btn-save-blog"
+              data-action="save-from-preview"
+              class="px-3 py-1 text-xs font-mono font-bold rounded-[2px] bg-read-accent text-read-bg-base hover:opacity-90 transition-all cursor-pointer flex items-center gap-1"
+              title="Save blog post"
+            >
+              Save post
+            </button>
+          </div>
+
+          <!-- Close symbol button -->
+          <button
+            type="button"
+            data-action="close-preview-modal"
+            class="px-2 py-1 text-sm font-mono font-bold text-read-text-tertiary hover:text-read-text-primary hover:bg-read-bg-surface-raised border border-transparent hover:border-read-border rounded-[2px] transition-all cursor-pointer leading-none ml-1"
+            title="Close preview (Esc)"
+            aria-label="Close preview"
+          >
+            ✕
+          </button>
         </div>
       </div>
 
-      <!-- Simulated Real Blog Post Frame -->
-      <div class="flex-1 overflow-y-auto p-6 md:p-10 space-y-6">
-        <div class="max-w-[1040px] mx-auto space-y-6">
-          <!-- Article Breadcrumb -->
-          <div class="flex items-center gap-1.5 text-[11px] text-read-text-tertiary">
-            <span class="text-read-accent font-bold">&gt;</span>
-            <span>ROOT</span>
-            <span>/</span>
-            <span>Blogs</span>
-            <span>/</span>
-            <span id="preview-meta-dir" class="text-read-text-primary">standalone</span>
+      <!-- Modal Workspace Panes Container -->
+      <div id="modal-workspace" class="flex-1 min-h-0 overflow-hidden flex flex-col">
+        <div id="modal-panes-container" class="flex-1 min-h-0 w-full h-full flex flex-col md:flex-row overflow-hidden divide-y md:divide-y-0 md:divide-x divide-read-border">
+          
+          <!-- Editor Pane (Raw Markdown & Frontmatter with live sync) -->
+          <div id="modal-editor-pane" class="w-full h-full min-h-0 flex flex-col bg-read-bg-base overflow-hidden">
+            <!-- Quick formatting helpers & word count stats -->
+            <div class="flex items-center justify-between px-3 py-2 bg-read-bg-surface-raised border-b border-read-border font-mono text-xs shrink-0 flex-wrap gap-2">
+              <div class="flex items-center gap-3">
+                <span class="text-read-accent font-bold">&gt;</span>
+                <span class="font-semibold text-read-text-primary">Raw Markdown &amp; Frontmatter</span>
+                <span id="editor-stats" class="text-read-text-tertiary text-[11px]">0 words · ~0 min read</span>
+              </div>
+              <div class="flex items-center gap-1 text-[11px] flex-wrap">
+                <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="h1" title="Heading 1">H1</button>
+                <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="h2" title="Heading 2">H2</button>
+                <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="bold" title="Bold">**B**</button>
+                <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="italic" title="Italic">*I*</button>
+                <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="code" title="Code">`code`</button>
+                <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="quote" title="Quote">&gt; quote</button>
+                <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="list" title="Unordered list">- list</button>
+                <button type="button" class="px-2 py-0.5 hover:bg-read-bg-base border border-transparent hover:border-read-border rounded-[2px] text-read-text-secondary cursor-pointer" data-fmt="link" title="Link">[link]</button>
+              </div>
+            </div>
+
+            <!-- Subheader for live sync & synchronized scroll -->
+            <div class="px-3 py-1 bg-read-bg-surface/50 border-b border-read-border flex items-center justify-between text-[11px] font-mono text-read-text-secondary shrink-0">
+              <span class="text-read-text-tertiary">Type markdown &amp; frontmatter below — live syncs to preview</span>
+              <div class="flex items-center gap-2.5">
+                <!-- Frontmatter validation warning badge in editor subheader -->
+                <div
+                  id="editor-fm-warning-badge"
+                  class="hidden items-center gap-1 px-1.5 py-0.5 rounded-[2px] bg-amber-500/15 border border-amber-500/30 text-amber-500 dark:text-amber-400 font-mono text-[10px] select-none transition-all cursor-help"
+                  title="Frontmatter has validation warnings"
+                  role="alert"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse inline-block"></span>
+                  <span class="font-bold flex items-center gap-1">
+                    <span aria-hidden="true">⚠</span>
+                    <span id="editor-fm-warning-text">FM Warning</span>
+                  </span>
+                </div>
+                <span id="editor-scroll-sync-indicator" class="hidden text-read-text-secondary font-mono text-[10px] items-center gap-1 select-none" title="Synchronized scroll locking active between editor and preview in split mode">
+                  <span class="w-1.5 h-1.5 rounded-full bg-read-accent inline-block"></span>
+                  Scroll Sync
+                </span>
+                <span class="text-read-accent font-semibold flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-read-accent animate-pulse inline-block"></span>
+                  Live Sync
+                </span>
+              </div>
+            </div>
+
+            <!-- Editor workspace with line-number gutter and textarea -->
+            <div id="editor-gutter-container" class="flex-1 min-h-0 w-full h-full overflow-hidden flex flex-row bg-read-bg-base relative">
+              <!-- Monospace Line Number Gutter -->
+              <div
+                id="editor-line-gutter"
+                class="w-10 sm:w-12 shrink-0 bg-read-bg-surface-raised/40 border-r border-read-border text-read-text-tertiary font-mono text-xs select-none overflow-hidden text-right py-4 pr-2 pl-1 pointer-events-none select-none"
+                aria-hidden="true"
+              >
+                <div id="editor-line-numbers" class="font-mono text-xs leading-relaxed"></div>
+              </div>
+
+              <!-- Hidden Line Measurer for soft-wrapped line height alignment -->
+              <div
+                id="editor-line-measurer"
+                class="invisible fixed -top-[9999px] -left-[9999px] font-mono text-xs leading-relaxed pointer-events-none -z-50 select-none whitespace-pre-wrap break-words"
+                aria-hidden="true"
+              ></div>
+
+              <!-- Raw Markdown Textarea -->
+              <textarea
+                id="raw-markdown-input"
+                class="w-full h-full flex-1 py-4 px-3 sm:px-4 bg-transparent text-read-text-primary font-mono text-xs leading-relaxed resize-none focus:outline-none placeholder:text-read-text-tertiary selection:bg-read-accent selection:text-read-bg-base overflow-y-auto"
+                placeholder="Write or paste your Markdown content with YAML frontmatter here..."
+                spellcheck="false"
+              >{defaultInitialDraft}</textarea>
+            </div>
           </div>
 
-          <!-- Article Header -->
-          <header class="space-y-3 pb-4 border-b border-read-border">
-            <h1 id="preview-modal-title" class="text-2xl sm:text-3xl font-bold text-read-text-primary leading-tight">
-              Article Title
-            </h1>
-            <div class="flex flex-wrap items-center gap-3 text-xs text-read-text-secondary">
-              <span id="preview-modal-date"># Published Today</span>
-              <span>·</span>
-              <span id="preview-modal-words">0 words</span>
+          <!-- Draggable Splitter Divider -->
+          <div
+            id="modal-split-divider"
+            class="hidden w-2 h-full bg-read-border hover:bg-read-accent active:bg-read-accent cursor-col-resize shrink-0 transition-colors z-20 group select-none items-center justify-center flex-col focus:outline-none"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize Editor and Preview Panes"
+            tabindex="0"
+            title="Drag to resize Editor and Preview (Double click to reset 50/50, Arrow keys to adjust)"
+          >
+            <div class="w-1 h-8 rounded-full bg-read-text-tertiary group-hover:bg-read-bg-base transition-colors flex flex-col items-center justify-center gap-1 pointer-events-none">
+              <span class="w-0.5 h-0.5 rounded-full bg-read-text-primary"></span>
+              <span class="w-0.5 h-0.5 rounded-full bg-read-text-primary"></span>
+              <span class="w-0.5 h-0.5 rounded-full bg-read-text-primary"></span>
             </div>
-            <!-- Interactive Tools Bar -->
-            <div class="flex items-center justify-between p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-xs">
-              <div id="preview-modal-tags" class="flex items-center gap-1.5 flex-wrap">
-                <span class="px-2 py-0.5 bg-read-bg-base border border-read-border text-read-accent rounded-[2px]">tag</span>
-              </div>
-              <div class="flex items-center gap-2 text-read-text-secondary">
-                <span class="text-[11px] px-2 py-0.5 border border-read-border rounded-[2px]">[Audio]</span>
-                <span class="text-[11px] px-2 py-0.5 border border-read-border rounded-[2px]">[Eye Comfort]</span>
-                <span class="text-[11px] px-2 py-0.5 border border-read-border rounded-[2px]">[Magnifier]</span>
-              </div>
-            </div>
-          </header>
+          </div>
 
-          <!-- Rendered Article Body -->
-          <div id="preview-modal-body" class="prose prose-invert max-w-none text-read-text-primary text-[14px] leading-relaxed"></div>
+          <!-- Preview Pane (Simulated Real Blog Site Preview) -->
+          <div id="modal-preview-pane" class="w-full h-full min-h-0 flex flex-col bg-read-bg-surface overflow-hidden">
+            <!-- Preview Sub-header (Includes Rendered HTML Preview indicator) -->
+            <div class="px-4 py-2 bg-read-bg-surface-raised border-b border-read-border flex items-center justify-between text-[11px] font-mono text-read-text-secondary shrink-0">
+              <div class="flex items-center gap-2">
+                <span class="font-semibold text-read-text-primary">Rendered HTML Preview</span>
+                <span class="text-read-text-tertiary text-[10px]">[Theme Active]</span>
+              </div>
+              <span class="text-read-accent font-semibold">[Client Render]</span>
+            </div>
+
+            <!-- Scrollable Simulated Real Blog Layout -->
+            <div id="preview-scroll-container" class="flex-1 min-h-0 w-full h-full overflow-y-auto p-4 sm:p-6 md:p-8 space-y-6">
+              <div class="max-w-[960px] mx-auto space-y-6">
+                <!-- Article Breadcrumb -->
+                <div class="flex items-center gap-1.5 text-[11px] text-read-text-tertiary">
+                  <span class="text-read-accent font-bold">&gt;</span>
+                  <span>ROOT</span>
+                  <span>/</span>
+                  <span>Blogs</span>
+                  <span>/</span>
+                  <span id="preview-meta-dir" class="text-read-text-primary">standalone</span>
+                </div>
+
+                <!-- Article Header -->
+                <header class="space-y-3 pb-4 border-b border-read-border">
+                  <h1 id="preview-modal-title" class="text-2xl sm:text-3xl font-bold text-read-text-primary leading-tight flex items-center gap-2.5 flex-wrap">
+                    <span id="preview-modal-title-text">Article Title</span>
+                    <span
+                      id="preview-modal-draft-badge"
+                      class="hidden px-2 py-0.5 text-xs font-mono font-bold uppercase rounded-[2px] bg-amber-500/20 text-amber-500 dark:text-amber-400 border border-amber-500/40 align-middle shadow-xs"
+                    >[DRAFT]</span>
+                  </h1>
+                  <div class="flex flex-wrap items-center gap-3 text-xs text-read-text-secondary">
+                    <span id="preview-modal-date"># Published Today</span>
+                    <span>·</span>
+                    <span id="preview-modal-words">0 words</span>
+                  </div>
+                  <!-- Interactive Tools Bar -->
+                  <div class="flex items-center justify-between p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-xs">
+                    <div id="preview-modal-tags" class="flex items-center gap-1.5 flex-wrap">
+                      <span class="px-2 py-0.5 bg-read-bg-base border border-read-border text-read-accent rounded-[2px]">tag</span>
+                    </div>
+                    <div class="flex items-center gap-2 text-read-text-secondary">
+                      <span class="text-[11px] px-2 py-0.5 border border-read-border rounded-[2px] text-read-accent font-semibold" title="Generated automatically with word-level subtitles upon clicking Save post">[Audio: Synthesizes on Save]</span>
+                      <span class="text-[11px] px-2 py-0.5 border border-read-border rounded-[2px]">[Eye Comfort]</span>
+                      <span class="text-[11px] px-2 py-0.5 border border-read-border rounded-[2px]">[Magnifier]</span>
+                    </div>
+                  </div>
+                </header>
+
+                <!-- Rendered Article Body in Modal -->
+                <div id="preview-modal-body" class="prose prose-invert max-w-none text-read-text-primary text-[14px] leading-relaxed"></div>
+
+                <!-- Also keep id="rendered-markdown-output" in DOM for tests -->
+                <div id="rendered-markdown-output" class="hidden" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Modal Step 2 Screen: Article Metadata Form (Fills the popup box completely) -->
+      <div id="modal-metadata-screen" class="hidden flex-1 min-h-0 w-full h-full overflow-y-auto bg-read-bg-base font-mono flex flex-col">
+        <!-- Sub-header Bar matching Editor/Preview panes -->
+        <div class="flex items-center justify-between px-4 sm:px-6 py-2.5 bg-read-bg-surface-raised border-b border-read-border text-xs shrink-0 flex-wrap gap-2">
+          <div class="flex items-center gap-2 font-bold text-read-text-primary tracking-wider">
+            <span class="text-read-accent font-mono">┌─</span>
+            <span class="text-read-accent font-bold">ARTICLE METADATA_</span>
+            <span class="text-read-accent font-mono">─┐</span>
+            <span class="text-read-text-tertiary text-[11px] font-normal hidden sm:inline">• Configure post properties &amp; publishing route</span>
+          </div>
+          <div id="target-path-pill" class="text-[11px] text-read-text-tertiary">
+            Target: <code class="text-read-accent font-bold" id="target-path-display">Blogs/standalone/{defaultFilename}</code>
+          </div>
+        </div>
+
+        <!-- Form content filling popup box -->
+        <div class="flex-1 w-full p-4 sm:p-6 md:p-8 space-y-5 overflow-y-auto">
+          <!-- Publishing Track Switcher -->
+          <div class="flex flex-wrap items-center justify-between gap-4 p-3 bg-read-bg-surface border border-read-border rounded-[2px] text-xs">
+            <div class="flex items-center gap-3">
+              <span class="text-read-text-secondary font-semibold">Publishing Track:</span>
+              <div class="inline-flex rounded-[2px] border border-read-border p-0.5 bg-read-bg-base">
+                <button
+                  type="button"
+                  id="track-standalone-btn"
+                  class="px-3 py-1 text-xs font-mono rounded-[2px] bg-read-accent text-read-bg-base font-bold transition-all cursor-pointer"
+                >
+                  Standalone
+                </button>
+                <button
+                  type="button"
+                  id="track-series-btn"
+                  class="px-3 py-1 text-xs font-mono rounded-[2px] text-read-text-secondary hover:text-read-text-primary hover:bg-read-bg-surface transition-all cursor-pointer"
+                >
+                  Series Entry
+                </button>
+              </div>
+            </div>
+            <span class="text-[11px] text-read-text-tertiary hidden sm:inline">Select standalone writeup or multi-part series</span>
+          </div>
+
+          <!-- Series Specific Settings (shown when series track selected) -->
+          <div id="series-metadata-box" class="hidden p-4 bg-read-bg-surface border border-read-border rounded-[2px] space-y-3 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div class="sm:col-span-1 space-y-1.5">
+                <label for="meta-series-name" class="text-[11px] text-read-text-secondary font-semibold">Series Name:</label>
+                <Input id="meta-series-name" placeholder="e.g. distributed-systems" list="existing-series-datalist" />
+                <datalist id="existing-series-datalist">
+                  {seriesList.map((s) => (
+                    <option value={s.name}>{s.displayName}</option>
+                  ))}
+                </datalist>
+              </div>
+              <div class="space-y-1.5">
+                <label for="meta-series-part" class="text-[11px] text-read-text-secondary font-semibold">Episode Number:</label>
+                <Input id="meta-series-part" type="number" value="1" min="1" />
+              </div>
+              <div class="space-y-1.5">
+                <label for="meta-series-total" class="text-[11px] text-read-text-secondary font-semibold">Total Episodes in Series:</label>
+                <Input id="meta-series-total" type="number" value="1" min="1" />
+              </div>
+            </div>
+          </div>
+
+          <!-- General Metadata Fields -->
+          <div class="space-y-4 text-xs font-mono">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+              <div class="space-y-1.5">
+                <label for="meta-title" class="text-[11px] text-read-text-secondary font-semibold">Article Title:</label>
+                <div class="relative flex items-center">
+                  <span class="absolute left-2.5 text-read-accent font-bold select-none pointer-events-none">$</span>
+                  <input
+                    type="text"
+                    id="meta-title"
+                    class="w-full pl-6 pr-3 py-2 bg-read-bg-surface border border-read-border text-read-text-primary text-xs font-mono rounded-[2px] focus:border-read-accent focus:outline-none transition-colors"
+                    placeholder="Welcome to Pomegranate Editor"
+                    value={defaultTitle}
+                    required
+                  />
+                </div>
+              </div>
+              <div class="space-y-1.5">
+                <label for="meta-filename" class="text-[11px] text-read-text-secondary font-semibold">Filename (.md/.mdx):</label>
+                <div class="relative flex items-center">
+                  <span class="absolute left-2.5 text-read-accent font-bold select-none pointer-events-none">$</span>
+                  <input
+                    type="text"
+                    id="meta-filename"
+                    class="w-full pl-6 pr-3 py-2 bg-read-bg-surface border border-read-border text-read-text-primary text-xs font-mono rounded-[2px] focus:border-read-accent focus:outline-none transition-colors"
+                    placeholder="welcome-to-pomegranate-editor.md"
+                    value={defaultFilename}
+                    required
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+              <div class="md:col-span-2 space-y-1.5">
+                <label for="meta-tags" class="text-[11px] text-read-text-secondary font-semibold">Tags (comma-separated):</label>
+                <div class="relative flex items-center">
+                  <span class="absolute left-2.5 text-read-accent font-bold select-none pointer-events-none">$</span>
+                  <input
+                    type="text"
+                    id="meta-tags"
+                    class="w-full pl-6 pr-3 py-2 bg-read-bg-surface border border-read-border text-read-text-primary text-xs font-mono rounded-[2px] focus:border-read-accent focus:outline-none transition-colors"
+                    placeholder="welcome, guide"
+                    value="welcome, guide"
+                  />
+                </div>
+              </div>
+              <div class="space-y-1.5">
+                <label for="meta-date" class="text-[11px] text-read-text-secondary font-semibold">Publish Date:</label>
+                <div class="relative flex items-center">
+                  <span class="absolute left-2.5 text-read-accent font-bold select-none pointer-events-none">$</span>
+                  <input
+                    type="date"
+                    id="meta-date"
+                    class="w-full pl-6 pr-3 py-2 bg-read-bg-surface border border-read-border text-read-text-primary text-xs font-mono rounded-[2px] focus:border-read-accent focus:outline-none transition-colors"
+                    value={defaultPubDate}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="meta-desc" class="text-[11px] text-read-text-secondary font-semibold">Brief Description / Subtitle:</label>
+              <div class="relative flex items-center">
+                <span class="absolute left-2.5 text-read-accent font-bold select-none pointer-events-none">$</span>
+                <input
+                  type="text"
+                  id="meta-desc"
+                  class="w-full pl-6 pr-3 py-2 bg-read-bg-surface border border-read-border text-read-text-primary text-xs font-mono rounded-[2px] focus:border-read-accent focus:outline-none transition-colors"
+                  placeholder="A distraction-free terminal-grade writing environment."
+                  value="A distraction-free terminal-grade writing environment."
+                />
+              </div>
+            </div>
+
+            <!-- Draft Staging Mode Toggle -->
+            <div class="flex items-center justify-between p-3.5 bg-read-bg-surface border border-read-border rounded-[2px] flex-wrap gap-2">
+              <div class="flex items-center gap-2.5">
+                <input
+                  type="checkbox"
+                  id="meta-draft"
+                  class="accent-read-accent w-4 h-4 rounded-[2px] cursor-pointer"
+                />
+                <label for="meta-draft" class="text-xs text-read-text-primary font-bold cursor-pointer select-none">
+                  Save as Draft (<code class="text-read-accent">draft: true</code>)
+                </label>
+              </div>
+              <span class="text-[11px] text-read-text-tertiary">
+                Staged in local dashboard for review; excluded from public feed until published
+              </span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -294,7 +780,7 @@ try {
 
   <!-- Git Push Confirmation Modal -->
   <div id="git-push-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 font-mono">
-    <div class="bg-read-bg-surface border border-read-border-strong w-full max-w-lg p-5 rounded-[2px] space-y-4 shadow-2xl">
+    <div class="relative bg-read-bg-surface border border-read-border-strong w-full max-w-lg p-5 rounded-xl flex flex-col gap-4 shadow-2xl">
       <div class="flex items-center justify-between pb-2 border-b border-read-border">
         <div class="flex items-center gap-2 text-xs font-bold text-read-text-primary">
           <span class="text-read-accent">&gt;</span>
@@ -340,9 +826,58 @@ try {
       </div>
     </div>
   </div>
+
+  <!-- Legacy Floating Toast (Kept hidden for test compatibility; notifications routed exclusively via Dynaura) -->
+  <div
+    id="upload-toast-notification"
+    class="hidden"
+    role="status"
+    aria-live="polite"
+    aria-hidden="true"
+  >
+
+    <div class="flex items-start gap-3">
+      <div class="w-6 h-6 rounded-full bg-read-accent/15 border border-read-accent/40 text-read-accent flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+        ✓
+      </div>
+
+      <div class="flex-1 min-w-0 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <p id="upload-toast-title" class="font-bold text-read-text-primary text-[11px] sm:text-xs">
+            Post saved • Audio generated (64kbps mono) • Live synchronized
+          </p>
+          <button
+            type="button"
+            id="upload-toast-dismiss-btn"
+            class="text-read-text-tertiary hover:text-read-text-primary px-1 cursor-pointer font-bold"
+            title="Dismiss"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div id="upload-toast-details" class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-read-text-secondary">
+          <span id="upload-toast-filepath" class="truncate max-w-[200px] text-read-text-tertiary"></span>
+          <a
+            id="upload-toast-view-link"
+            href="#"
+            target="_blank"
+            class="hidden text-read-accent hover:underline font-bold inline-flex items-center gap-1"
+          >
+            <span>Listen &amp; View post</span>
+            <span>→</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
+  import { initFootballGame } from './football-game';
+  import { initImportWizard } from './import-wizard';
+  import { dynaura, ensureToaster } from '@/lib/toast';
+
   // Real multi-format conversion pipeline dispatcher (Phase 5)
   async function convertToMarkdown(file: File): Promise<{ content: string; filename: string; warning?: string }> {
     const name = file.name || 'untitled.md';
@@ -478,6 +1013,132 @@ try {
     };
   }
 
+  // Helper to extract frontmatter and body cleanly
+  function parseFrontmatterAndBody(raw: string): {
+    frontmatter: {
+      title?: string;
+      pubDate?: string;
+      tags?: string[];
+      description?: string;
+      draft?: boolean;
+      series?: string;
+      seriesPart?: number;
+      [key: string]: any;
+    };
+    body: string;
+  } {
+    const trimmed = (raw || '').trimStart();
+    if (!trimmed.startsWith('---')) {
+      const h1Match = (raw || '').match(/^#\s+(.+)$/m);
+      return {
+        frontmatter: {
+          title: h1Match ? h1Match[1].trim() : undefined,
+        },
+        body: raw || '',
+      };
+    }
+
+    const secondDashIndex = trimmed.indexOf('\n---', 3);
+    if (secondDashIndex === -1) {
+      return { frontmatter: {}, body: raw || '' };
+    }
+
+    const fmString = trimmed.slice(3, secondDashIndex).trim();
+    const body = trimmed.slice(secondDashIndex + 4).replace(/^\r?\n/, '');
+
+    const fm: Record<string, any> = {};
+    const lines = fmString.split(/\r?\n/);
+    let currentKey = '';
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const bulletMatch = line.match(/^\s*-\s+(.+)$/);
+      if (bulletMatch && currentKey) {
+        if (!Array.isArray(fm[currentKey])) {
+          fm[currentKey] = [];
+        }
+        const val = bulletMatch[1].trim().replace(/^["']|["']$/g, '');
+        if (val) fm[currentKey].push(val);
+        continue;
+      }
+
+      const kvMatch = line.match(/^([a-zA-Z0-9_-]+)\s*:\s*(.*)$/);
+      if (kvMatch) {
+        currentKey = kvMatch[1].trim();
+        let rawVal = kvMatch[2].trim();
+
+        if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
+          const items = rawVal
+            .slice(1, -1)
+            .split(',')
+            .map((s) => s.trim().replace(/^["']|["']$/g, ''))
+            .filter(Boolean);
+          fm[currentKey] = items;
+        } else if (rawVal === '') {
+          fm[currentKey] = [];
+        } else {
+          if (
+            (rawVal.startsWith('"') && rawVal.endsWith('"')) ||
+            (rawVal.startsWith("'") && rawVal.endsWith("'"))
+          ) {
+            rawVal = rawVal.slice(1, -1);
+          }
+          if (rawVal === 'true') {
+            fm[currentKey] = true;
+          } else if (rawVal === 'false') {
+            fm[currentKey] = false;
+          } else if (!isNaN(Number(rawVal)) && rawVal !== '') {
+            fm[currentKey] = Number(rawVal);
+          } else {
+            fm[currentKey] = rawVal;
+          }
+        }
+      }
+    }
+
+    if (typeof fm.tags === 'string') {
+      fm.tags = fm.tags
+        .split(',')
+        .map((t: string) => t.trim().replace(/^["']|["']$/g, ''))
+        .filter(Boolean);
+    }
+
+    if (!fm.title) {
+      const h1Match = body.match(/^#\s+(.+)$/m);
+      if (h1Match) {
+        fm.title = h1Match[1].trim();
+      }
+    }
+
+    return { frontmatter: fm, body };
+  }
+
+  function ensureFrontmatter(
+    content: string,
+    meta: {
+      title?: string;
+      pubDate?: string;
+      tags?: string[];
+      description?: string;
+      draft?: boolean;
+    }
+  ): string {
+    if ((content || '').trimStart().startsWith('---')) {
+      return content;
+    }
+    const title = meta.title || 'Untitled Post';
+    const pubDate = meta.pubDate || new Date().toISOString().split('T')[0];
+    const tags = meta.tags && meta.tags.length > 0 ? meta.tags : ['general'];
+    const desc = meta.description || '';
+    const draft = meta.draft || false;
+
+    const tagsYaml = tags.map((t) => `  - ${t}`).join('\n');
+    let fm = `---\ntitle: "${title}"\npubDate: "${pubDate}"\ntags:\n${tagsYaml}\n`;
+    if (desc) fm += `description: "${desc}"\n`;
+    fm += `draft: ${draft}\n---\n\n`;
+    return fm + (content || '');
+  }
+
   // Lightweight client-side Markdown to HTML renderer for split editor
   function renderMarkdownToHtml(markdown: string): string {
     if (!markdown || !markdown.trim()) {
@@ -485,12 +1146,11 @@ try {
     }
 
     // Strip frontmatter if present
-    let content = markdown;
-    if (content.startsWith('---')) {
-      const endFm = content.indexOf('---', 3);
-      if (endFm !== -1) {
-        content = content.slice(endFm + 3).trim();
-      }
+    const { body } = parseFrontmatterAndBody(markdown);
+    let content = body;
+
+    if (!content || !content.trim()) {
+      return '<p class="text-read-text-tertiary italic font-mono text-xs">Preview will appear here as you type...</p>';
     }
 
     // Escape raw HTML entities
@@ -604,6 +1264,15 @@ try {
   }
 
   function initFileUploadTab() {
+    const modalElement = document.getElementById('live-preview-modal');
+    if (!modalElement) return;
+
+    // Idempotent guard: avoid attaching duplicate listeners if already initialized for this DOM root
+    if ((window as any).__pomegranateFileUploadTabRoot === modalElement) {
+      return;
+    }
+    (window as any).__pomegranateFileUploadTabRoot = modalElement;
+
     const rawInput = document.getElementById('raw-markdown-input') as HTMLTextAreaElement | null;
     const renderedOutput = document.getElementById('rendered-markdown-output');
     const statsEl = document.getElementById('editor-stats');
@@ -613,13 +1282,592 @@ try {
     const alertBanner = document.getElementById('upload-alert-banner');
     const alertText = document.getElementById('upload-alert-text');
     const closeAlertBtn = document.getElementById('close-alert-btn');
+    const progressContainer = document.getElementById('upload-progress-container');
+    const progressBar = document.getElementById('upload-progress-bar');
+    const progressPercent = document.getElementById('upload-progress-percent');
+    const progressStep = document.getElementById('upload-progress-step');
+    const progressElapsed = document.getElementById('upload-progress-elapsed');
+    const successLinkBox = document.getElementById('upload-success-link-box');
+    const successBlogLink = document.getElementById('upload-success-blog-link') as HTMLAnchorElement | null;
+    const successLinkText = document.getElementById('upload-success-link-text');
+    const successFilePath = document.getElementById('upload-success-filepath');
 
+    // Live preview modal controls & workspace panes
+    const modalPanesContainer = document.getElementById('modal-panes-container');
+    const modalEditorPane = document.getElementById('modal-editor-pane');
+    const modalPreviewPane = document.getElementById('modal-preview-pane');
+    const modalSplitDivider = document.getElementById('modal-split-divider');
+    const previewScrollContainer = document.getElementById('preview-scroll-container');
+    const scrollSyncIndicator = document.getElementById('editor-scroll-sync-indicator');
+    const editorLineGutter = document.getElementById('editor-line-gutter');
+    const editorLineNumbers = document.getElementById('editor-line-numbers');
+    const editorLineMeasurer = document.getElementById('editor-line-measurer');
+    const editorFmWarningBadge = document.getElementById('editor-fm-warning-badge');
+    const editorFmWarningText = document.getElementById('editor-fm-warning-text');
+    const modalBtnEdit = document.getElementById('modal-btn-edit-blog');
+    const modalBtnPreview = document.getElementById('modal-btn-preview-blog');
+    const modalBtnSplit = document.getElementById('modal-btn-split');
+    const modalSplitLabel = document.getElementById('modal-split-label');
+    const modalModeIndicator = document.getElementById('modal-view-mode-indicator');
+    const modalStep1Actions = document.getElementById('modal-step1-actions');
+    const modalStep2Actions = document.getElementById('modal-step2-actions');
+    const modalWorkspace = document.getElementById('modal-workspace');
+    const modalMetadataScreen = document.getElementById('modal-metadata-screen');
+    const modalScreenTitle = document.getElementById('modal-screen-title');
+    const modalStepBadge = document.getElementById('modal-step-badge');
+
+    const STORAGE_KEY_SPLIT_RATIO = 'pomegranate:editor-split-ratio';
+
+    function getStoredSplitRatio(): number {
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY_SPLIT_RATIO);
+        if (stored) {
+          const num = parseFloat(stored);
+          if (!isNaN(num) && num >= 20 && num <= 80) {
+            return num;
+          }
+        }
+      } catch (_e) {}
+      return 50;
+    }
+
+    let currentModalView: 'preview' | 'editor' = 'preview';
+    let isSplitMode = false;
+    let splitRatioPercent = getStoredSplitRatio();
+    let isDraggingDivider = false;
+
+    // Synchronized scroll state
+    let isSyncingScrollEditor = false;
+    let isSyncingScrollPreview = false;
+    let scrollSyncRaf: number | null = null;
+
+    function handleEditorScroll() {
+      if (editorLineGutter && rawInput) {
+        editorLineGutter.scrollTop = rawInput.scrollTop;
+      }
+      if (!isSplitMode || isSyncingScrollEditor || !rawInput || !previewScrollContainer) return;
+      isSyncingScrollPreview = true;
+      const editorScrollable = rawInput.scrollHeight - rawInput.clientHeight;
+      if (editorScrollable > 0) {
+        const ratio = rawInput.scrollTop / editorScrollable;
+        const previewScrollable = previewScrollContainer.scrollHeight - previewScrollContainer.clientHeight;
+        if (previewScrollable > 0) {
+          previewScrollContainer.scrollTop = ratio * previewScrollable;
+        }
+      }
+      if (scrollSyncRaf) cancelAnimationFrame(scrollSyncRaf);
+      scrollSyncRaf = requestAnimationFrame(() => {
+        isSyncingScrollPreview = false;
+      });
+    }
+
+    function handlePreviewScroll() {
+      if (!isSplitMode || isSyncingScrollPreview || !rawInput || !previewScrollContainer) return;
+      isSyncingScrollEditor = true;
+      const previewScrollable = previewScrollContainer.scrollHeight - previewScrollContainer.clientHeight;
+      if (previewScrollable > 0) {
+        const ratio = previewScrollContainer.scrollTop / previewScrollable;
+        const editorScrollable = rawInput.scrollHeight - rawInput.clientHeight;
+        if (editorScrollable > 0) {
+          rawInput.scrollTop = ratio * editorScrollable;
+        }
+      }
+      if (scrollSyncRaf) cancelAnimationFrame(scrollSyncRaf);
+      scrollSyncRaf = requestAnimationFrame(() => {
+        isSyncingScrollEditor = false;
+      });
+    }
+
+    if (rawInput) {
+      rawInput.addEventListener('scroll', handleEditorScroll, { passive: true });
+    }
+    if (previewScrollContainer) {
+      previewScrollContainer.addEventListener('scroll', handlePreviewScroll, { passive: true });
+    }
+
+    function applySplitRatio(percent: number, persist = true) {
+      splitRatioPercent = Math.max(20, Math.min(80, percent));
+      if (persist) {
+        try {
+          localStorage.setItem(STORAGE_KEY_SPLIT_RATIO, String(splitRatioPercent));
+        } catch (_e) {}
+      }
+      if (isSplitMode && modalEditorPane && modalPreviewPane) {
+        modalEditorPane.style.width = `${splitRatioPercent}%`;
+        modalEditorPane.style.flex = 'none';
+        modalPreviewPane.style.width = `calc(${100 - splitRatioPercent}% - 8px)`;
+        modalPreviewPane.style.flex = 'none';
+      }
+      updateLineNumbers();
+    }
+
+    function resetSplitRatio() {
+      applySplitRatio(50, true);
+    }
+
+    function updateLineNumbers() {
+      if (!rawInput || !editorLineNumbers) return;
+      const text = rawInput.value;
+      const lines = text.split('\n');
+      const count = Math.max(1, lines.length);
+
+      let numsHtml = '';
+      for (let i = 1; i <= count; i++) {
+        numsHtml += `<div class="leading-relaxed">${i}</div>`;
+      }
+      editorLineNumbers.innerHTML = numsHtml;
+
+      if (editorLineMeasurer) {
+        const textareaWidth = rawInput.clientWidth - 28;
+        if (textareaWidth > 40) {
+          editorLineMeasurer.style.width = `${textareaWidth}px`;
+          editorLineMeasurer.innerHTML = '<span>X</span>';
+          const defaultLineH = editorLineMeasurer.clientHeight || 20;
+
+          const numNodes = editorLineNumbers.children;
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            if (line.length * 7.5 < textareaWidth) {
+              (numNodes[i] as HTMLElement).style.height = `${defaultLineH}px`;
+            } else {
+              editorLineMeasurer.textContent = line || ' ';
+              const h = editorLineMeasurer.clientHeight || defaultLineH;
+              (numNodes[i] as HTMLElement).style.height = `${h}px`;
+            }
+          }
+        }
+      }
+
+      if (editorLineGutter) {
+        editorLineGutter.scrollTop = rawInput.scrollTop;
+      }
+    }
+
+    function validateFrontmatter(raw: string): { valid: boolean; errors: string[] } {
+      const errors: string[] = [];
+      const trimmed = (raw || '').trimStart();
+
+      if (!trimmed.startsWith('---')) {
+        errors.push("Missing YAML frontmatter block (starts with '---')");
+        return { valid: false, errors };
+      }
+
+      const secondDashIndex = trimmed.indexOf('\n---', 3);
+      if (secondDashIndex === -1) {
+        errors.push("Unclosed YAML frontmatter block (missing closing '---')");
+        return { valid: false, errors };
+      }
+
+      const fmString = trimmed.slice(3, secondDashIndex).trim();
+      const lines = fmString.split(/\r?\n/);
+      let currentKey = '';
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmedLine = line.trim();
+        if (!trimmedLine || trimmedLine.startsWith('#')) continue;
+
+        const bulletMatch = line.match(/^\s*-\s+(.+)$/);
+        if (bulletMatch) {
+          if (!currentKey) {
+            errors.push(`Invalid YAML list item without key: "${trimmedLine}"`);
+          }
+          continue;
+        }
+
+        const kvMatch = line.match(/^([a-zA-Z0-9_-]+)\s*:\s*(.*)$/);
+        if (kvMatch) {
+          currentKey = kvMatch[1].trim();
+          continue;
+        }
+
+        errors.push(`Invalid YAML syntax: "${trimmedLine}"`);
+      }
+
+      const { frontmatter } = parseFrontmatterAndBody(raw);
+      if (!frontmatter.title || !String(frontmatter.title).trim()) {
+        errors.push("Missing required frontmatter key: 'title'");
+      }
+      if (!frontmatter.pubDate || !String(frontmatter.pubDate).trim()) {
+        errors.push("Missing required frontmatter key: 'pubDate'");
+      }
+      if (frontmatter.series && (frontmatter.seriesPart === undefined || frontmatter.seriesTotal === undefined)) {
+        errors.push("Series posts require both 'seriesPart' and 'seriesTotal'");
+      }
+
+      return { valid: errors.length === 0, errors };
+    }
+
+    function checkFrontmatterWarnings() {
+      if (!rawInput || !editorFmWarningBadge || !editorFmWarningText) return;
+      const { valid, errors } = validateFrontmatter(rawInput.value);
+      if (!valid && errors.length > 0) {
+        editorFmWarningBadge.classList.remove('hidden');
+        editorFmWarningBadge.classList.add('inline-flex');
+        editorFmWarningText.textContent = errors[0];
+        editorFmWarningBadge.title = `Frontmatter Warnings:\n• ${errors.join('\n• ')}`;
+      } else {
+        editorFmWarningBadge.classList.add('hidden');
+        editorFmWarningBadge.classList.remove('inline-flex');
+        editorFmWarningBadge.title = '';
+      }
+    }
+
+    function onDividerPointerDown(_e: PointerEvent | MouseEvent) {
+      if (!isSplitMode || !modalPanesContainer) return;
+      isDraggingDivider = true;
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'col-resize';
+      modalSplitDivider?.classList.add('bg-read-accent');
+
+      const onPointerMove = (moveEv: PointerEvent | MouseEvent) => {
+        if (!isDraggingDivider || !modalPanesContainer) return;
+        const rect = modalPanesContainer.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const newPercent = ((moveEv.clientX - rect.left) / rect.width) * 100;
+        applySplitRatio(newPercent);
+      };
+
+      const onPointerUp = () => {
+        isDraggingDivider = false;
+        document.body.style.userSelect = '';
+        document.body.style.cursor = '';
+        modalSplitDivider?.classList.remove('bg-read-accent');
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('mousemove', onPointerMove);
+        window.removeEventListener('mouseup', onPointerUp);
+      };
+
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('mousemove', onPointerMove);
+      window.addEventListener('mouseup', onPointerUp);
+    }
+
+    if (modalSplitDivider) {
+      modalSplitDivider.addEventListener('pointerdown', onDividerPointerDown);
+      modalSplitDivider.addEventListener('mousedown', onDividerPointerDown);
+      modalSplitDivider.addEventListener('dblclick', () => {
+        resetSplitRatio();
+      });
+      modalSplitDivider.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          applySplitRatio(splitRatioPercent - 5);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          applySplitRatio(splitRatioPercent + 5);
+        } else if (e.key === 'Enter' || e.key === 'Home') {
+          e.preventDefault();
+          resetSplitRatio();
+        }
+      });
+    }
+
+    function highlightPreviewButton() {
+      const previewBtns = document.querySelectorAll('[data-action="preview-blog-site"]');
+      previewBtns.forEach((btn) => btn.classList.add('preview-btn-glow'));
+    }
+
+    function removePreviewGlow() {
+      const previewBtns = document.querySelectorAll('[data-action="preview-blog-site"]');
+      previewBtns.forEach((btn) => btn.classList.remove('preview-btn-glow'));
+    }
+
+    function ensureFrontmatterInEditor() {
+      if (!rawInput) return;
+      const text = rawInput.value;
+      if (text.trimStart().startsWith('---')) return;
+
+      const title = (titleInp?.value || 'Welcome to Pomegranate Editor').trim();
+      const pubDate = dateInp?.value || new Date().toISOString().split('T')[0];
+      const tagsList = (tagsInp?.value || 'welcome, guide')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const desc = (descInp?.value || '').trim();
+      const isDraft = draftInp ? draftInp.checked : false;
+
+      rawInput.value = ensureFrontmatter(text, {
+        title,
+        pubDate,
+        tags: tagsList,
+        description: desc,
+        draft: isDraft,
+      });
+    }
+
+    function renderModalLayout() {
+      if (!modalPanesContainer || !modalEditorPane || !modalPreviewPane) return;
+
+      const btnActiveClass =
+        'border-read-accent bg-read-accent/15 text-read-accent font-bold';
+      const btnInactiveClass =
+        'border-read-border text-read-text-secondary hover:text-read-text-primary hover:bg-read-bg-surface-raised';
+
+      if (isSplitMode) {
+        modalPanesContainer.className =
+          'flex-1 min-h-0 w-full h-full flex flex-row overflow-hidden';
+        modalEditorPane.className =
+          'h-full min-h-0 flex flex-col bg-read-bg-base overflow-hidden';
+        modalPreviewPane.className =
+          'h-full min-h-0 flex flex-col bg-read-bg-surface overflow-hidden';
+
+        modalSplitDivider?.classList.remove('hidden');
+        modalSplitDivider?.classList.add('flex');
+        applySplitRatio(splitRatioPercent, false);
+
+        if (scrollSyncIndicator) {
+          scrollSyncIndicator.classList.remove('hidden');
+          scrollSyncIndicator.classList.add('inline-flex');
+        }
+
+        if (modalBtnSplit) {
+          modalBtnSplit.className =
+            'px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer bg-read-accent text-read-bg-base font-bold border-read-accent flex items-center gap-1';
+        }
+        if (modalSplitLabel) {
+          modalSplitLabel.textContent = 'Split: ON';
+        }
+        if (modalBtnEdit) {
+          modalBtnEdit.className = `px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer ${btnInactiveClass} flex items-center gap-1`;
+        }
+        if (modalBtnPreview) {
+          modalBtnPreview.className = `px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer ${btnInactiveClass} flex items-center gap-1`;
+        }
+        if (modalModeIndicator) modalModeIndicator.textContent = '[Split Mode]';
+      } else {
+        modalPanesContainer.className =
+          'flex-1 min-h-0 w-full h-full flex flex-col overflow-hidden';
+
+        modalSplitDivider?.classList.add('hidden');
+        modalSplitDivider?.classList.remove('flex');
+        modalEditorPane.style.width = '';
+        modalEditorPane.style.flex = '';
+        modalPreviewPane.style.width = '';
+        modalPreviewPane.style.flex = '';
+
+        if (scrollSyncIndicator) {
+          scrollSyncIndicator.classList.add('hidden');
+          scrollSyncIndicator.classList.remove('inline-flex');
+        }
+
+        if (modalBtnSplit) {
+          modalBtnSplit.className = `px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer ${btnInactiveClass} flex items-center gap-1`;
+        }
+        if (modalSplitLabel) {
+          modalSplitLabel.textContent = 'Split';
+        }
+
+        if (currentModalView === 'editor') {
+          modalEditorPane.className =
+            'w-full h-full min-h-0 flex flex-col bg-read-bg-base overflow-hidden';
+          modalPreviewPane.className = 'hidden';
+
+          if (modalBtnEdit) {
+            modalBtnEdit.className = `px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer ${btnActiveClass} flex items-center gap-1`;
+          }
+          if (modalBtnPreview) {
+            modalBtnPreview.className = `px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer ${btnInactiveClass} flex items-center gap-1`;
+          }
+          if (modalModeIndicator) modalModeIndicator.textContent = '[Editor Mode]';
+        } else {
+          modalEditorPane.className = 'hidden';
+          modalPreviewPane.className =
+            'w-full h-full min-h-0 flex flex-col bg-read-bg-surface overflow-hidden';
+
+          if (modalBtnEdit) {
+            modalBtnEdit.className = `px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer ${btnInactiveClass} flex items-center gap-1`;
+          }
+          if (modalBtnPreview) {
+            modalBtnPreview.className = `px-2.5 py-1 text-xs font-mono rounded-[2px] border transition-all cursor-pointer ${btnActiveClass} flex items-center gap-1`;
+          }
+          if (modalModeIndicator) modalModeIndicator.textContent = '[Preview Mode]';
+        }
+      }
+    }
+
+    function switchToEditorMode() {
+      isSplitMode = false;
+      currentModalView = 'editor';
+      ensureFrontmatterInEditor();
+      renderModalLayout();
+      updateLivePreview();
+      if (rawInput) rawInput.focus();
+    }
+
+    function switchToPreviewMode() {
+      isSplitMode = false;
+      currentModalView = 'preview';
+      renderModalLayout();
+      syncPreviewData();
+    }
+
+    function toggleSplitMode() {
+      isSplitMode = !isSplitMode;
+      if (isSplitMode) {
+        ensureFrontmatterInEditor();
+      }
+      renderModalLayout();
+      updateLivePreview();
+      if (isSplitMode && rawInput) {
+        rawInput.focus();
+      }
+    }
+
+    let progressTimer: any = null;
+    let progressStartTime = 0;
+    let dismissCountdownTimer: any = null;
+    const UPLOAD_SAVE_TOAST_ID = 'pomegranate-upload-save';
+    let hasActiveUploadToast = false;
+
+    function resetAlertBanner() {
+      if (progressTimer) {
+        clearInterval(progressTimer);
+        progressTimer = null;
+      }
+      if (dismissCountdownTimer) {
+        clearInterval(dismissCountdownTimer);
+        dismissCountdownTimer = null;
+      }
+      progressContainer?.classList.add('hidden');
+      successLinkBox?.classList.add('hidden');
+      progressPercent?.classList.add('hidden');
+      alertBanner?.classList.add('hidden');
+    }
+
+    function startUploadProgress(title = 'Saving post locally...') {
+      resetAlertBanner();
+
+      if (alertText) {
+        alertText.textContent = title;
+      }
+      if (progressPercent) {
+        progressPercent.textContent = '5%';
+      }
+      if (progressBar) {
+        progressBar.style.width = '5%';
+        progressBar.setAttribute('aria-valuenow', '5');
+      }
+      if (progressStep) {
+        progressStep.textContent = 'Phase 1/3: Writing Markdown to repository...';
+      }
+      if (progressElapsed) {
+        progressElapsed.textContent = '0.0s';
+      }
+
+      ensureToaster();
+      dynaura.loading({
+        id: UPLOAD_SAVE_TOAST_ID,
+        title,
+        progress: 0.05,
+      });
+      hasActiveUploadToast = true;
+
+      progressStartTime = performance.now();
+
+      progressTimer = setInterval(() => {
+        const elapsedSec = (performance.now() - progressStartTime) / 1000;
+        if (progressElapsed) {
+          progressElapsed.textContent = `${elapsedSec.toFixed(1)}s`;
+        }
+
+        let targetPercent = 5;
+        let stepText = 'Phase 1/3: Writing Markdown to repository...';
+
+        if (elapsedSec < 0.8) {
+          targetPercent = 5 + (elapsedSec / 0.8) * 20; // 5% -> 25%
+          stepText = 'Phase 1/3: Writing Markdown to repository...';
+        } else if (elapsedSec < 3.2) {
+          const ratio = (elapsedSec - 0.8) / 2.4;
+          targetPercent = 25 + ratio * 45;
+          stepText = 'Saving post and updating indices...';
+        } else if (elapsedSec < 10.0) {
+          const ratio = (elapsedSec - 3.2) / 6.8;
+          targetPercent = 70 + ratio * 24; // 70% -> 94%
+          stepText = 'Phase 3/3: Encoding MP3 & updating audio manifest...';
+        } else {
+          targetPercent = Math.min(98, 94 + (elapsedSec - 10.0) * 0.25);
+          stepText = 'Live content synchronizing & route cache refresh...';
+        }
+
+        const rounded = Math.round(targetPercent);
+        if (progressBar) {
+          progressBar.style.width = `${rounded}%`;
+          progressBar.setAttribute('aria-valuenow', `${rounded}`);
+        }
+        if (progressPercent) {
+          progressPercent.textContent = `${rounded}%`;
+        }
+        if (progressStep) {
+          progressStep.textContent = stepText;
+        }
+        if (hasActiveUploadToast) {
+          dynaura.update(UPLOAD_SAVE_TOAST_ID, {
+            progress: Math.min(0.98, Math.max(0.05, rounded / 100)),
+          });
+        }
+      }, 100);
+    }
+
+    function showUploadSuccess(result: { url?: string | null; filePath?: string; postSlug?: string }) {
+      if (progressTimer) {
+        clearInterval(progressTimer);
+        progressTimer = null;
+      }
+
+      if (progressBar) {
+        progressBar.style.width = '100%';
+        progressBar.setAttribute('aria-valuenow', '100');
+      }
+      if (progressPercent) {
+        progressPercent.textContent = '100%';
+      }
+      if (progressStep) {
+        progressStep.textContent = 'Completed! Article saved and live synchronized.';
+      }
+      if (alertText) {
+        alertText.textContent = 'Post saved successfully!';
+      }
+
+      const postUrl = result.url || (result.postSlug ? `/blog/${result.postSlug}` : null);
+      if (postUrl && successBlogLink && successLinkText) {
+        successBlogLink.href = postUrl;
+        successLinkText.textContent = postUrl;
+        if (successFilePath && result.filePath) {
+          successFilePath.textContent = result.filePath;
+        }
+      }
+      alertBanner?.classList.add('hidden');
+    }
+
+    function failUploadProgress(errorMsg: string) {
+      resetAlertBanner();
+      const errTitle = `Save error: ${errorMsg}`;
+      if (alertText) {
+        alertText.textContent = errTitle;
+      }
+      ensureToaster();
+      if (hasActiveUploadToast) {
+        dynaura.update(UPLOAD_SAVE_TOAST_ID, {
+          type: 'error',
+          title: errTitle,
+          progress: undefined,
+          duration: 6000,
+        });
+        hasActiveUploadToast = false;
+      } else {
+        dynaura.error(errTitle);
+      }
+    }
     // Metadata inputs
     const titleInp = document.getElementById('meta-title') as HTMLInputElement | null;
     const filenameInp = document.getElementById('meta-filename') as HTMLInputElement | null;
     const tagsInp = document.getElementById('meta-tags') as HTMLInputElement | null;
     const dateInp = document.getElementById('meta-date') as HTMLInputElement | null;
     const descInp = document.getElementById('meta-desc') as HTMLInputElement | null;
+    const draftInp = document.getElementById('meta-draft') as HTMLInputElement | null;
     const seriesNameInp = document.getElementById('meta-series-name') as HTMLInputElement | null;
     const seriesPartInp = document.getElementById('meta-series-part') as HTMLInputElement | null;
     const seriesTotalInp = document.getElementById('meta-series-total') as HTMLInputElement | null;
@@ -632,33 +1880,105 @@ try {
     const livePreviewModal = document.getElementById('live-preview-modal');
     const gitPushModal = document.getElementById('git-push-modal');
 
+
+    // Rich Floating Toast Notification Controller
+    const uploadToast = document.getElementById('upload-toast-notification');
+    const uploadToastTitle = document.getElementById('upload-toast-title');
+    const uploadToastFilePath = document.getElementById('upload-toast-filepath');
+    const uploadToastViewLink = document.getElementById('upload-toast-view-link') as HTMLAnchorElement | null;
+    const uploadToastDismissBtn = document.getElementById('upload-toast-dismiss-btn');
+    let uploadToastTimeout: any = null;
+
+    function showUploadToast(options?: { message?: string; filePath?: string; url?: string | null }) {
+      const msg = options?.message || 'Post saved successfully • Ready to read.';
+      if (uploadToastTitle) {
+        uploadToastTitle.textContent = msg;
+      }
+
+      if (uploadToastFilePath) {
+        uploadToastFilePath.textContent = options?.filePath || '';
+      }
+
+      if (uploadToastViewLink) {
+        if (options?.url) {
+          uploadToastViewLink.href = options.url;
+          uploadToastViewLink.classList.remove('hidden');
+          const linkLabel = uploadToastViewLink.querySelector('span:first-child');
+          if (linkLabel) {
+            linkLabel.textContent = `View post (${options.url})`;
+          }
+        } else {
+          uploadToastViewLink.classList.add('hidden');
+        }
+      }
+
+      uploadToast?.classList.add('hidden');
+
+      ensureToaster();
+      const toastPayload = {
+        title: 'Post saved successfully',
+        description: options?.filePath ? `${msg} (${options.filePath})` : msg,
+        progress: undefined,
+        duration: 8000,
+        button: options?.url
+          ? {
+              title: 'View post',
+              onClick: () => {
+                if (options.url) window.open(options.url, '_blank');
+              },
+            }
+          : undefined,
+      };
+      if (hasActiveUploadToast) {
+        dynaura.update(UPLOAD_SAVE_TOAST_ID, { type: 'success', ...toastPayload });
+        hasActiveUploadToast = false;
+      } else {
+        dynaura.success({ id: UPLOAD_SAVE_TOAST_ID, ...toastPayload });
+      }
+    }
+
+    uploadToastDismissBtn?.addEventListener('click', () => {
+      if (uploadToast) uploadToast.classList.add('hidden');
+      if (uploadToastTimeout) clearTimeout(uploadToastTimeout);
+    });
     let currentTrack: 'standalone' | 'series' = 'standalone';
 
     function setAlert(message: string, isWarning = false) {
-      if (!alertBanner || !alertText) return;
-      alertBanner.classList.remove('hidden', 'bg-read-accent/10', 'border-read-accent', 'bg-amber-500/10', 'border-amber-500', 'bg-red-500/10', 'border-red-500');
+      resetAlertBanner();
+      if (alertText) {
+        alertText.textContent = message;
+      }
+      alertBanner?.classList.add('hidden');
 
+      ensureToaster();
       if (message.includes('Add a Groq API key in Settings')) {
-        alertText.innerHTML = `<span>${message}</span> <button type="button" id="alert-settings-link" class="underline font-bold text-read-accent ml-2 hover:opacity-80 cursor-pointer">[Open Settings Tab]</button>`;
-        const link = document.getElementById('alert-settings-link');
-        if (link) {
-          link.onclick = () => {
-            const settingsBtn = document.querySelector('[data-tab-id="settings"]') as HTMLElement | null;
-            if (settingsBtn) settingsBtn.click();
-          };
-        }
-        alertBanner.classList.add('bg-amber-500/10', 'border-amber-500', 'text-amber-400');
+        dynaura.warning({
+          title: message,
+          button: {
+            title: 'Open Settings',
+            onClick: () => {
+              const settingsBtn = document.querySelector('[data-tab-id="settings"]') as HTMLElement | null;
+              if (settingsBtn) settingsBtn.click();
+            },
+          },
+        });
       } else if (isWarning) {
-        alertText.textContent = message;
-        alertBanner.classList.add('bg-amber-500/10', 'border-amber-500', 'text-amber-400');
+        const lower = message.toLowerCase();
+        if (lower.includes('failed') || lower.includes('error') || lower.includes('required')) {
+          dynaura.error(message);
+        } else {
+          dynaura.warning(message);
+        }
       } else {
-        alertText.textContent = message;
-        alertBanner.classList.add('bg-read-accent/10', 'border-read-accent', 'text-read-accent');
+        dynaura.success(message);
       }
     }
 
     if (closeAlertBtn) {
-      closeAlertBtn.onclick = () => alertBanner?.classList.add('hidden');
+      closeAlertBtn.onclick = () => {
+        resetAlertBanner();
+        alertBanner?.classList.add('hidden');
+      };
     }
 
     // Default publish date to today
@@ -679,44 +1999,223 @@ try {
     }
 
     // Track switcher
+    const activeTrackClass = 'px-3 py-1 text-xs font-mono rounded-[2px] bg-read-accent text-read-bg-base font-bold transition-all cursor-pointer';
+    const inactiveTrackClass = 'px-3 py-1 text-xs font-mono rounded-[2px] text-read-text-secondary hover:text-read-text-primary hover:bg-read-bg-surface transition-all cursor-pointer';
+
     if (trackStandaloneBtn && trackSeriesBtn && seriesMetadataBox) {
       trackStandaloneBtn.onclick = () => {
         currentTrack = 'standalone';
-        trackStandaloneBtn.classList.add('bg-read-accent', 'text-read-bg-base', 'font-bold');
-        trackStandaloneBtn.classList.remove('text-read-text-secondary');
-        trackSeriesBtn.classList.remove('bg-read-accent', 'text-read-bg-base', 'font-bold');
-        trackSeriesBtn.classList.add('text-read-text-secondary');
+        trackStandaloneBtn.className = activeTrackClass;
+        trackSeriesBtn.className = inactiveTrackClass;
         seriesMetadataBox.classList.add('hidden');
         updateTargetPath();
       };
 
       trackSeriesBtn.onclick = () => {
         currentTrack = 'series';
-        trackSeriesBtn.classList.add('bg-read-accent', 'text-read-bg-base', 'font-bold');
-        trackSeriesBtn.classList.remove('text-read-text-secondary');
-        trackStandaloneBtn.classList.remove('bg-read-accent', 'text-read-bg-base', 'font-bold');
-        trackStandaloneBtn.classList.add('text-read-text-secondary');
+        trackSeriesBtn.className = activeTrackClass;
+        trackStandaloneBtn.className = inactiveTrackClass;
         seriesMetadataBox.classList.remove('hidden');
         updateTargetPath();
       };
     }
 
-    // Live split editor sync
+    // Live sync for editor & preview
     function updateLivePreview() {
-      if (!rawInput || !renderedOutput) return;
+      if (!rawInput) return;
       const text = rawInput.value;
-      renderedOutput.innerHTML = renderMarkdownToHtml(text);
+      const { frontmatter, body } = parseFrontmatterAndBody(text);
+      const renderedHtml = renderMarkdownToHtml(text);
 
-      // Calculate stats
-      const words = text.trim() ? text.trim().split(/\s+/).length : 0;
-      const readMinutes = Math.ceil(words / 200) || 1;
-      if (statsEl) {
-        statsEl.textContent = `${words} words · ~${readMinutes} min read`;
+      if (renderedOutput) {
+        renderedOutput.innerHTML = renderedHtml;
       }
+      const modalBody = document.getElementById('preview-modal-body');
+      if (modalBody) {
+        modalBody.innerHTML = renderedHtml;
+      }
+
+      // Calculate stats from markdown body
+      const words = body.trim() ? body.trim().split(/\s+/).length : 0;
+      const readMinutes = Math.ceil(words / 200) || 1;
+      const statsString = `${words} words · ~${readMinutes} min read`;
+      if (statsEl) {
+        statsEl.textContent = statsString;
+      }
+      const modalWords = document.getElementById('preview-modal-words');
+      if (modalWords) {
+        modalWords.textContent = statsString;
+      }
+
+      // Update preview headers live from frontmatter / body
+      const modalTitle = document.getElementById('preview-modal-title');
+      const modalTitleText = document.getElementById('preview-modal-title-text');
+      const modalDraftBadge = document.getElementById('preview-modal-draft-badge');
+      const modalDate = document.getElementById('preview-modal-date');
+      const modalTags = document.getElementById('preview-modal-tags');
+      const modalDir = document.getElementById('preview-meta-dir');
+
+      const resolvedTitle = frontmatter.title || titleInp?.value || 'Untitled Post';
+      const resolvedDate = frontmatter.pubDate || dateInp?.value || 'Today';
+      const resolvedTags = Array.isArray(frontmatter.tags) && frontmatter.tags.length > 0
+        ? frontmatter.tags
+        : (tagsInp?.value || 'draft').split(',').map((t) => t.trim()).filter(Boolean);
+
+      if (modalTitleText) {
+        modalTitleText.textContent = resolvedTitle;
+      } else if (modalTitle) {
+        modalTitle.textContent = resolvedTitle;
+      }
+
+      const isDraft = frontmatter.draft !== undefined
+        ? Boolean(frontmatter.draft)
+        : (draftInp ? draftInp.checked : false);
+
+      if (modalDraftBadge) {
+        if (isDraft) {
+          modalDraftBadge.classList.remove('hidden');
+          modalDraftBadge.classList.add('inline-flex');
+        } else {
+          modalDraftBadge.classList.add('hidden');
+          modalDraftBadge.classList.remove('inline-flex');
+        }
+      }
+      if (modalDate) modalDate.textContent = `# Published ${resolvedDate}`;
+      if (modalDir) {
+        if (frontmatter.series) {
+          modalDir.textContent = `series/${frontmatter.series}`;
+        } else {
+          modalDir.textContent = currentTrack === 'series' ? `series/${seriesNameInp?.value || 'track'}` : 'standalone';
+        }
+      }
+      if (modalTags) {
+        modalTags.innerHTML = resolvedTags
+          .map((t: string) => `<span class="px-2 py-0.5 bg-read-bg-base border border-read-border text-read-accent rounded-[2px]">${t}</span>`)
+          .join('');
+      }
+
+      // Keep background metadata inputs in sync with editor changes
+      if (titleInp && resolvedTitle && titleInp.value !== resolvedTitle) {
+        titleInp.value = resolvedTitle;
+      }
+      if (dateInp && frontmatter.pubDate && dateInp.value !== frontmatter.pubDate) {
+        dateInp.value = frontmatter.pubDate;
+      }
+      if (tagsInp && frontmatter.tags) {
+        const formattedTags = Array.isArray(frontmatter.tags) ? frontmatter.tags.join(', ') : frontmatter.tags;
+        if (tagsInp.value !== formattedTags) {
+          tagsInp.value = formattedTags;
+        }
+      }
+      if (descInp && frontmatter.description && descInp.value !== frontmatter.description) {
+        descInp.value = frontmatter.description;
+      }
+      if (draftInp && frontmatter.draft !== undefined) {
+        draftInp.checked = Boolean(frontmatter.draft);
+      }
+
       if (dirtyIndicator) {
         dirtyIndicator.classList.remove('hidden');
       }
+      const dirtyBar = document.getElementById('editor-dirty-indicator-bar');
+      if (dirtyBar) {
+        dirtyBar.classList.remove('hidden');
+      }
       updateTargetPath();
+      checkFrontmatterWarnings();
+      updateLineNumbers();
+    }
+
+    function syncPreviewData() {
+      updateLivePreview();
+    }
+
+    function syncMetadataInputsToEditor() {
+      if (!rawInput) return;
+      const text = rawInput.value;
+      const { frontmatter, body } = parseFrontmatterAndBody(text);
+      if (text.trimStart().startsWith('---')) {
+        const updatedTitle = titleInp?.value || frontmatter.title || 'Untitled Post';
+        const updatedDate = dateInp?.value || frontmatter.pubDate || new Date().toISOString().split('T')[0];
+        const updatedTags = (tagsInp?.value || '').split(',').map((t) => t.trim()).filter(Boolean);
+        const tagsYaml = updatedTags.length > 0 ? updatedTags.map((t) => `  - ${t}`).join('\n') : '  - general';
+        const updatedDesc = descInp?.value || frontmatter.description || '';
+        const updatedDraft = draftInp ? draftInp.checked : (frontmatter.draft || false);
+
+        let fm = `---\ntitle: "${updatedTitle}"\npubDate: "${updatedDate}"\ntags:\n${tagsYaml}\n`;
+        if (updatedDesc) fm += `description: "${updatedDesc}"\n`;
+        if (currentTrack === 'series') {
+          const sName = (seriesNameInp?.value || 'series-track').trim();
+          const ep = parseInt(seriesPartInp?.value || '1', 10);
+          const tot = parseInt(seriesTotalInp?.value || '1', 10);
+          fm += `series: "${sName}"\nseriesPart: ${ep}\nseriesTotal: ${tot}\n`;
+        }
+        fm += `draft: ${updatedDraft}\n---\n\n`;
+        rawInput.value = fm + body;
+      }
+      updateLivePreview();
+    }
+
+    function syncEditorToMetadataInputs() {
+      if (!rawInput) return;
+      const { frontmatter } = parseFrontmatterAndBody(rawInput.value);
+      const resolvedTitle = frontmatter.title || (titleInp?.value || 'Welcome to Pomegranate Editor').trim();
+      const resolvedDate = frontmatter.pubDate || (dateInp?.value || new Date().toISOString().split('T')[0]);
+
+      if (titleInp && resolvedTitle) titleInp.value = resolvedTitle;
+      if (dateInp && resolvedDate) dateInp.value = resolvedDate;
+      if (tagsInp && frontmatter.tags) {
+        tagsInp.value = Array.isArray(frontmatter.tags) ? frontmatter.tags.join(', ') : frontmatter.tags;
+      }
+      if (descInp && frontmatter.description !== undefined) {
+        descInp.value = frontmatter.description;
+      }
+      if (draftInp && frontmatter.draft !== undefined) {
+        draftInp.checked = Boolean(frontmatter.draft);
+      }
+      if (frontmatter.series && trackSeriesBtn && seriesMetadataBox) {
+        trackSeriesBtn.click();
+        if (seriesNameInp) seriesNameInp.value = frontmatter.series;
+        if (seriesPartInp && frontmatter.seriesPart !== undefined) seriesPartInp.value = String(frontmatter.seriesPart);
+        if (seriesTotalInp && frontmatter.seriesTotal !== undefined) seriesTotalInp.value = String(frontmatter.seriesTotal);
+      }
+      updateTargetPath();
+    }
+
+    function switchToMetadataStep() {
+      syncEditorToMetadataInputs();
+      if (modalWorkspace) modalWorkspace.classList.add('hidden');
+      if (modalMetadataScreen) modalMetadataScreen.classList.remove('hidden');
+      if (modalStep1Actions) modalStep1Actions.classList.add('hidden');
+      if (modalStep2Actions) {
+        modalStep2Actions.classList.remove('hidden');
+        modalStep2Actions.classList.add('flex');
+      }
+      if (modalScreenTitle) modalScreenTitle.textContent = 'Article Metadata Configuration';
+      if (modalStepBadge) {
+        modalStepBadge.textContent = '[Step 2/2: Metadata]';
+        modalStepBadge.className = 'text-read-accent text-[10px] px-1.5 py-0.5 border border-read-accent rounded-[2px]';
+      }
+      if (modalModeIndicator) modalModeIndicator.textContent = '[Metadata Form]';
+      if (titleInp) titleInp.focus();
+    }
+
+    function switchBackToPreviewStep() {
+      syncMetadataInputsToEditor();
+      if (modalMetadataScreen) modalMetadataScreen.classList.add('hidden');
+      if (modalWorkspace) modalWorkspace.classList.remove('hidden');
+      if (modalStep2Actions) {
+        modalStep2Actions.classList.add('hidden');
+        modalStep2Actions.classList.remove('flex');
+      }
+      if (modalStep1Actions) modalStep1Actions.classList.remove('hidden');
+      if (modalScreenTitle) modalScreenTitle.textContent = 'Live Site Preview & Editor';
+      if (modalStepBadge) {
+        modalStepBadge.textContent = '[Step 1/2: Preview & Edit]';
+        modalStepBadge.className = 'text-read-accent text-[10px] px-1.5 py-0.5 border border-read-border rounded-[2px]';
+      }
+      renderModalLayout();
+      updateLivePreview();
     }
 
     if (rawInput) {
@@ -724,6 +2223,11 @@ try {
     }
     if (filenameInp) filenameInp.addEventListener('input', updateTargetPath);
     if (seriesNameInp) seriesNameInp.addEventListener('input', updateTargetPath);
+    if (titleInp) titleInp.addEventListener('input', syncMetadataInputsToEditor);
+    if (dateInp) dateInp.addEventListener('input', syncMetadataInputsToEditor);
+    if (tagsInp) tagsInp.addEventListener('input', syncMetadataInputsToEditor);
+    if (descInp) descInp.addEventListener('input', syncMetadataInputsToEditor);
+    if (draftInp) draftInp.addEventListener('change', syncMetadataInputsToEditor);
 
     // Markdown quick formatting buttons
     document.querySelectorAll('[data-fmt]').forEach((btn) => {
@@ -762,66 +2266,265 @@ try {
         const isOcr = ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tiff', 'gif'].includes(ext);
 
         if (isAudio) {
-          setAlert(`Transcribing audio "${file.name}" via Groq Whisper Large V3...`);
+          startUploadProgress(`Transcribing audio "${file.name}" via Groq Whisper Large V3...`);
+          if (progressStep) progressStep.textContent = 'Streaming audio chunks and extracting spoken dialogue...';
         } else if (isOcr) {
-          setAlert(`Extracting text from image "${file.name}" via on-device OCR...`);
+          startUploadProgress(`Extracting text from image "${file.name}" via on-device OCR...`);
+          if (progressStep) progressStep.textContent = 'Running on-device OCR text recognition...';
         } else if (ext === 'pdf' || ext === 'docx') {
-          setAlert(`Converting "${file.name}" to Markdown...`);
+          startUploadProgress(`Converting "${file.name}" to Markdown...`);
+          if (progressStep) progressStep.textContent = 'Extracting document layout and formatting...';
         }
 
         const { content, filename, warning } = await convertToMarkdown(file);
+        const baseName = filename.replace(/\.[^/.]+$/, '');
+        const derivedTitle = baseName
+          .replace(/^[0-9]+[-_]?/, '')
+          .split(/[-_]+/)
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ') || 'Untitled Article';
+
+        const resolvedContent = content.trimStart().startsWith('---')
+          ? content
+          : ensureFrontmatter(content, {
+              title: derivedTitle,
+              pubDate: new Date().toISOString().split('T')[0],
+              tags: ['imported'],
+            });
+
         if (rawInput) {
-          rawInput.value = content;
+          rawInput.value = resolvedContent;
         }
         if (filenameInp) {
           filenameInp.value = filename;
         }
 
         // Auto-extract title from first heading
-        const titleMatch = content.match(/^#\s+(.+)$/m);
+        const titleMatch = resolvedContent.match(/^#\s+(.+)$/m);
         if (titleMatch && titleInp) {
           titleInp.value = titleMatch[1].trim();
         }
 
         // Extract description if blockquote follows title
-        const descMatch = content.match(/^#\s+.+\r?\n\r?\n>\s+(.+)$/m);
+        const descMatch = resolvedContent.match(/^#\s+.+\r?\n\r?\n>\s+(.+)$/m);
         if (descMatch && descInp) {
           descInp.value = descMatch[1].trim();
         }
+        // Auto-extract draft status
+        const draftMatch = resolvedContent.match(/^draft:\s*(true|false)/m);
+        if (draftMatch && draftInp) {
+          draftInp.checked = draftMatch[1] === 'true';
+        }
 
         updateLivePreview();
+        highlightPreviewButton();
         if (warning) {
           setAlert(warning, true);
         } else {
-          setAlert(`Loaded "${file.name}" into split editor.`);
+          setAlert(`Loaded "${file.name}" — click "Preview blog site" to view.`);
         }
       } catch (err: any) {
         setAlert(`Failed to process file: ${err.message}`, true);
       }
     }
 
-    if (dropzone && filePicker) {
-      dropzone.onclick = () => filePicker.click();
-      filePicker.onchange = () => {
-        if (filePicker.files && filePicker.files[0]) {
-          handleLoadedFile(filePicker.files[0]);
-        }
-      };
+    const pitchCanvas = document.getElementById('pitch') as HTMLCanvasElement | null;
+    const pitchHud = document.getElementById('hud');
+    const liveAnnouncer = document.getElementById('football-live-announcer');
+    const contBtn = document.getElementById('football-cont-btn');
+    const padEl = document.getElementById('football-pad');
+    const controlsPreviewEl = document.getElementById('football-controls-preview');
+    const controlsTimerEl = document.getElementById('football-controls-timer');
+    const controlsDismissBtn = document.getElementById('football-controls-dismiss');
 
-      dropzone.ondragover = (e) => {
-        e.preventDefault();
-        dropzone.classList.add('border-read-accent', 'bg-read-accent/5');
-      };
-      dropzone.ondragleave = () => {
-        dropzone.classList.remove('border-read-accent', 'bg-read-accent/5');
-      };
-      dropzone.ondrop = (e) => {
-        e.preventDefault();
-        dropzone.classList.remove('border-read-accent', 'bg-read-accent/5');
-        if (e.dataTransfer?.files && e.dataTransfer.files[0]) {
-          handleLoadedFile(e.dataTransfer.files[0]);
+    const CONTROLS_PREVIEW_DURATION_MS = 8000;
+    let controlsPreviewHideTimer: number | null = null;
+    let controlsPreviewFadeTimer: number | null = null;
+    let controlsPreviewCountdownTimer: number | null = null;
+
+    function clearControlsPreviewTimers() {
+      if (controlsPreviewHideTimer !== null) {
+        clearTimeout(controlsPreviewHideTimer);
+        controlsPreviewHideTimer = null;
+      }
+      if (controlsPreviewFadeTimer !== null) {
+        clearTimeout(controlsPreviewFadeTimer);
+        controlsPreviewFadeTimer = null;
+      }
+      if (controlsPreviewCountdownTimer !== null) {
+        clearInterval(controlsPreviewCountdownTimer);
+        controlsPreviewCountdownTimer = null;
+      }
+    }
+
+    function hideControlsPreview(immediate = false) {
+      clearControlsPreviewTimers();
+      if (!controlsPreviewEl) return;
+      if (immediate) {
+        controlsPreviewEl.classList.remove('fcp-fading');
+        controlsPreviewEl.classList.add('hidden');
+        return;
+      }
+      controlsPreviewEl.classList.add('fcp-fading');
+      controlsPreviewFadeTimer = window.setTimeout(() => {
+        controlsPreviewEl.classList.add('hidden');
+        controlsPreviewEl.classList.remove('fcp-fading');
+      }, 280);
+    }
+
+    function isUploadSectionVisible(): boolean {
+      if (!dropzone || !dropzone.isConnected) return false;
+      if (dropzone.closest('.hidden')) return false;
+      const style = window.getComputedStyle(dropzone);
+      return style.display !== 'none' && style.visibility !== 'hidden';
+    }
+
+    function focusUploadDropzoneIfSafe() {
+      if (!dropzone || !isUploadSectionVisible()) return;
+      const wizardOverlay = document.getElementById('onboarding-wizard-overlay');
+      if (wizardOverlay && !wizardOverlay.classList.contains('hidden')) return;
+      const openDialog = document.querySelector('[role="dialog"]:not(.hidden):not([aria-hidden="true"]), dialog[open]');
+      if (openDialog) return;
+      const active = document.activeElement as HTMLElement | null;
+      const isEditable =
+        active &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.tagName === 'SELECT' ||
+          active.isContentEditable);
+      if (isEditable) return;
+      const isTabTrigger = active?.hasAttribute('data-tab-id');
+      if (!active || active === document.body || active === document.documentElement || isTabTrigger) {
+        try {
+          dropzone.focus({ preventScroll: true });
+        } catch {}
+      }
+    }
+
+    function showControlsPreview() {
+      if (!controlsPreviewEl || !isUploadSectionVisible()) return;
+      clearControlsPreviewTimers();
+      controlsPreviewEl.classList.remove('hidden', 'fcp-fading');
+
+      let remainingSec = Math.ceil(CONTROLS_PREVIEW_DURATION_MS / 1000);
+      if (controlsTimerEl) {
+        controlsTimerEl.textContent = `auto-hide ${remainingSec}s`;
+      }
+
+      controlsPreviewCountdownTimer = window.setInterval(() => {
+        remainingSec = Math.max(0, remainingSec - 1);
+        if (controlsTimerEl) {
+          controlsTimerEl.textContent = remainingSec > 0 ? `auto-hide ${remainingSec}s` : 'hiding...';
         }
-      };
+      }, 1000);
+
+      controlsPreviewHideTimer = window.setTimeout(() => {
+        hideControlsPreview(false);
+      }, CONTROLS_PREVIEW_DURATION_MS);
+    }
+
+    controlsDismissBtn?.addEventListener('click', () => {
+      hideControlsPreview(true);
+      try {
+        dropzone?.focus({ preventScroll: true });
+      } catch {}
+    });
+
+    let footballGame: any = null;
+    if (dropzone && pitchCanvas) {
+      footballGame = initFootballGame({
+        dropzone,
+        canvas: pitchCanvas,
+        hud: pitchHud,
+        filePicker,
+        handleLoadedFile,
+        announceLive: (msg) => {
+          if (liveAnnouncer) liveAnnouncer.textContent = msg;
+        },
+        contBtn,
+        padEl,
+      });
+
+      (window as any).__pomegranateFootballGame = footballGame;
+
+      if (isUploadSectionVisible()) {
+        showControlsPreview();
+        focusUploadDropzoneIfSafe();
+      }
+
+      document.addEventListener(
+        'astro:before-swap',
+        () => {
+          clearControlsPreviewTimers();
+          footballGame?.destroy();
+        },
+        { once: true }
+      );
+    }
+
+    const importForm = document.getElementById('import-link-form') as HTMLFormElement | null;
+    const importUrlInput = document.getElementById('import-url-input') as HTMLInputElement | null;
+    const importFindBtn = document.getElementById('import-find-btn') as HTMLButtonElement | null;
+    const importZipBtn = document.getElementById('import-zip-btn') as HTMLButtonElement | null;
+    const importZipInput = document.getElementById('import-zip-input') as HTMLInputElement | null;
+    const importPanel = document.getElementById('import-wizard-panel');
+    const importStatusLive = document.getElementById('import-status-live');
+    const importSeriesDatalist = document.getElementById('import-series-datalist') as HTMLDataListElement | null;
+
+    if (importForm && importUrlInput && importFindBtn && importZipBtn && importZipInput && importPanel) {
+      const importWizard = initImportWizard({
+        form: importForm,
+        urlInput: importUrlInput,
+        findBtn: importFindBtn,
+        zipBtn: importZipBtn,
+        zipInput: importZipInput,
+        panel: importPanel,
+        statusEl: importStatusLive,
+        seriesDatalist: importSeriesDatalist,
+        renderMarkdownToHtml,
+        onOpenPostManagement: () => {
+          if (typeof (window as any).switchDashboardTab === 'function') {
+            (window as any).switchDashboardTab('settings');
+          } else {
+            const settingsTrigger = document.querySelector('[data-tab-id="settings"]') as HTMLElement | null;
+            settingsTrigger?.click();
+          }
+          window.setTimeout(() => {
+            const pmHeading = Array.from(document.querySelectorAll('h2')).find((h) =>
+              h.textContent?.includes('Post Management')
+            );
+            pmHeading?.scrollIntoView({ behavior: 'smooth' });
+          }, 80);
+        },
+        openInEditor: (payload) => {
+          if (rawInput) {
+            rawInput.value = payload.markdown;
+            rawInput.removeAttribute('data-editing-relpath');
+            rawInput.removeAttribute('data-editing-mtime');
+          }
+          if (filenameInp) filenameInp.value = payload.filename;
+          if (titleInp) titleInp.value = payload.title;
+          if (dateInp && payload.pubDate) dateInp.value = payload.pubDate;
+          if (tagsInp) tagsInp.value = payload.tags.join(', ');
+          if (descInp) descInp.value = payload.description;
+          if (draftInp) draftInp.checked = Boolean(payload.draft);
+          if (payload.track === 'series' && trackSeriesBtn) {
+            trackSeriesBtn.click();
+            if (seriesNameInp && payload.seriesName) seriesNameInp.value = payload.seriesName;
+            if (seriesPartInp && payload.seriesPart) seriesPartInp.value = String(payload.seriesPart);
+            if (seriesTotalInp && payload.seriesTotal) seriesTotalInp.value = String(payload.seriesTotal);
+          } else if (trackStandaloneBtn) {
+            trackStandaloneBtn.click();
+          }
+          updateLivePreview();
+          if (livePreviewModal) {
+            isSplitMode = true;
+            switchBackToPreviewStep();
+            livePreviewModal.classList.remove('hidden');
+          }
+        },
+      });
+      (window as any).__pomegranateImportWizard = importWizard;
     }
 
     // Button delegation for actions
@@ -831,52 +2534,85 @@ try {
       const action = target.getAttribute('data-action');
 
       if (action === 'new-draft') {
-        if (rawInput) rawInput.value = '# New Article Title\n\nA brief introductory summary of this writeup.\n\n## Section 1\n\nStart writing in Markdown...';
+        const today = new Date().toISOString().split('T')[0];
+        const initialDraftContent = `---
+title: "New Article Title"
+pubDate: "${today}"
+tags:
+  - technical
+  - research
+description: "A brief introductory summary of this writeup."
+draft: false
+---
+
+# New Article Title
+
+A brief introductory summary of this writeup.
+
+## Section 1
+
+Start writing in Markdown...`;
+
+        if (rawInput) {
+          rawInput.value = initialDraftContent;
+          rawInput.removeAttribute('data-editing-relpath');
+          rawInput.removeAttribute('data-editing-mtime');
+        }
         if (titleInp) titleInp.value = 'New Article Title';
         if (filenameInp) filenameInp.value = 'new-article.md';
         if (tagsInp) tagsInp.value = 'technical, research';
+        if (dateInp) dateInp.value = today;
         if (descInp) descInp.value = 'A brief introductory summary of this writeup.';
+        if (draftInp) draftInp.checked = false;
         updateLivePreview();
-        setAlert('Started fresh draft in split editor.');
+        setAlert('Started fresh draft with frontmatter in split editor.');
       } else if (action === 'open-file') {
         filePicker?.click();
       } else if (action === 'preview-blog-site') {
-        // Open live site preview modal
+        removePreviewGlow();
         if (!livePreviewModal) return;
-        const modalTitle = document.getElementById('preview-modal-title');
-        const modalDate = document.getElementById('preview-modal-date');
-        const modalWords = document.getElementById('preview-modal-words');
-        const modalTags = document.getElementById('preview-modal-tags');
-        const modalBody = document.getElementById('preview-modal-body');
-        const modalDir = document.getElementById('preview-meta-dir');
-
-        if (modalTitle) modalTitle.textContent = titleInp?.value || 'Untitled Post';
-        if (modalDate) modalDate.textContent = `# Published ${dateInp?.value || 'Today'}`;
-        if (modalWords && statsEl) modalWords.textContent = statsEl.textContent || '';
-        if (modalDir) modalDir.textContent = currentTrack === 'series' ? `series/${seriesNameInp?.value || 'track'}` : 'standalone';
-        if (modalTags) {
-          const tags = (tagsInp?.value || 'draft').split(',').map((t) => t.trim()).filter(Boolean);
-          modalTags.innerHTML = tags.map((t) => `<span class="px-2 py-0.5 bg-read-bg-base border border-read-border text-read-accent rounded-[2px]">${t}</span>`).join('');
-        }
-        if (modalBody && rawInput) {
-          modalBody.innerHTML = renderMarkdownToHtml(rawInput.value);
-        }
-
+        ensureFrontmatterInEditor();
+        switchBackToPreviewStep();
         livePreviewModal.classList.remove('hidden');
+      } else if (action === 'modal-view-edit') {
+        switchToEditorMode();
+      } else if (action === 'modal-view-preview') {
+        switchToPreviewMode();
+      } else if (action === 'modal-toggle-split') {
+        toggleSplitMode();
+      } else if (action === 'modal-go-metadata') {
+        switchToMetadataStep();
+      } else if (action === 'modal-back-preview') {
+        switchBackToPreviewStep();
       } else if (action === 'close-preview-modal') {
         livePreviewModal?.classList.add('hidden');
       } else if (action === 'save-post' || action === 'save-from-preview') {
-        // Save post via /api/upload-blog
+        if (action === 'save-from-preview') {
+          syncMetadataInputsToEditor();
+        }
+        livePreviewModal?.classList.add('hidden');
+        // Save post locally via /api/upload-blog
         const rawContent = rawInput?.value || '';
-        const title = (titleInp?.value || 'Untitled Post').trim();
+        const { frontmatter } = parseFrontmatterAndBody(rawContent);
+        let title = frontmatter.title || (titleInp?.value || '').trim();
+        if (!title || title === 'Untitled Post') {
+          title = 'Untitled Post';
+        }
         let filename = (filenameInp?.value || 'untitled.md').trim();
         if (!filename.endsWith('.md') && !filename.endsWith('.mdx')) {
           filename += '.md';
         }
 
-        const tags = (tagsInp?.value || 'standalone').split(',').map((t) => t.trim()).filter(Boolean);
-        const description = (descInp?.value || '').trim();
-        const pubDate = dateInp?.value || new Date().toISOString().split('T')[0];
+        const tags = Array.isArray(frontmatter.tags) && frontmatter.tags.length > 0
+          ? frontmatter.tags
+          : (tagsInp?.value || 'standalone').split(',').map((t) => t.trim()).filter(Boolean);
+        const description = frontmatter.description || (descInp?.value || '').trim();
+        const pubDate = frontmatter.pubDate || dateInp?.value || new Date().toISOString().split('T')[0];
+        const isDraft = frontmatter.draft !== undefined ? Boolean(frontmatter.draft) : (draftInp ? draftInp.checked : false);
+
+        const oldRelPath = rawInput?.getAttribute('data-editing-relpath') || undefined;
+        const expectedMtimeStr = rawInput?.getAttribute('data-editing-mtime');
+        const expectedMtime = expectedMtimeStr ? parseFloat(expectedMtimeStr) : undefined;
 
         const payload = {
           type: currentTrack,
@@ -889,7 +2625,18 @@ try {
           tags,
           description,
           pubDate,
+          oldRelPath,
+          expectedMtime,
+          draft: isDraft,
         };
+
+        const saveButtons = document.querySelectorAll('[data-action="save-post"], [data-action="save-from-preview"]');
+        saveButtons.forEach((btn) => {
+          btn.setAttribute('disabled', 'true');
+          btn.classList.add('opacity-70', 'cursor-not-allowed');
+        });
+
+        startUploadProgress('Saving post locally...');
 
         try {
           const res = await fetch('/api/upload-blog', {
@@ -899,25 +2646,85 @@ try {
           });
           const result = await res.json();
           if (res.ok && result.success) {
-            livePreviewModal?.classList.add('hidden');
             dirtyIndicator?.classList.add('hidden');
-            setAlert(`Successfully saved to ${result.filePath}! You can now push to GitHub.`);
-            // Automatically prompt with Git Push modal
-            if (gitPushModal) {
-              const previewEl = document.getElementById('git-cmd-preview-box');
-              if (previewEl) {
-                previewEl.textContent = `git add -A && git commit -m "feat(blog): publish ${filename}" && git push -u origin master`;
+            if (rawInput && result.filePath) {
+              rawInput.setAttribute('data-editing-relpath', result.filePath);
+              if (result.mtime) {
+                rawInput.setAttribute('data-editing-mtime', String(result.mtime));
               }
-              gitPushModal.classList.remove('hidden');
             }
+            window.dispatchEvent(new CustomEvent('pomegranate:blog-updated', { detail: { filePath: result.filePath } }));
+            const postUrl = result.url || (result.postSlug ? `/blog/${result.postSlug}` : null);
+            showUploadSuccess({
+              url: postUrl,
+              filePath: result.filePath,
+              postSlug: result.postSlug,
+            });
+            showUploadToast({
+              message: 'Post saved • Audio generated (64kbps mono) • Live synchronized',
+              filePath: result.filePath,
+              url: postUrl,
+            });
           } else {
-            setAlert(`Save error: ${result.error || 'Failed to save post'}`, true);
+            failUploadProgress(result.error || 'Failed to save post');
           }
         } catch (err: any) {
-          setAlert(`Network error while saving: ${err.message}`, true);
+          failUploadProgress(`Network error while saving: ${err.message}`);
+        } finally {
+          saveButtons.forEach((btn) => {
+            btn.removeAttribute('disabled');
+            btn.classList.remove('opacity-70', 'cursor-not-allowed');
+          });
         }
       } else if (action === 'open-git-push-modal') {
-        if (gitPushModal) gitPushModal.classList.remove('hidden');
+        if (!gitPushModal) return;
+        gitPushModal.classList.remove('hidden');
+
+        const branchSelect = document.getElementById('git-target-branch-select') as HTMLSelectElement | null;
+        const msgInp = document.getElementById('git-commit-msg-inp') as HTMLInputElement | null;
+        const previewEl = document.getElementById('git-cmd-preview-box');
+        const statusLog = document.getElementById('git-push-status-log');
+        if (statusLog) {
+          statusLog.classList.add('hidden');
+          statusLog.textContent = '';
+        }
+
+        const currentFilename = (filenameInp?.value || 'writeup.md').trim();
+        const baseTitle = (titleInp?.value || currentFilename.replace(/\.[^/.]+$/, '')).trim();
+
+        if (msgInp && (!msgInp.value.trim() || msgInp.value.startsWith('feat(blog): publish'))) {
+          msgInp.value = `feat(blog): publish "${baseTitle}"`;
+        }
+
+        const updatePreviewCmd = () => {
+          if (!previewEl) return;
+          const targetBranch = branchSelect?.value || 'master';
+          const msg = (msgInp?.value || '').trim() || `feat(blog): publish "${baseTitle}"`;
+          previewEl.textContent = `git add -A && git commit -m "${msg}" && git push -u origin ${targetBranch}`;
+        };
+
+        updatePreviewCmd();
+
+        // Fetch active branch and branch inventory from /api/git-status
+        try {
+          const res = await fetch('/api/git-status');
+          const data = await res.json();
+          if (res.ok && data.success && branchSelect) {
+            const currentBranch = data.branch || 'master';
+            const availableBranches: string[] = Array.isArray(data.branches) && data.branches.length > 0
+              ? data.branches
+              : Array.from(new Set([currentBranch, 'master', 'main']));
+
+            branchSelect.innerHTML = availableBranches
+              .map((b) => `<option value="${b}" ${b === currentBranch ? 'selected' : ''}>${b}${b === currentBranch ? ' (active)' : ''}</option>`)
+              .join('');
+
+            updatePreviewCmd();
+          }
+        } catch {}
+
+        if (branchSelect) branchSelect.onchange = updatePreviewCmd;
+        if (msgInp) msgInp.oninput = updatePreviewCmd;
       } else if (action === 'close-git-push-modal') {
         if (gitPushModal) gitPushModal.classList.add('hidden');
       } else if (action === 'execute-git-push') {
@@ -959,13 +2766,85 @@ try {
       }
     });
 
-    // Populate initial draft
+    // Populate initial draft and brand-related metadata defaults
     if (rawInput && !rawInput.value.trim()) {
-      rawInput.value = `# Welcome to Pomegranate Editor\n\nA distraction-free terminal-grade writing environment.\n\n- Write or paste Markdown on the left\n- View instant rendered output on the right\n- Click "Preview Blog site" to preview with your active theme\n- Click "Save Post" to store in repository and push to GitHub\n`;
-      if (titleInp && !titleInp.value) titleInp.value = 'Welcome to Pomegranate Editor';
-      if (filenameInp && !filenameInp.value) filenameInp.value = 'welcome-to-pomegranate-editor.md';
-      updateLivePreview();
+      const today = new Date().toISOString().split('T')[0];
+      rawInput.value = `---
+title: "Welcome to Pomegranate Editor"
+pubDate: "${today}"
+tags:
+  - welcome
+  - guide
+description: "A distraction-free terminal-grade writing environment."
+draft: false
+---
+
+# Welcome to Pomegranate Editor
+
+A distraction-free terminal-grade writing environment.
+
+- Write or paste Markdown on the left
+- View instant rendered output on the right
+- Click "Preview blog site" to preview with your active theme
+- Click "Save post" to store changes locally
+- Click "Push to github" to commit and deploy to your GitHub repository
+`;
     }
+    if (titleInp && !titleInp.value) {
+      titleInp.value = 'Welcome to Pomegranate Editor';
+    }
+    if (filenameInp && !filenameInp.value) {
+      filenameInp.value = 'welcome-to-pomegranate-editor.md';
+    }
+    if (dateInp && !dateInp.value) {
+      dateInp.value = new Date().toISOString().split('T')[0];
+    }
+    updateLivePreview();
+
+    // Glow removal on tab switch or page navigation
+    removePreviewGlow();
+    window.addEventListener('pomegranate:tab-switched', removePreviewGlow);
+    window.addEventListener('pomegranate:tab-switched', updateLineNumbers);
+    window.addEventListener('pomegranate:tab-switched', (e: Event) => {
+      const tabId = (e as CustomEvent<{ tabId?: string }>).detail?.tabId;
+      if (tabId === 'file-upload') {
+        showControlsPreview();
+        focusUploadDropzoneIfSafe();
+      } else {
+        hideControlsPreview(true);
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (isSplitMode) {
+        applySplitRatio(splitRatioPercent, false);
+      }
+      updateLineNumbers();
+    });
+    window.addEventListener('pagehide', removePreviewGlow);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) removePreviewGlow();
+    });
+    document.addEventListener('astro:before-swap', removePreviewGlow);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && livePreviewModal && !livePreviewModal.classList.contains('hidden')) {
+        livePreviewModal.classList.add('hidden');
+      }
+    });
+
+    // Ensure defaults stay intact across dynamic theme switching
+    window.addEventListener('theme-pack-change', () => {
+      if (dateInp && !dateInp.value) {
+        dateInp.value = new Date().toISOString().split('T')[0];
+      }
+      if (titleInp && !titleInp.value && (!rawInput || !rawInput.value.trim() || rawInput.value.includes('Welcome to Pomegranate Editor'))) {
+        titleInp.value = 'Welcome to Pomegranate Editor';
+      }
+      if (filenameInp && !filenameInp.value && (!rawInput || !rawInput.value.trim() || rawInput.value.includes('Welcome to Pomegranate Editor'))) {
+        filenameInp.value = 'welcome-to-pomegranate-editor.md';
+      }
+      updateTargetPath();
+    });
   }
 
   if (document.readyState === 'loading') {
@@ -975,3 +2854,760 @@ try {
   }
   document.addEventListener('astro:page-load', initFileUploadTab);
 </script>
+
+<style is:global>
+  @keyframes preview-button-pulse {
+    0%, 100% {
+      box-shadow: 0 0 8px 2px var(--read-accent), 0 0 16px var(--read-accent) !important;
+      border-color: var(--read-accent) !important;
+      filter: drop-shadow(0 0 4px var(--read-accent));
+    }
+    50% {
+      box-shadow: 0 0 18px 5px var(--read-accent), 0 0 32px var(--read-accent) !important;
+      border-color: var(--read-accent) !important;
+      filter: drop-shadow(0 0 10px var(--read-accent));
+    }
+  }
+
+  .preview-btn-glow {
+    position: relative !important;
+    border-color: var(--read-accent) !important;
+    color: var(--read-accent) !important;
+    animation: preview-button-pulse 1.4s infinite ease-in-out !important;
+    transition: all 0.2s ease-in-out !important;
+  }
+  .preview-btn-glow.chrome-std-inline {
+    background-color: var(--read-accent-fill, var(--read-accent)) !important;
+    color: #ffffff !important;
+  }
+  .preview-btn-glow.chrome-tui-inline {
+    background-color: var(--read-accent-fill, var(--read-accent))/20 !important;
+    color: var(--read-accent) !important;
+    font-weight: bold !important;
+  }
+
+  /* ---- Football Pitch Touch Pad & Temporary Controls Preview (token-only, TUI vs Standard adaptive) ---- */
+  .football-controls-preview {
+    border: 1px solid var(--read-border);
+    background: var(--read-bg-surface);
+    border-radius: 0.5rem;
+    padding: 10px 14px;
+    font-family: var(--font-theme, monospace);
+    color: var(--read-text-primary);
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+    transition: opacity 260ms ease, transform 260ms ease;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .football-controls-preview.hidden {
+    display: none;
+  }
+  .football-controls-preview.fcp-fading {
+    opacity: 0;
+    transform: translateY(-4px);
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .football-controls-preview {
+      transition: none;
+    }
+  }
+  html[data-theme="pomegranate"] .football-controls-preview,
+  html[data-theme="blogly"] .football-controls-preview,
+  html:not([data-theme]) .football-controls-preview {
+    border-width: 2px;
+    border-color: var(--read-border-strong);
+    border-radius: 0.75rem;
+    box-shadow: none;
+  }
+  .fcp-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--read-border);
+  }
+  .fcp-title-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .fcp-tui-bracket {
+    color: var(--read-border-strong);
+    font-size: 12px;
+  }
+  html[data-theme]:not([data-theme="pomegranate"]):not([data-theme="blogly"]) .fcp-tui-bracket {
+    display: none;
+  }
+  .fcp-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--read-accent);
+  }
+  .fcp-subtitle {
+    font-size: 11px;
+    color: var(--read-text-tertiary);
+  }
+  .fcp-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+  .fcp-timer {
+    font-size: 10px;
+    color: var(--read-text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .fcp-dismiss {
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 3px 6px;
+    color: var(--read-text-tertiary);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .fcp-dismiss:hover {
+    color: var(--read-text-primary);
+    border-color: var(--read-border-strong);
+    background: var(--read-bg-surface-raised);
+  }
+  .fcp-dismiss:focus-visible {
+    outline: 2px solid var(--read-accent);
+    outline-offset: 1px;
+  }
+  .fcp-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 16px;
+  }
+  @media (max-width: 860px) {
+    .fcp-grid {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+  }
+  .fcp-group {
+    min-width: 0;
+  }
+  .fcp-group-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--read-accent);
+    margin-bottom: 4px;
+  }
+  .fcp-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    font-size: 11px;
+    color: var(--read-text-secondary);
+  }
+  .fcp-item {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-width: 100%;
+  }
+  .football-controls-preview kbd {
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border: 1px solid var(--read-border-strong);
+    background: var(--read-bg-base);
+    color: var(--read-text-primary);
+    border-radius: 3px;
+    line-height: 1.35;
+  }
+  html[data-theme="pomegranate"] .football-controls-preview kbd,
+  html[data-theme="blogly"] .football-controls-preview kbd,
+  html:not([data-theme]) .football-controls-preview kbd {
+    border-radius: 0;
+  }
+
+  .football-pad {
+    display: none;
+    gap: 10px;
+    justify-content: space-between;
+    touch-action: none;
+    font-family: var(--font-theme, monospace);
+  }
+  .football-pad.show,
+  .football-pad.force {
+    display: flex;
+  }
+  @media (pointer: coarse) {
+    .football-pad {
+      display: flex;
+    }
+  }
+  .football-pad-group {
+    display: flex;
+    gap: 8px;
+  }
+  .football-pad button {
+    font: inherit;
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0 12px;
+    color: var(--read-text-primary);
+    background: var(--read-bg-surface);
+    border: 1px solid var(--read-border-strong);
+    border-radius: 0.5rem;
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .football-pad button:focus-visible {
+    outline: 2px solid var(--read-accent);
+    outline-offset: 2px;
+  }
+  .football-pad button.on {
+    background: var(--read-accent-fill, var(--read-accent));
+    color: var(--read-bg-base);
+    border-color: var(--read-accent-fill, var(--read-accent));
+  }
+  html[data-theme="pomegranate"] .football-pad button,
+  html[data-theme="blogly"] .football-pad button,
+  html:not([data-theme]) .football-pad button {
+    border-width: 2px;
+    border-radius: 0;
+  }
+  html[data-theme="pomegranate"][data-mode="dark"] .football-pad button.on,
+  html[data-theme="pomegranate"].dark .football-pad button.on,
+  html:not([data-theme]) .football-pad button.on {
+    color: var(--read-text-primary);
+  }
+
+  .import-btn.football-cont {
+    display: none;
+  }
+  .import-btn.football-cont.on {
+    display: inline-flex;
+  }
+
+  /* ---- Bulk Import UI (token-only, TUI vs Standard adaptive) ---- */
+  .import-entry-wrap {
+    font-family: var(--font-theme, monospace);
+  }
+  .import-entry-rights {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--read-text-secondary);
+  }
+  .import-manual {
+    margin-top: 8px;
+    border: 1px solid var(--read-border);
+    background: var(--read-bg-base);
+    border-radius: 0.5rem;
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .import-manual > summary {
+    cursor: pointer;
+    color: var(--read-text-secondary);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    list-style: none;
+  }
+  .import-manual > summary::-webkit-details-marker {
+    display: none;
+  }
+  .import-manual > summary::before {
+    content: '[+] ';
+    color: var(--read-accent);
+  }
+  .import-manual[open] > summary::before {
+    content: '[-] ';
+  }
+  .import-manual-body {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .import-manual-hint {
+    margin: 0;
+    line-height: 1.5;
+    color: var(--read-text-secondary);
+  }
+  .import-html-drop {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    align-items: center;
+    border: 1px dashed var(--read-border-strong);
+    border-radius: 0.5rem;
+    padding: 10px;
+    transition: border-color 150ms ease, background-color 150ms ease;
+  }
+  .import-html-drop.drag {
+    border-color: var(--read-accent);
+    background: var(--read-bg-surface);
+  }
+  .import-manual-drop-label {
+    color: var(--read-text-tertiary);
+    font-size: 12px;
+  }
+  .import-html-text {
+    width: 100%;
+    resize: vertical;
+    min-height: 84px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--read-text-primary);
+    background: var(--chrome-input-bg, var(--read-bg-base));
+    border: 1px solid var(--read-border-strong);
+    padding: 8px 10px;
+    border-radius: 0.5rem;
+  }
+  .import-html-text:focus {
+    outline: 2px solid var(--read-accent);
+    outline-offset: 1px;
+  }
+  .import-linkbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    align-items: center;
+  }
+  .import-link-label {
+    color: var(--read-text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .import-url-input {
+    flex: 1 1 260px;
+    min-width: 0;
+    font: inherit;
+    font-size: 13px;
+    color: var(--read-text-primary);
+    background: var(--chrome-input-bg, var(--read-bg-base));
+    border: 1px solid var(--read-border-strong);
+    padding: 6px 10px;
+    border-radius: 0.5rem;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .import-url-input:focus {
+    outline: 2px solid var(--read-accent);
+    outline-offset: 1px;
+    border-color: var(--read-accent);
+  }
+  .import-linkbar.pulse .import-url-input {
+    border-color: var(--read-accent);
+    outline: 2px solid var(--read-accent);
+  }
+  .import-status-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    font-size: 12px;
+  }
+  .import-status-k {
+    color: var(--read-text-tertiary);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .import-status-v {
+    color: var(--read-text-primary);
+  }
+
+  .import-panel {
+    border: 1px solid var(--read-border-strong);
+    background: var(--read-bg-surface);
+    padding: 16px;
+    border-radius: 0.5rem;
+    font-family: var(--font-theme, monospace);
+    color: var(--read-text-primary);
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .import-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    font-size: 12px;
+    color: var(--read-text-tertiary);
+    margin-bottom: 14px;
+  }
+  .import-step.cur {
+    color: var(--read-text-primary);
+    font-weight: 700;
+    border-bottom: 2px solid var(--read-accent);
+  }
+  .import-step.done {
+    color: var(--read-text-secondary);
+  }
+  .import-bar {
+    height: 6px;
+    background: var(--read-bg-base);
+    border: 1px solid var(--read-border);
+    overflow: hidden;
+    border-radius: 2px;
+  }
+  .import-bar i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--read-accent-fill, var(--read-accent));
+    transition: width 0.2s ease;
+  }
+  .import-found {
+    margin-top: 10px;
+    font-size: 13px;
+  }
+  .import-warn {
+    border: 1px solid var(--read-border);
+    border-left: 3px solid var(--read-accent);
+    background: var(--read-bg-surface-raised);
+    padding: 8px 12px;
+    margin: 10px 0;
+    font-size: 13px;
+    color: var(--read-text-primary);
+  }
+  .import-warn ul {
+    margin: 6px 0 0 18px;
+    padding: 0;
+    list-style: disc;
+  }
+  .import-rv {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .import-rv-left,
+  .import-rv-right {
+    min-width: 0;
+  }
+  @media (max-width: 860px) {
+    .import-rv {
+      grid-template-columns: 1fr;
+    }
+  }
+  .import-tb {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: center;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+  .import-tb-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .import-sug {
+    border: 1px dashed var(--read-border-strong);
+    background: var(--read-bg-base);
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .import-pager {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    font-size: 12px;
+    margin-bottom: 8px;
+    color: var(--read-text-secondary);
+  }
+  .import-rows {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--read-border);
+    background: var(--read-bg-base);
+    max-height: 520px;
+    overflow-y: auto;
+  }
+  .import-rw {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 6px 10px;
+    padding: 10px;
+    border-bottom: 1px solid var(--read-border);
+  }
+  .import-rw.sel {
+    background: var(--read-bg-surface-raised);
+  }
+  .import-rw.off {
+    opacity: 0.55;
+  }
+  .import-cb-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .import-cb {
+    accent-color: var(--read-accent-fill, var(--read-accent));
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+  }
+  .import-ti,
+  .import-ser-name,
+  .import-ser-part,
+  .import-track-sel {
+    font: inherit;
+    font-size: 13px;
+    color: var(--read-text-primary);
+    background: var(--chrome-input-bg, var(--read-bg-surface));
+    border: 1px solid var(--read-border);
+    padding: 4px 8px;
+    min-width: 0;
+    border-radius: 4px;
+  }
+  .import-ti {
+    width: 100%;
+    font-weight: 700;
+  }
+  .import-m {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--read-text-secondary);
+  }
+  .import-row-btns {
+    margin-left: auto;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .import-ser {
+    grid-column: 2;
+    display: none;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    align-items: center;
+    font-size: 12px;
+  }
+  .import-rw.isser .import-ser {
+    display: flex;
+  }
+  .import-ser-name {
+    flex: 1 1 160px;
+  }
+  .import-ser-part {
+    width: 68px;
+  }
+  .import-st {
+    color: var(--read-text-primary);
+    font-size: 12px;
+    word-break: break-word;
+  }
+  .import-ok {
+    color: var(--chrome-success, var(--read-text-primary));
+    font-weight: 700;
+  }
+  .import-bad {
+    color: var(--chrome-danger, var(--read-accent));
+    font-weight: 700;
+  }
+  .import-commit-rw {
+    grid-template-columns: minmax(90px, auto) minmax(0, 1fr);
+    align-items: center;
+  }
+  .import-commit-info {
+    min-width: 0;
+  }
+  .import-pvp {
+    border: 1px solid var(--read-border);
+    padding: 14px;
+    min-height: 220px;
+    max-height: 520px;
+    overflow-y: auto;
+    background: var(--read-bg-base);
+    min-width: 0;
+  }
+  .import-pv-head {
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--read-border);
+  }
+  .import-pv-head h3 {
+    margin: 0 0 4px;
+    font-size: 15px;
+    color: var(--read-text-primary);
+    font-weight: 700;
+  }
+  .import-pvp-meta {
+    font-size: 12px;
+    color: var(--read-text-secondary);
+    margin: 0;
+  }
+  .import-pv-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .import-pv-tag {
+    font-size: 11px;
+    padding: 1px 6px;
+    border: 1px solid var(--read-border);
+    color: var(--read-accent);
+    background: var(--read-bg-surface);
+  }
+  .import-foot2 {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .import-foot-check {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    cursor: pointer;
+  }
+  .import-foot-check input[type="checkbox"] {
+    accent-color: var(--read-accent-fill, var(--read-accent));
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+  .import-path-note {
+    font-size: 12px;
+    color: var(--read-text-secondary);
+  }
+  .import-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .import-sum {
+    border: 1px solid var(--read-border);
+    background: var(--read-bg-base);
+    padding: 14px;
+  }
+  .import-sum h3 {
+    margin: 0 0 8px;
+    font-size: 15px;
+    color: var(--read-text-primary);
+    font-weight: 700;
+  }
+  .import-btn {
+    font: inherit;
+    font-size: 12px;
+    color: var(--read-text-primary);
+    background: var(--read-bg-surface-raised);
+    border: 1px solid var(--read-border-strong);
+    padding: 6px 12px;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    transition: border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .import-btn:hover:not(:disabled) {
+    border-color: var(--read-accent);
+    background: var(--chrome-hover-bg, var(--read-bg-surface));
+  }
+  .import-btn:focus-visible {
+    outline: 2px solid var(--read-accent);
+    outline-offset: 2px;
+  }
+  .import-btn-pri {
+    background: var(--read-accent-fill, var(--read-accent));
+    border-color: var(--read-accent-fill, var(--read-accent));
+    color: var(--read-bg-base);
+    font-weight: 700;
+  }
+  html[data-theme="pomegranate"][data-mode="dark"] .import-btn-pri,
+  html[data-theme="pomegranate"].dark .import-btn-pri,
+  html:not([data-theme]) .import-btn-pri {
+    color: var(--read-text-primary);
+  }
+  .import-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .import-tui-b {
+    color: var(--read-text-tertiary);
+  }
+  .import-cursor {
+    display: inline-block;
+    color: var(--read-accent);
+  }
+
+  /* TUI Mode vs Standard Mode adjustments */
+  html[data-theme="pomegranate"] .import-panel,
+  html[data-theme="blogly"] .import-panel,
+  html:not([data-theme]) .import-panel {
+    border-width: 2px;
+    border-radius: 0.75rem;
+  }
+  html[data-theme="pomegranate"] .import-btn,
+  html[data-theme="blogly"] .import-btn,
+  html:not([data-theme]) .import-btn {
+    border-width: 2px;
+    border-radius: 0.5rem;
+    background: transparent;
+  }
+  html[data-theme="pomegranate"] .import-btn-pri,
+  html[data-theme="blogly"] .import-btn-pri,
+  html:not([data-theme]) .import-btn-pri {
+    background: var(--read-accent-fill, var(--read-accent));
+  }
+  html[data-theme]:not([data-theme="pomegranate"]):not([data-theme="blogly"]) .import-tui-b,
+  html[data-theme]:not([data-theme="pomegranate"]):not([data-theme="blogly"]) .import-cursor {
+    display: none;
+  }
+
+  /* Mobile ergonomics & 44px touch targets */
+  @media (max-width: 640px) {
+    .import-btn {
+      min-height: 44px;
+      padding: 8px 12px;
+    }
+    .import-cb-wrap {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    .import-rw {
+      grid-template-columns: 44px minmax(0, 1fr);
+    }
+    .import-row-btns {
+      margin-left: 0;
+      width: 100%;
+    }
+    .import-commit-rw {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

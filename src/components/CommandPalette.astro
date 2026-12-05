@@ -42,15 +42,8 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
 >
   <div
     id="command-palette-box"
-    class="relative w-full max-w-[620px] bg-surface-container-low border border-outline-variant rounded-none shadow-none flex flex-col font-mono"
+    class="relative w-full max-w-[620px] bg-surface-container-low border border-outline-variant rounded-xl shadow-none flex flex-col font-mono"
   >
-    <!-- HUD Box Corner Frame -->
-    <div class="hud-frame" aria-hidden="true">
-      <span class="hud-corner hud-corner-tl text-primary"></span>
-      <span class="hud-corner hud-corner-tr text-primary"></span>
-      <span class="hud-corner hud-corner-bl text-primary"></span>
-      <span class="hud-corner hud-corner-br text-primary"></span>
-    </div>
     <!-- Prompt & Input Bar -->
     <div class="flex items-center gap-2 px-4 py-2.5 border-b border-outline-variant bg-surface-container">
       <span class="text-primary font-bold select-none text-[13px]">{siteConfig.handle ? siteConfig.handle.replace(/^@/, '') : 'user'}@terminal:~$</span>

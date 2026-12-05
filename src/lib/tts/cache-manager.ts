@@ -176,3 +176,55 @@ export class TtsCacheManager {
     }
   }
 }
+
+/**
+ * Quietly pre-warms the TTS worker and acoustic dictionary into Cache Storage
+ * during browser idle time via window.requestIdleCallback.
+ */
+export function prewarmTtsCache(workerPath = '/tts/v1/worker.js'): void {
+  if (typeof window === 'undefined') return;
+
+  const runPrewarm = async () => {
+    try {
+      const nav = typeof navigator !== 'undefined' ? (navigator as unknown as Record<string, unknown>) : {};
+      const conn = (nav.connection || nav.mozConnection || nav.webkitConnection) as
+        | { saveData?: boolean; effectiveType?: string }
+        | undefined;
+      const conditions: PrefetchConditions = {
+        saveData: !!conn?.saveData,
+        effectiveType: conn?.effectiveType,
+        visibilityState: typeof document !== 'undefined' ? document.visibilityState : 'visible',
+        isDashboard:
+          typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard'),
+        deviceMemory: typeof nav.deviceMemory === 'number' ? nav.deviceMemory : undefined,
+        hardwareConcurrency:
+          typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : undefined,
+      };
+
+      if (!shouldPrefetchTts(conditions)) return;
+      if (typeof caches === 'undefined') return;
+
+      const cache = await caches.open('pomegranate-tts-v1');
+      const cached = await cache.match(workerPath);
+      if (!cached) {
+        const resp = await fetch(workerPath);
+        if (resp.ok) {
+          await cache.put(workerPath, resp);
+        }
+      }
+    } catch {
+      // Quietly suppress idle prewarm errors
+    }
+  };
+
+  if ('requestIdleCallback' in window) {
+    (window as unknown as { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback(
+      () => {
+        runPrewarm();
+      },
+      { timeout: 3500 }
+    );
+  } else {
+    setTimeout(runPrewarm, 1500);
+  }
+}

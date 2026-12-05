@@ -3,12 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   patchAstroDataStore,
+  patchAstroImmutableDataStore,
   patchViteModuleRunnerTimeout,
   patchViteServerTransport,
 } from '../scripts/patch-astro.js';
 export default async function setup() {
   const rootDir = process.cwd();
   patchAstroDataStore();
+  patchAstroImmutableDataStore();
   patchViteModuleRunnerTimeout();
   patchViteServerTransport();
   const dotAstroStore = path.resolve(rootDir, '.astro', 'data-store.json');

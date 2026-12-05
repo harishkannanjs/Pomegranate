@@ -1,0 +1,59 @@
+---
+import SectionHeader from './SectionHeader.astro';
+
+interface MetricItem {
+  label: string;
+  value: string | number;
+  highlight?: boolean;
+}
+
+interface Props {
+  title?: string;
+  metrics: MetricItem[];
+  actionText?: string;
+  actionHref?: string;
+  class?: string;
+}
+
+const {
+  title = 'Global Repository Metrics',
+  metrics,
+  actionText,
+  actionHref,
+  class: className = '',
+} = Astro.props;
+---
+
+<div class:list={['space-y-3 font-mono', className]}>
+  {
+    title && (
+      <SectionHeader
+        title={title}
+        actionText={actionText}
+        actionHref={actionHref}
+      />
+    )
+  }
+
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+    {
+      metrics.map((m) => (
+        <div class="relative p-4 bg-read-bg-surface border border-read-border/50 rounded-xl select-none text-center group hover:border-read-accent/60 transition-colors">
+
+          <div
+            class:list={[
+              'text-2xl sm:text-3xl font-bold tracking-tight',
+              m.highlight ? 'text-read-accent' : 'text-read-text-primary',
+            ]}
+            data-metric-label={m.label}
+          >
+            {m.value}
+          </div>
+          <div class="text-[10px] sm:text-[11px] text-read-text-tertiary uppercase tracking-wider mt-1.5 font-medium">
+            {m.label}
+          </div>
+        </div>
+      ))
+    }
+  </div>
+</div>

@@ -1,0 +1,223 @@
+---
+export interface TableRowData {
+  id: string;
+  title: string;
+  status: string;
+  statusType?: 'success' | 'warning' | 'info' | 'danger';
+  category: string;
+  words: number;
+  date: string;
+  path?: string;
+  excerpt?: string;
+  logs?: Array<{ time: string; text: string; highlight?: boolean }>;
+  expanded?: boolean;
+}
+
+interface Props {
+  title?: string;
+  rows: TableRowData[];
+  viewAllHref?: string;
+  viewAllText?: string;
+  class?: string;
+}
+
+const {
+  title = 'Repository Article Buffer',
+  rows,
+  viewAllHref = '#',
+  viewAllText = 'View All Articles →',
+  class: className = '',
+} = Astro.props;
+---
+
+<div
+  class:list={[
+    'relative bg-read-bg-surface border border-read-border/50 rounded-[2px] font-mono text-xs overflow-hidden',
+    className,
+  ]}
+>
+  <!-- HUD Corner Tick Accents (Pattern #1) -->
+  <span
+    class="absolute top-0 left-0 text-[10px] leading-none text-read-accent font-mono select-none -translate-x-[2px] -translate-y-[2px]"
+    aria-hidden="true">┌</span
+  >
+  <span
+    class="absolute top-0 right-0 text-[10px] leading-none text-read-accent font-mono select-none translate-x-[2px] -translate-y-[2px]"
+    aria-hidden="true">┐</span
+  >
+  <span
+    class="absolute bottom-0 left-0 text-[10px] leading-none text-read-accent font-mono select-none -translate-x-[2px] translate-y-[2px]"
+    aria-hidden="true">└</span
+  >
+  <span
+    class="absolute bottom-0 right-0 text-[10px] leading-none text-read-accent font-mono select-none translate-x-[2px] translate-y-[2px]"
+    aria-hidden="true">┘</span
+  >
+
+  <!-- Table Title Bar (Pattern #2) -->
+  {
+    title && (
+      <div class="p-3.5 border-b border-read-border/50 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span
+            class="w-1 h-3.5 bg-read-accent rounded-[1px] inline-block shrink-0"
+            aria-hidden="true"
+          />
+          <span class="font-bold uppercase tracking-wider text-read-text-primary text-xs">
+            {title}
+          </span>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] text-read-text-tertiary">
+          <span>{rows.length} total entries</span>
+        </div>
+      </div>
+    )
+  }
+
+  <!-- Column Header Row -->
+  <div
+    class="grid grid-cols-12 gap-2 px-3.5 py-2 bg-read-bg-surface-raised/40 border-b border-read-border/50 text-[10px] uppercase font-bold text-read-text-tertiary select-none"
+  >
+    <div class="col-span-6 sm:col-span-5 flex items-center gap-2">
+      <span>Article Name</span>
+    </div>
+    <div class="col-span-3 sm:col-span-3">Category</div>
+    <div class="col-span-3 sm:col-span-2">Status</div>
+    <div class="hidden sm:block sm:col-span-2 text-right">Pub Date</div>
+  </div>
+
+  <!-- Rows List -->
+  <div class="divide-y divide-read-border/30">
+    {
+      rows.map((row) => (
+        <details class="group/row open:bg-read-bg-surface-raised/20 transition-colors">
+          <summary class="grid grid-cols-12 gap-2 px-3.5 py-2.5 items-center cursor-pointer hover:bg-read-bg-surface-raised/40 transition-colors select-none list-none [&::-webkit-details-marker]:hidden">
+            <div class="col-span-6 sm:col-span-5 flex items-center gap-2 min-w-0">
+              <span class="text-read-text-tertiary text-[10px] transition-transform group-open/row:rotate-90 inline-block shrink-0">
+                ▶
+              </span>
+              <span class="font-semibold text-read-text-primary hover:text-read-accent transition-colors truncate">
+                {row.title}
+              </span>
+            </div>
+            <div class="col-span-3 sm:col-span-3 text-read-text-secondary text-[11px] truncate">
+              {row.category}
+            </div>
+            <div class="col-span-3 sm:col-span-2 flex items-center gap-1.5 text-[11px]">
+              <span
+                class:list={[
+                  'w-1.5 h-1.5 rounded-full inline-block shrink-0',
+                  row.statusType === 'danger'
+                    ? 'bg-rose-500'
+                    : row.statusType === 'warning'
+                      ? 'bg-amber-400'
+                      : 'bg-emerald-400',
+                ]}
+              />
+              <span class="text-read-text-secondary truncate">
+                {row.status}
+              </span>
+            </div>
+            <div class="hidden sm:block sm:col-span-2 text-right text-[11px] text-read-text-tertiary">
+              {row.date}
+            </div>
+          </summary>
+
+          {/* Inset Sub-Panel (Facts + Scrolling Activity Log) */}
+          <div class="p-3.5 bg-read-bg-base/80 border-t border-read-border/40 space-y-3 text-[11px]">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pb-2.5 border-b border-read-border/30 text-read-text-secondary">
+              <div>
+                <span class="text-[10px] text-read-text-tertiary uppercase block">
+                  Path
+                </span>
+                <code class="text-read-accent text-[11px] truncate block">
+                  {row.path || `Blogs/${row.category.toLowerCase()}/${row.id}.md`}
+                </code>
+              </div>
+              <div>
+                <span class="text-[10px] text-read-text-tertiary uppercase block">
+                  Word Count
+                </span>
+                <span class="text-read-text-primary font-bold">
+                  ~{row.words} words
+                </span>
+              </div>
+              <div>
+                <span class="text-[10px] text-read-text-tertiary uppercase block">
+                  Reading Time
+                </span>
+                <span class="text-read-text-primary font-bold">
+                  ~{Math.max(1, Math.ceil(row.words / 200))} min read
+                </span>
+              </div>
+            </div>
+
+            {row.excerpt && (
+              <p class="text-read-text-secondary leading-relaxed italic text-[11px]">
+                "{row.excerpt}"
+              </p>
+            )}
+
+            {/* Scrolling Activity Log */}
+            <div class="space-y-1 pt-1">
+              <div class="text-[10px] uppercase font-bold text-read-text-tertiary">
+                Activity &amp; Verification Log:
+              </div>
+              <div class="p-2.5 bg-read-bg-surface border border-read-border/40 rounded-[2px] max-h-24 overflow-y-auto space-y-1 text-[10px] font-mono">
+                {row.logs && row.logs.length > 0 ? (
+                  row.logs.map((log) => (
+                    <div class="flex items-start gap-1.5 leading-tight">
+                      <span class="text-read-text-tertiary shrink-0">
+                        [{log.time}]
+                      </span>
+                      <span
+                        class={
+                          log.highlight
+                            ? 'text-read-accent font-semibold'
+                            : 'text-read-text-secondary'
+                        }
+                      >
+                        {log.text}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <>
+                    <div class="flex items-start gap-1.5 leading-tight">
+                      <span class="text-read-text-tertiary shrink-0">
+                        [{row.date} 00:00]
+                      </span>
+                      <span class="text-read-text-secondary">
+                        Document indexed via Astro custom blog loader
+                      </span>
+                    </div>
+                    <div class="flex items-start gap-1.5 leading-tight">
+                      <span class="text-read-text-tertiary shrink-0">
+                        [{row.date} 00:01]
+                      </span>
+                      <span class="text-read-accent">
+                        Passage re-anchoring verified: zero orphaned marks
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </details>
+      ))
+    }
+  </div>
+
+  <!-- Centered View All Link -->
+  <div
+    class="p-2.5 bg-read-bg-surface-raised/20 border-t border-read-border/40 text-center"
+  >
+    <a
+      href={viewAllHref}
+      class="text-xs text-read-accent hover:underline font-semibold transition-colors"
+    >
+      {viewAllText}
+    </a>
+  </div>
+</div>

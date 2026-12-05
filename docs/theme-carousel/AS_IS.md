@@ -120,7 +120,7 @@ Extract a consolidated `applyTheme(themeId: ThemeId, variant?: 'dark' | 'light',
 4. **Listen On-Device TTS (`src/components/AudioReader.astro`, `src/lib/tts/`)**:
    - Subtitle word highlighting uses `::highlight(pomegranate-listen-active)`.
    - Inherits `--read-accent` and `--on-primary` directly from theme tokens.
-5. **Archer Upload Arcade Game (`src/components/dashboard/archer-game.ts`)**:
+5. **Football Upload Arcade Game (`src/components/dashboard/football-game.ts`)**:
    - Listens to `theme-change` and `pomegranate:theme-change`.
    - Re-reads canvas colors via `getComputedStyle(document.documentElement)`: `--read-bg-surface`, `--read-text-primary`, `--read-accent`.
 6. **Destroy Page Arcade Game (`src/components/DestroyPageButton.astro`)**:

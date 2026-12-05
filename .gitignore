@@ -40,3 +40,11 @@ src/lib/audio/models/*.onnx
 # Neural Listen Spike Build Outputs & WAV artifacts
 spike/**/dist/
 spike/**/*.wav
+
+# Temporary files, test artifacts, and browser test profiles
+.tmp*
+.tmp*/**
+*.tmp
+*.temp
+.chrome*
+.cdp*

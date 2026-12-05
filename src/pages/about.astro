@@ -45,20 +45,13 @@ const {
     </section>
 
     <!-- Profile Header Block -->
-    <section class="relative flex flex-col sm:flex-row gap-6 items-start p-5 sm:p-6 bg-read-bg-surface border border-read-border rounded-none">
-      <!-- HUD Box Corner Frame -->
-      <div class="hud-frame" aria-hidden="true">
-        <span class="hud-corner hud-corner-tl text-read-accent"></span>
-        <span class="hud-corner hud-corner-tr text-read-accent"></span>
-        <span class="hud-corner hud-corner-bl text-read-accent"></span>
-        <span class="hud-corner hud-corner-br text-read-accent"></span>
-      </div>
+    <section class="relative flex flex-col sm:flex-row gap-6 items-start p-5 sm:p-6 bg-read-bg-surface border border-read-border rounded-xl">
 
       <!-- Avatar / Logo Container -->
       <div class="relative shrink-0" id="profile-avatar-wrapper">
         <div
           id="profile-avatar-box"
-          class="w-[100px] h-[100px] bg-read-bg-base border border-read-border relative overflow-hidden select-none flex flex-col items-center justify-center rounded-[2px]"
+          class="w-[100px] h-[100px] bg-read-bg-base border border-read-border relative overflow-hidden select-none flex flex-col items-center justify-center rounded-lg"
         >
           <img
             id="profile-avatar-img"
@@ -227,49 +220,21 @@ const {
         <span class="font-bold">Author Activity Metrics</span>
       </div>
       <section class={`grid grid-cols-2 ${isSeriesOn ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 text-[12px]`}>
-        <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-none select-none">
-          <!-- HUD Box Corner Frame -->
-          <div class="hud-frame" aria-hidden="true">
-            <span class="hud-corner hud-corner-tl text-read-accent"></span>
-            <span class="hud-corner hud-corner-tr text-read-accent"></span>
-            <span class="hud-corner hud-corner-bl text-read-accent"></span>
-            <span class="hud-corner hud-corner-br text-read-accent"></span>
-          </div>
+        <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-xl select-none">
           <div class="text-[20px] sm:text-[22px] text-read-accent font-bold text-center">{totalPosts}</div>
           <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider text-center mt-1">Articles</div>
         </div>
         {isSeriesOn && (
-          <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-none select-none">
-            <!-- HUD Box Corner Frame -->
-            <div class="hud-frame" aria-hidden="true">
-              <span class="hud-corner hud-corner-tl text-read-accent"></span>
-              <span class="hud-corner hud-corner-tr text-read-accent"></span>
-              <span class="hud-corner hud-corner-bl text-read-accent"></span>
-              <span class="hud-corner hud-corner-br text-read-accent"></span>
-            </div>
+          <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-xl select-none">
             <div class="text-[20px] sm:text-[22px] text-read-text-primary font-bold text-center">{seriesMap.size}</div>
             <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider text-center mt-1">Series</div>
           </div>
         )}
-        <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-none select-none">
-          <!-- HUD Box Corner Frame -->
-          <div class="hud-frame" aria-hidden="true">
-            <span class="hud-corner hud-corner-tl text-read-accent"></span>
-            <span class="hud-corner hud-corner-tr text-read-accent"></span>
-            <span class="hud-corner hud-corner-bl text-read-accent"></span>
-            <span class="hud-corner hud-corner-br text-read-accent"></span>
-          </div>
+        <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-xl select-none">
           <div class="text-[20px] sm:text-[22px] text-read-text-primary font-bold text-center">{authorTags.length}</div>
           <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider text-center mt-1">Topics</div>
         </div>
-        <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-none select-none">
-          <!-- HUD Box Corner Frame -->
-          <div class="hud-frame" aria-hidden="true">
-            <span class="hud-corner hud-corner-tl text-read-accent"></span>
-            <span class="hud-corner hud-corner-tr text-read-accent"></span>
-            <span class="hud-corner hud-corner-bl text-read-accent"></span>
-            <span class="hud-corner hud-corner-br text-read-accent"></span>
-          </div>
+        <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-xl select-none">
           <div class="text-[20px] sm:text-[22px] text-read-text-tertiary font-bold text-center">{formattedWords}</div>
           <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider text-center mt-1">Total Words</div>
         </div>
@@ -304,15 +269,7 @@ const {
       <aside class="space-y-6 w-full lg:sticky lg:top-20">
         <!-- Author's Blog Series -->
         {isSeriesOn && seriesMap.size > 0 && (
-          <div class="relative p-4 bg-read-bg-surface border border-read-border rounded-none flex flex-col gap-3">
-            <!-- HUD Box Corner Frame -->
-            <div class="hud-frame" aria-hidden="true">
-              <span class="hud-corner hud-corner-tl text-read-accent"></span>
-              <span class="hud-corner hud-corner-tr text-read-accent"></span>
-              <span class="hud-corner hud-corner-bl text-read-accent"></span>
-              <span class="hud-corner hud-corner-br text-read-accent"></span>
-            </div>
-
+          <div class="relative p-4 bg-read-bg-surface border border-read-border rounded-xl flex flex-col gap-3">
             <div class="flex items-center justify-between pb-2 border-b border-read-border text-[11px] text-read-text-tertiary uppercase tracking-wider">
               <div class="flex items-center gap-1.5">
                 <span class="text-read-accent font-bold">&gt;</span>
@@ -323,7 +280,7 @@ const {
 
             <div class="space-y-3">
               {[...seriesMap.entries()].map(([seriesName, data]) => (
-                <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2">
+                <div class="p-3 bg-read-bg-base border border-read-border rounded-lg space-y-2">
                   <div class="flex items-center justify-between text-[12px] gap-2">
                     <span class="text-read-text-primary font-semibold break-words">'{seriesName}'</span>
                     <span class="text-read-text-tertiary text-[11px] shrink-0">
@@ -339,7 +296,7 @@ const {
                         return (
                           <a
                             href={getRelativePath(`/blog/${slug}`)}
-                            class="px-2 py-0.5 bg-read-bg-surface border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent text-[11px] rounded-[2px] transition-colors flex items-center gap-1"
+                            class="px-2 py-0.5 bg-read-bg-surface border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent text-[11px] rounded-full transition-colors flex items-center gap-1"
                           >
                             <span class="text-read-accent font-bold">[{p.data.seriesPart}{totalPart ? `/${totalPart}` : ''}]</span>
                             <span class="truncate max-w-[160px] sm:max-w-[220px]">{p.data.title}</span>
@@ -354,15 +311,7 @@ const {
         )}
 
         <!-- Topics Covered by this Author -->
-        <div class="relative p-4 bg-read-bg-surface border border-read-border rounded-none flex flex-col gap-3">
-          <!-- HUD Box Corner Frame -->
-          <div class="hud-frame" aria-hidden="true">
-            <span class="hud-corner hud-corner-tl text-read-accent"></span>
-            <span class="hud-corner hud-corner-tr text-read-accent"></span>
-            <span class="hud-corner hud-corner-bl text-read-accent"></span>
-            <span class="hud-corner hud-corner-br text-read-accent"></span>
-          </div>
-
+        <div class="relative p-4 bg-read-bg-surface border border-read-border rounded-xl flex flex-col gap-3">
           <div class="flex items-center justify-between pb-2 border-b border-read-border text-[11px] text-read-text-tertiary uppercase tracking-wider">
             <div class="flex items-center gap-1.5">
               <span class="text-read-accent font-bold">&gt;</span>

@@ -1,0 +1,70 @@
+---
+interface Props {
+  title: string;
+  actionText?: string;
+  actionHref?: string;
+  actionId?: string;
+  class?: string;
+  badge?: string;
+}
+
+const {
+  title,
+  actionText,
+  actionHref,
+  actionId,
+  class: className = '',
+  badge,
+} = Astro.props;
+---
+
+<div
+  class:list={[
+    'flex items-center justify-between pb-2 border-b border-read-border/50 gap-2 select-none',
+    className,
+  ]}
+>
+  <div class="flex items-center gap-2 min-w-0">
+    <!-- Flag Bar (Pattern #2) -->
+    <span
+      class="w-1 h-3.5 bg-read-accent rounded-[1px] inline-block shrink-0"
+      aria-hidden="true"></span>
+    <h2
+      class="section-header-title text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-read-text-primary truncate"
+    >
+      {title}
+    </h2>
+    {
+      badge && (
+        <span class="text-[10px] font-mono px-1.5 py-0.2 bg-read-accent/15 border border-read-accent/40 text-read-accent rounded-[2px] font-medium">
+          {badge}
+        </span>
+      )
+    }
+  </div>
+
+  <div class="flex items-center gap-3 shrink-0">
+    <slot name="actions" />
+    {
+      actionText && actionHref && (
+        <a
+          href={actionHref}
+          class="text-[11px] font-mono text-read-text-tertiary hover:text-read-accent transition-colors"
+        >
+          {actionText} &gt;
+        </a>
+      )
+    }
+    {
+      actionText && !actionHref && (
+        <button
+          type="button"
+          id={actionId}
+          class="text-[11px] font-mono text-read-text-tertiary hover:text-read-accent transition-colors cursor-pointer"
+        >
+          {actionText} &gt;
+        </button>
+      )
+    }
+  </div>
+</div>

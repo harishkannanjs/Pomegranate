@@ -81,17 +81,25 @@ describe('Home Settings UI Component Tests', () => {
     expect(html).toContain('Sections Visibility (Standalone');
   });
 
-  it('renders all 7 supported social channels with toggles, inputs, and preview containers', async () => {
+  it('does not render redundant social channels panel in HomeSettingsGroup', async () => {
     const container = await AstroContainer.create();
     const html = await container.renderToString(HomeSettingsGroup, {
       props: { posts: mockPosts },
     });
 
+    expect(html).not.toContain('Social Channels &amp; Network Links');
+    expect(html).not.toContain('id="social-links-list"');
+  });
+
+  it('renders all 7 supported social channels with toggles, inputs, and error containers in Author Bio & Coordinates', async () => {
+    const container = await AstroContainer.create();
+    const html = await container.renderToString(SettingsTab);
+
     for (const platform of SOCIAL_PLATFORMS) {
       expect(html).toContain(`data-social-toggle="${platform}"`);
       expect(html).toContain(`data-social-input="${platform}"`);
-      expect(html).toContain(`id="preview-social-${platform}"`);
       expect(html).toContain(`data-social-error="${platform}"`);
+      expect(html).toContain(`id="toggle-social-${platform}"`);
     }
   });
 
@@ -106,15 +114,14 @@ describe('Home Settings UI Component Tests', () => {
     expect(html).toContain('id="btn-cancel-disable-section"');
   });
 
-  it('renders Save and Reset buttons with dirty tracking indicators', async () => {
+  it('ensures section-level save and reset buttons are removed in favor of unified floating dock', async () => {
     const container = await AstroContainer.create();
     const html = await container.renderToString(HomeSettingsGroup, {
       props: { posts: mockPosts },
     });
 
-    expect(html).toContain('data-action="save-home-settings"');
-    expect(html).toContain('data-action="reset-home-settings"');
-    expect(html).toContain('id="home-settings-dirty-indicator"');
+    expect(html).not.toContain('data-action="save-home-settings"');
+    expect(html).not.toContain('data-action="reset-home-settings"');
   });
 
   it('mounts HomeSettingsGroup inside SettingsTab', async () => {

@@ -313,19 +313,20 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       expect(result).toContain('2. Vercel');
       expect(result).toContain('data-action="deploy-vercel"');
       expect(result).toContain('id="target-url-vercel"');
-      expect(result).toContain('data-action="save-target-vercel"');
 
       // Target 3: Netlify
       expect(result).toContain('3. Netlify');
       expect(result).toContain('data-action="deploy-netlify"');
       expect(result).toContain('id="target-url-netlify"');
-      expect(result).toContain('data-action="save-target-netlify"');
 
       // Target 4: Cloudflare Pages
       expect(result).toContain('4. Cloudflare Pages');
       expect(result).toContain('data-action="deploy-cloudflare"');
       expect(result).toContain('id="target-url-cloudflare"');
-      expect(result).toContain('data-action="save-target-cloudflare"');
+
+      // Unified floating action dock handles saving all target URLs
+      expect(result).toContain('id="settings-floating-dock"');
+      expect(result).toContain('id="dock-save-btn"');
 
       // Danger Zone Disconnect Button
       expect(result).toContain('Disconnect GitHub');

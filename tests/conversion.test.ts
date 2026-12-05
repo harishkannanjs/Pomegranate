@@ -10,6 +10,11 @@ import {
   convertFileToMarkdown,
   MissingGroqApiKeyError,
 } from '../src/lib/conversion/converter';
+import {
+  parseTsvLayout,
+  reconstructMarkdownFromTsv,
+  formatDigitalPdfText,
+} from '../src/lib/conversion/ocr-layout';
 import mammoth from 'mammoth';
 import { PDFParse } from 'pdf-parse';
 import SettingsTab from '../src/components/dashboard/SettingsTab.astro';
@@ -157,6 +162,124 @@ describe('Phase 5: File Conversion Pipeline Tests', () => {
       const buffer = Buffer.from('mock-image-bytes');
       const md = await imageToMarkdown(buffer, 'diagram.png');
 
+      expect(md).toContain('Architecture Overview');
+      expect(md).toContain('Client requests hit the reverse proxy');
+    });
+  });
+
+  describe('Tier 1: Document Layout Analysis (DLA) & Scanned PDF OCR', () => {
+    const sampleTsv = [
+      'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext',
+      '5\t1\t1\t1\t1\t1\t50\t40\t150\t30\t95\tSystem Architecture',
+      '5\t1\t1\t2\t1\t1\t50\t100\t120\t20\t95\tCore Components',
+      '5\t1\t1\t3\t1\t1\t50\t140\t200\t14\t95\tThe platform is built on an event-driven',
+      '5\t1\t1\t3\t2\t1\t50\t160\t200\t14\t95\tmicroservices topology with Kafka messaging.',
+      '5\t1\t1\t4\t1\t1\t50\t200\t10\t14\t95\t•',
+      '5\t1\t1\t4\t1\t2\t70\t200\t100\t14\t95\tHigh Availability',
+      '5\t1\t1\t4\t2\t1\t50\t225\t10\t14\t95\t-',
+      '5\t1\t1\t4\t2\t2\t70\t225\t100\t14\t95\tFault Tolerance',
+      '5\t1\t1\t5\t1\t1\t50\t270\t120\t20\t95\tBenchmark Results',
+      '5\t1\t1\t6\t1\t1\t50\t310\t80\t14\t95\tService',
+      '5\t1\t1\t6\t1\t2\t200\t310\t80\t14\t95\tThroughput',
+      '5\t1\t1\t6\t1\t3\t350\t310\t80\t14\t95\tLatency',
+      '5\t1\t1\t6\t2\t1\t50\t335\t80\t14\t95\tIngress',
+      '5\t1\t1\t6\t2\t2\t200\t335\t80\t14\t95\t25k req/s',
+      '5\t1\t1\t6\t2\t3\t350\t335\t80\t14\t95\t1.2ms',
+      '5\t1\t1\t6\t3\t1\t50\t360\t80\t14\t95\tStorage',
+      '5\t1\t1\t6\t3\t2\t200\t360\t80\t14\t95\t18k req/s',
+      '5\t1\t1\t6\t3\t3\t350\t360\t80\t14\t95\t2.4ms',
+    ].join('\n');
+
+    it('parses Tesseract TSV spatial layout items accurately', () => {
+      const items = parseTsvLayout(sampleTsv);
+      expect(items.length).toBe(18);
+      expect(items[0].text).toBe('System Architecture');
+      expect(items[0].bbox.height).toBe(30);
+      expect(items[0].bbox.y0).toBe(40);
+    });
+
+    it('reconstructs structured Markdown with headers, lists, tables, and paragraphs', () => {
+      const md = reconstructMarkdownFromTsv(sampleTsv);
+      expect(md).toContain('# System Architecture');
+      expect(md).toContain('## Core Components');
+      expect(md).toContain(
+        'The platform is built on an event-driven microservices topology with Kafka messaging.'
+      );
+      expect(md).toContain('- High Availability');
+      expect(md).toContain('- Fault Tolerance');
+      expect(md).toContain('## Benchmark Results');
+      expect(md).toContain('| Service | Throughput | Latency |');
+      expect(md).toContain('| --- | --- | --- |');
+      expect(md).toContain('| Ingress | 25k req/s | 1.2ms |');
+      expect(md).toContain('| Storage | 18k req/s | 2.4ms |');
+    });
+
+    it('normalizes varied bullet glyphs into standard GFM lists', () => {
+      const bulletTsv = [
+        'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext',
+        '5\t1\t1\t1\t1\t1\t50\t40\t10\t14\t95\t~',
+        '5\t1\t1\t1\t1\t2\t70\t40\t120\t14\t95\tItem with tilde glyph',
+        '5\t1\t1\t1\t2\t1\t50\t65\t10\t14\t95\t•',
+        '5\t1\t1\t1\t2\t2\t70\t65\t120\t14\t95\tItem with bullet dot',
+        '5\t1\t1\t1\t3\t1\t50\t90\t10\t14\t95\t*',
+        '5\t1\t1\t1\t3\t2\t70\t90\t120\t14\t95\tItem with asterisk',
+      ].join('\n');
+
+      const md = reconstructMarkdownFromTsv(bulletTsv);
+      expect(md).toContain('- Item with tilde glyph');
+      expect(md).toContain('- Item with bullet dot');
+      expect(md).toContain('- Item with asterisk');
+    });
+
+    it('formats digital PDF text with preserved headers and lists', () => {
+      const digitalText = `
+Technical Overview
+
+Modern Cloud Architecture
+
+Distributed systems require careful failure domain handling:
+• Replication across regions
+• Automatic failover
+• Immutable storage
+
+All state machines must adhere to linearizable consensus.
+`;
+      const md = formatDigitalPdfText(digitalText);
+      expect(md).toContain('## Modern Cloud Architecture');
+      expect(md).toContain('- Replication across regions');
+      expect(md).toContain('- Automatic failover');
+      expect(md).toContain('- Immutable storage');
+      expect(md).toContain('All state machines must adhere to linearizable consensus.');
+    });
+
+    it('automatically triggers OCR on extracted page images for scanned PDFs', async () => {
+      vi.spyOn(PDFParse.prototype, 'getText').mockResolvedValue({
+        text: 'Sparse text', // < 50 chars indicates scanned PDF
+      } as any);
+      vi.spyOn(PDFParse.prototype, 'getImage').mockResolvedValue({
+        pages: [
+          {
+            pageNumber: 1,
+            images: [
+              {
+                name: 'scan_page_1',
+                data: new Uint8Array([1, 2, 3]),
+                width: 800,
+                height: 600,
+                kind: 2,
+                dataUrl: '',
+              },
+            ],
+          },
+        ],
+        total: 1,
+      } as any);
+      vi.spyOn(PDFParse.prototype, 'destroy').mockResolvedValue(undefined as any);
+
+      const buffer = Buffer.from('mock-scanned-pdf-bytes');
+      const md = await pdfToMarkdown(buffer);
+
+      // Verify that OCR was run and returned the mocked worker's text
       expect(md).toContain('Architecture Overview');
       expect(md).toContain('Client requests hit the reverse proxy');
     });

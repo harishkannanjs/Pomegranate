@@ -7,6 +7,7 @@ import Toggle from '@/components/chrome/Toggle.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
 import CornerPanel from '@/components/patterns/CornerPanel.astro';
 import HomeSettingsGroup from './HomeSettingsGroup.astro';
+import { isSocialEnabled } from '@/lib/config';
 
 const themes = getAllThemes();
 
@@ -33,10 +34,10 @@ const deployTargets = siteConfig.deployTargets || {};
 ---
 
 <div class="settings-tab-container space-y-8 font-mono">
-  <!-- Status Message Banner -->
-  <div id="settings-status-banner" class="hidden p-3 border rounded-[2px] text-xs flex items-center justify-between gap-2">
+  <!-- Legacy Status Banner (Kept hidden for compatibility; notifications routed exclusively via Dynaura) -->
+  <div id="settings-status-banner" class="hidden" aria-hidden="true">
     <span id="settings-status-text"></span>
-    <button type="button" id="close-settings-banner-btn" class="text-read-text-tertiary hover:text-read-text-primary cursor-pointer font-bold">✕</button>
+    <button type="button" id="close-settings-banner-btn" class="hidden" aria-hidden="true">✕</button>
   </div>
 
   <!-- Responsive Two-Column Grid (Image 1 & Image 2 Pattern) -->
@@ -102,8 +103,28 @@ const deployTargets = siteConfig.deployTargets || {};
                 <Input id="prof-author-role" value={siteConfig.role} />
               </div>
               <div class="space-y-1">
-                <label for="prof-author-email" class="text-[11px] text-read-text-secondary">Email:</label>
-                <Input id="prof-author-email" value={siteConfig.email} />
+                <div class="flex items-center justify-between gap-2">
+                  <label for="prof-author-email" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Email:</label>
+                  <Toggle
+                    id="toggle-social-email"
+                    name="social-email"
+                    checked={isSocialEnabled(siteConfig, 'email')}
+                    aria-label="Toggle Email on public site"
+                    data-social-toggle="email"
+                  />
+                </div>
+                <Input
+                  id="prof-author-email"
+                  data-social-input="email"
+                  placeholder="author@example.com"
+                  value={siteConfig.home?.social?.email?.value || siteConfig.email || ''}
+                />
+                <div
+                  id="error-social-email"
+                  class="text-[10px] text-red-400 font-mono hidden"
+                  aria-live="polite"
+                  data-social-error="email"
+                ></div>
               </div>
             </div>
 
@@ -115,35 +136,161 @@ const deployTargets = siteConfig.deployTargets || {};
               >{siteConfig.description}</textarea>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div class="space-y-1">
-                <label for="prof-author-github" class="text-[11px] text-read-text-secondary">GitHub Profile URL:</label>
-                <Input id="prof-author-github" value={siteConfig.githubUrl} />
-              </div>
-              <div class="space-y-1">
-                <label for="prof-author-twitter" class="text-[11px] text-read-text-secondary">Twitter / X URL:</label>
-                <Input id="prof-author-twitter" value={siteConfig.twitterUrl} />
-              </div>
-              <div class="space-y-1">
-                <label for="prof-author-instagram" class="text-[11px] text-read-text-secondary">Instagram URL:</label>
-                <Input id="prof-author-instagram" value={siteConfig.instagramUrl || ''} />
-              </div>
-              <div class="space-y-1">
-                <label for="prof-author-facebook" class="text-[11px] text-read-text-secondary">Facebook URL:</label>
-                <Input id="prof-author-facebook" value={siteConfig.facebookUrl || ''} />
-              </div>
-              <div class="space-y-1">
-                <label for="prof-author-linkedin" class="text-[11px] text-read-text-secondary">LinkedIn URL:</label>
-                <Input id="prof-author-linkedin" value={siteConfig.linkedinUrl || ''} />
-              </div>
-              <div class="space-y-1">
-                <label for="prof-author-youtube" class="text-[11px] text-read-text-secondary">YouTube Channel URL:</label>
-                <Input id="prof-author-youtube" value={siteConfig.youtubeUrl || ''} />
-              </div>
+            <div class="pt-2 border-t border-read-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <span class="text-[11px] font-semibold text-read-text-primary">Social Channels &amp; Coordinates</span>
+              <span class="text-[10px] text-read-text-tertiary">Toggle on/off to display links on public site &amp; footer</span>
             </div>
 
-            <div class="pt-2 flex justify-end">
-              <Button variant="primary" data-action="save-author-profile">Save Author Profile</Button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="author-social-toggles-grid">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="prof-author-github" class="text-[11px] text-read-text-secondary cursor-pointer select-none">GitHub Profile URL:</label>
+                  <Toggle
+                    id="toggle-social-github"
+                    name="social-github"
+                    checked={isSocialEnabled(siteConfig, 'github')}
+                    aria-label="Toggle GitHub profile on public site"
+                    data-social-toggle="github"
+                  />
+                </div>
+                <Input
+                  id="prof-author-github"
+                  data-social-input="github"
+                  placeholder="https://github.com/username or @username"
+                  value={siteConfig.home?.social?.github?.value || siteConfig.githubUrl || ''}
+                />
+                <div
+                  id="error-social-github"
+                  class="text-[10px] text-red-400 font-mono hidden"
+                  aria-live="polite"
+                  data-social-error="github"
+                ></div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="prof-author-twitter" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Twitter / X URL:</label>
+                  <Toggle
+                    id="toggle-social-twitter"
+                    name="social-twitter"
+                    checked={isSocialEnabled(siteConfig, 'twitter')}
+                    aria-label="Toggle Twitter / X profile on public site"
+                    data-social-toggle="twitter"
+                  />
+                </div>
+                <Input
+                  id="prof-author-twitter"
+                  data-social-input="twitter"
+                  placeholder="https://x.com/handle or @handle"
+                  value={siteConfig.home?.social?.twitter?.value || siteConfig.twitterUrl || ''}
+                />
+                <div
+                  id="error-social-twitter"
+                  class="text-[10px] text-red-400 font-mono hidden"
+                  aria-live="polite"
+                  data-social-error="twitter"
+                ></div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="prof-author-instagram" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Instagram URL:</label>
+                  <Toggle
+                    id="toggle-social-instagram"
+                    name="social-instagram"
+                    checked={isSocialEnabled(siteConfig, 'instagram')}
+                    aria-label="Toggle Instagram profile on public site"
+                    data-social-toggle="instagram"
+                  />
+                </div>
+                <Input
+                  id="prof-author-instagram"
+                  data-social-input="instagram"
+                  placeholder="https://instagram.com/username or @username"
+                  value={siteConfig.home?.social?.instagram?.value || siteConfig.instagramUrl || ''}
+                />
+                <div
+                  id="error-social-instagram"
+                  class="text-[10px] text-red-400 font-mono hidden"
+                  aria-live="polite"
+                  data-social-error="instagram"
+                ></div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="prof-author-facebook" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Facebook URL:</label>
+                  <Toggle
+                    id="toggle-social-facebook"
+                    name="social-facebook"
+                    checked={isSocialEnabled(siteConfig, 'facebook')}
+                    aria-label="Toggle Facebook profile on public site"
+                    data-social-toggle="facebook"
+                  />
+                </div>
+                <Input
+                  id="prof-author-facebook"
+                  data-social-input="facebook"
+                  placeholder="https://facebook.com/username or username"
+                  value={siteConfig.home?.social?.facebook?.value || siteConfig.facebookUrl || ''}
+                />
+                <div
+                  id="error-social-facebook"
+                  class="text-[10px] text-red-400 font-mono hidden"
+                  aria-live="polite"
+                  data-social-error="facebook"
+                ></div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="prof-author-linkedin" class="text-[11px] text-read-text-secondary cursor-pointer select-none">LinkedIn URL:</label>
+                  <Toggle
+                    id="toggle-social-linkedin"
+                    name="social-linkedin"
+                    checked={isSocialEnabled(siteConfig, 'linkedin')}
+                    aria-label="Toggle LinkedIn profile on public site"
+                    data-social-toggle="linkedin"
+                  />
+                </div>
+                <Input
+                  id="prof-author-linkedin"
+                  data-social-input="linkedin"
+                  placeholder="https://linkedin.com/in/username or in/username"
+                  value={siteConfig.home?.social?.linkedin?.value || siteConfig.linkedinUrl || ''}
+                />
+                <div
+                  id="error-social-linkedin"
+                  class="text-[10px] text-red-400 font-mono hidden"
+                  aria-live="polite"
+                  data-social-error="linkedin"
+                ></div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <label for="prof-author-youtube" class="text-[11px] text-read-text-secondary cursor-pointer select-none">YouTube Channel URL:</label>
+                  <Toggle
+                    id="toggle-social-youtube"
+                    name="social-youtube"
+                    checked={isSocialEnabled(siteConfig, 'youtube')}
+                    aria-label="Toggle YouTube channel on public site"
+                    data-social-toggle="youtube"
+                  />
+                </div>
+                <Input
+                  id="prof-author-youtube"
+                  data-social-input="youtube"
+                  placeholder="https://youtube.com/@channel or @channel"
+                  value={siteConfig.home?.social?.youtube?.value || siteConfig.youtubeUrl || ''}
+                />
+                <div
+                  id="error-social-youtube"
+                  class="text-[10px] text-red-400 font-mono hidden"
+                  aria-live="polite"
+                  data-social-error="youtube"
+                ></div>
+              </div>
             </div>
           </div>
         </Panel>
@@ -182,15 +329,8 @@ const deployTargets = siteConfig.deployTargets || {};
             <div
               data-theme-id={t.id}
               data-theme-mode={t.mode}
-              class="theme-card relative border border-read-border hover:border-read-accent p-3.5 rounded-none cursor-pointer transition-all bg-read-bg-base select-none group"
+              class="theme-card relative border border-read-border hover:border-read-accent p-3.5 rounded-xl cursor-pointer transition-all bg-read-bg-base select-none group"
             >
-              <!-- HUD Box Corner Frame -->
-              <div class="hud-frame" aria-hidden="true">
-                <span class="hud-corner hud-corner-tl text-read-accent"></span>
-                <span class="hud-corner hud-corner-tr text-read-accent"></span>
-                <span class="hud-corner hud-corner-bl text-read-accent"></span>
-                <span class="hud-corner hud-corner-br text-read-accent"></span>
-              </div>
               <div class="flex items-center justify-between mb-2">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="font-bold text-xs text-read-text-primary group-hover:text-read-accent transition-colors truncate">{t.name}</span>
@@ -241,7 +381,7 @@ const deployTargets = siteConfig.deployTargets || {};
         <button
           type="button"
           data-mode-pref="system"
-          class="mode-pref-card relative border border-read-border hover:border-read-accent p-3.5 rounded-none cursor-pointer transition-all bg-read-bg-base select-none text-left group"
+          class="mode-pref-card relative border border-read-border hover:border-read-accent p-3.5 rounded-xl cursor-pointer transition-all bg-read-bg-base select-none text-left group"
         >
           <div class="flex items-center justify-between mb-1.5">
             <span class="font-bold text-xs text-read-text-primary group-hover:text-read-accent transition-colors">
@@ -261,7 +401,7 @@ const deployTargets = siteConfig.deployTargets || {};
         <button
           type="button"
           data-mode-pref="dark"
-          class="mode-pref-card relative border border-read-border hover:border-read-accent p-3.5 rounded-none cursor-pointer transition-all bg-read-bg-base select-none text-left group"
+          class="mode-pref-card relative border border-read-border hover:border-read-accent p-3.5 rounded-xl cursor-pointer transition-all bg-read-bg-base select-none text-left group"
         >
           <div class="flex items-center justify-between mb-1.5">
             <span class="font-bold text-xs text-read-text-primary group-hover:text-read-accent transition-colors">
@@ -281,7 +421,7 @@ const deployTargets = siteConfig.deployTargets || {};
         <button
           type="button"
           data-mode-pref="light"
-          class="mode-pref-card relative border border-read-border hover:border-read-accent p-3.5 rounded-none cursor-pointer transition-all bg-read-bg-base select-none text-left group"
+          class="mode-pref-card relative border border-read-border hover:border-read-accent p-3.5 rounded-xl cursor-pointer transition-all bg-read-bg-base select-none text-left group"
         >
           <div class="flex items-center justify-between mb-1.5">
             <span class="font-bold text-xs text-read-text-primary group-hover:text-read-accent transition-colors">
@@ -320,7 +460,7 @@ const deployTargets = siteConfig.deployTargets || {};
         <div class="pt-3 first:pt-0 flex items-center justify-between gap-4">
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Listen (Audio Reader)</div>
-            <div class="text-[11px] text-read-text-secondary">Narrates blog article content with pre-generated Piper neural audio.</div>
+            <div class="text-[11px] text-read-text-secondary">Narrates blog article content live with on-device neural speech.</div>
           </div>
           <Toggle id="feature-audioReader" checked={featuresConfig.audioReader} data-feature-key="audioReader" />
         </div>
@@ -571,14 +711,7 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <div id="gh-auth-connected-view" class="hidden space-y-3">
-          <div class="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-3 bg-read-bg-base border border-read-border rounded-none">
-            <!-- HUD Box Corner Frame -->
-            <div class="hud-frame" aria-hidden="true">
-              <span class="hud-corner hud-corner-tl text-read-accent"></span>
-              <span class="hud-corner hud-corner-tr text-read-accent"></span>
-              <span class="hud-corner hud-corner-bl text-read-accent"></span>
-              <span class="hud-corner hud-corner-br text-read-accent"></span>
-            </div>
+          <div class="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-3 bg-read-bg-base border border-read-border rounded-xl">
             <div class="flex items-center gap-3">
               <div id="gh-connected-avatar-box" class="w-9 h-9 rounded-full bg-read-bg-surface border border-read-border flex items-center justify-center text-read-accent font-bold overflow-hidden shrink-0">
                 <span id="gh-connected-avatar-fallback">GH</span>
@@ -612,14 +745,7 @@ const deployTargets = siteConfig.deployTargets || {};
         </p>
 
         <!-- 1. GitHub Pages (Emphasized Target) -->
-        <div class="relative p-4 border-2 border-read-accent/80 bg-read-bg-surface-raised/40 rounded-none flex flex-col gap-3 shadow-lg shadow-read-accent/5">
-          <!-- HUD Box Corner Frame (2px border variant) -->
-          <div class="hud-frame-2px" aria-hidden="true">
-            <span class="hud-corner hud-corner-2px hud-corner-tl text-read-accent"></span>
-            <span class="hud-corner hud-corner-2px hud-corner-tr text-read-accent"></span>
-            <span class="hud-corner hud-corner-2px hud-corner-bl text-read-accent"></span>
-            <span class="hud-corner hud-corner-2px hud-corner-br text-read-accent"></span>
-          </div>
+        <div class="relative p-4 border-2 border-read-accent/80 bg-read-bg-surface-raised/40 rounded-xl flex flex-col gap-3 shadow-lg shadow-read-accent/5">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
             <div class="flex items-center gap-2">
               <span class="font-bold text-sm text-read-text-primary">1. GitHub Pages</span>
@@ -671,14 +797,7 @@ const deployTargets = siteConfig.deployTargets || {};
         <!-- 3 External Target Cards Grid: Vercel, Netlify, Cloudflare Pages -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
           <!-- 2. Vercel -->
-          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-none flex flex-col justify-between gap-3">
-            <!-- HUD Box Corner Frame -->
-            <div class="hud-frame" aria-hidden="true">
-              <span class="hud-corner hud-corner-tl text-read-accent"></span>
-              <span class="hud-corner hud-corner-tr text-read-accent"></span>
-              <span class="hud-corner hud-corner-bl text-read-accent"></span>
-              <span class="hud-corner hud-corner-br text-read-accent"></span>
-            </div>
+          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3">
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-xs text-read-text-primary">2. Vercel</span>
@@ -697,9 +816,8 @@ const deployTargets = siteConfig.deployTargets || {};
               <!-- Live URL paste and display -->
               <div class="space-y-1.5 pt-1">
                 <label for="target-url-vercel" class="text-[10px] text-read-text-tertiary uppercase font-mono">Paste Live URL:</label>
-                <div class="flex items-center gap-1.5">
+                <div>
                   <Input id="target-url-vercel" placeholder="https://your-blog.vercel.app" value={deployTargets.vercel || ''} class="text-[11px]" />
-                  <Button variant="secondary" data-action="save-target-vercel">Save</Button>
                 </div>
                 <div id="live-url-display-vercel" class="pt-1">
                   <!-- Populated dynamically -->
@@ -709,14 +827,7 @@ const deployTargets = siteConfig.deployTargets || {};
           </div>
 
           <!-- 3. Netlify -->
-          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-none flex flex-col justify-between gap-3">
-            <!-- HUD Box Corner Frame -->
-            <div class="hud-frame" aria-hidden="true">
-              <span class="hud-corner hud-corner-tl text-read-accent"></span>
-              <span class="hud-corner hud-corner-tr text-read-accent"></span>
-              <span class="hud-corner hud-corner-bl text-read-accent"></span>
-              <span class="hud-corner hud-corner-br text-read-accent"></span>
-            </div>
+          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3">
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-xs text-read-text-primary">3. Netlify</span>
@@ -735,9 +846,8 @@ const deployTargets = siteConfig.deployTargets || {};
               <!-- Live URL paste and display -->
               <div class="space-y-1.5 pt-1">
                 <label for="target-url-netlify" class="text-[10px] text-read-text-tertiary uppercase font-mono">Paste Live URL:</label>
-                <div class="flex items-center gap-1.5">
+                <div>
                   <Input id="target-url-netlify" placeholder="https://your-blog.netlify.app" value={deployTargets.netlify || ''} class="text-[11px]" />
-                  <Button variant="secondary" data-action="save-target-netlify">Save</Button>
                 </div>
                 <div id="live-url-display-netlify" class="pt-1">
                   <!-- Populated dynamically -->
@@ -747,14 +857,7 @@ const deployTargets = siteConfig.deployTargets || {};
           </div>
 
           <!-- 4. Cloudflare Pages -->
-          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-none flex flex-col justify-between gap-3">
-            <!-- HUD Box Corner Frame -->
-            <div class="hud-frame" aria-hidden="true">
-              <span class="hud-corner hud-corner-tl text-read-accent"></span>
-              <span class="hud-corner hud-corner-tr text-read-accent"></span>
-              <span class="hud-corner hud-corner-bl text-read-accent"></span>
-              <span class="hud-corner hud-corner-br text-read-accent"></span>
-            </div>
+          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3">
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-xs text-read-text-primary">4. Cloudflare Pages</span>
@@ -773,9 +876,8 @@ const deployTargets = siteConfig.deployTargets || {};
               <!-- Live URL paste and display -->
               <div class="space-y-1.5 pt-1">
                 <label for="target-url-cloudflare" class="text-[10px] text-read-text-tertiary uppercase font-mono">Paste Live URL:</label>
-                <div class="flex items-center gap-1.5">
+                <div>
                   <Input id="target-url-cloudflare" placeholder="https://your-blog.pages.dev" value={deployTargets.cloudflare || ''} class="text-[11px]" />
-                  <Button variant="secondary" data-action="save-target-cloudflare">Save</Button>
                 </div>
                 <div id="live-url-display-cloudflare" class="pt-1">
                   <!-- Populated dynamically -->
@@ -974,14 +1076,7 @@ const deployTargets = siteConfig.deployTargets || {};
 
   <!-- Terminal-Style Delete Post Confirmation Query Modal -->
   <div id="delete-terminal-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 font-mono">
-    <div class="relative bg-read-bg-surface border border-red-500/50 w-full max-w-lg p-5 rounded-none flex flex-col gap-4 shadow-2xl">
-      <!-- HUD Box Corner Frame -->
-      <div class="hud-frame" aria-hidden="true">
-        <span class="hud-corner hud-corner-tl text-red-500"></span>
-        <span class="hud-corner hud-corner-tr text-red-500"></span>
-        <span class="hud-corner hud-corner-bl text-red-500"></span>
-        <span class="hud-corner hud-corner-br text-red-500"></span>
-      </div>
+    <div class="relative bg-read-bg-surface border border-red-500/50 w-full max-w-lg p-5 rounded-xl flex flex-col gap-4 shadow-2xl">
 
       <!-- Terminal Titlebar -->
       <div class="flex items-center justify-between pb-2 border-b border-read-border">
@@ -1059,14 +1154,7 @@ const deployTargets = siteConfig.deployTargets || {};
 
   <!-- Terminal-Style Trash Article Preview Modal -->
   <div id="trash-preview-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 font-mono">
-    <div class="relative bg-read-bg-base border border-read-border-strong w-full max-w-5xl h-[88vh] flex flex-col rounded-none shadow-2xl overflow-hidden">
-      <!-- HUD Box Corner Frame -->
-      <div class="hud-frame" aria-hidden="true">
-        <span class="hud-corner hud-corner-tl text-read-accent"></span>
-        <span class="hud-corner hud-corner-tr text-read-accent"></span>
-        <span class="hud-corner hud-corner-bl text-read-accent"></span>
-        <span class="hud-corner hud-corner-br text-read-accent"></span>
-      </div>
+    <div class="relative bg-read-bg-base border border-read-border-strong w-full max-w-5xl h-[88vh] flex flex-col rounded-xl shadow-2xl overflow-hidden">
 
       <!-- Modal Top Bar -->
       <div class="p-4 bg-read-bg-surface border-b border-read-border flex items-center justify-between gap-4 shrink-0">
@@ -1171,22 +1259,81 @@ const deployTargets = siteConfig.deployTargets || {};
       </div>
     </div>
   </div>
+
+  <!-- Floating Settings Action Dock (Fixed at bottom center, adapts to theme) -->
+  <div
+    id="settings-floating-dock"
+    role="toolbar"
+    aria-label="Settings Action Dock"
+    class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-auto max-w-[calc(100vw-2rem)] sm:max-w-xl bg-read-bg-surface/85 backdrop-blur-md border border-read-border rounded-full sm:rounded-2xl shadow-2xl shadow-black/30 px-4 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-3 sm:gap-6 font-mono text-xs transition-all duration-200 select-none"
+    style="bottom: max(1rem, env(safe-area-inset-bottom, 1rem));"
+  >
+    <!-- Dock Status Indicator -->
+    <div class="flex items-center gap-2 shrink-0">
+      <span
+        id="dock-status-dot"
+        class="w-2.5 h-2.5 rounded-full bg-emerald-500 transition-colors"
+        aria-hidden="true"
+      ></span>
+      <span
+        id="dock-status-text"
+        class="text-[11px] sm:text-xs font-semibold text-read-text-secondary"
+      >
+        Settings Synced
+      </span>
+    </div>
+
+    <!-- Dock Actions (Discard & Save) -->
+    <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+      <button
+        type="button"
+        id="dock-discard-btn"
+        disabled
+        class="px-3 py-1 sm:py-1.5 rounded-full sm:rounded-md text-[11px] sm:text-xs font-medium text-read-text-secondary bg-read-bg-base/80 border border-read-border hover:border-read-accent hover:text-read-text-primary transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none"
+      >
+        Discard Changes
+      </button>
+      <button
+        type="button"
+        id="dock-save-btn"
+        disabled
+        class="px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-full sm:rounded-md text-[11px] sm:text-xs font-bold text-[#FDF8F5] bg-read-accent-fill hover:opacity-90 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none shadow-sm"
+      >
+        Save Changes
+      </button>
+    </div>
+  </div>
 </div>
 
 <script>
+  import { dynaura, ensureToaster } from '@/lib/toast';
+
   function initSettingsTab() {
     const statusBanner = document.getElementById('settings-status-banner');
     const statusText = document.getElementById('settings-status-text');
     const closeBannerBtn = document.getElementById('close-settings-banner-btn');
 
     function notify(msg: string, isError = false) {
-      if (!statusBanner || !statusText) return;
-      statusText.textContent = msg;
-      statusBanner.classList.remove('hidden', 'bg-read-accent/10', 'border-read-accent', 'bg-red-500/10', 'border-red-500', 'text-red-400');
+      if (statusText) statusText.textContent = msg;
+      statusBanner?.classList.add('hidden');
+
+      ensureToaster();
+      const cleanMsg = typeof msg === 'string' ? msg.replace(/^[✔✕]\s*/, '') : msg;
       if (isError) {
-        statusBanner.classList.add('bg-red-500/10', 'border-red-500', 'text-red-400');
+        dynaura.error(cleanMsg);
+      } else if (
+        typeof cleanMsg === 'string' &&
+        (cleanMsg.toLowerCase().startsWith('purging') ||
+          cleanMsg.toLowerCase().startsWith('loading') ||
+          cleanMsg.toLowerCase().startsWith('packaging') ||
+          cleanMsg.toLowerCase().startsWith('restoring') ||
+          cleanMsg.toLowerCase().startsWith('cropping') ||
+          cleanMsg.toLowerCase().startsWith('uploading') ||
+          cleanMsg.toLowerCase().startsWith('emptying'))
+      ) {
+        dynaura.loading(cleanMsg);
       } else {
-        statusBanner.classList.add('bg-read-accent/10', 'border-read-accent', 'text-read-accent');
+        dynaura.success(cleanMsg);
       }
     }
     if (typeof window !== 'undefined') {
@@ -1197,84 +1344,384 @@ const deployTargets = siteConfig.deployTargets || {};
       closeBannerBtn.onclick = () => statusBanner?.classList.add('hidden');
     }
 
-    // Initialize author profile inputs from stored profile if present
-    try {
-      const rawStoredProfile = localStorage.getItem('pomegranate_profile') || localStorage.getItem('profile_data');
-      if (rawStoredProfile) {
-        const p = JSON.parse(rawStoredProfile);
-        const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
-        const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
-        const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
-        const emailInp = document.getElementById('prof-author-email') as HTMLInputElement | null;
-        const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
-        const githubInp = document.getElementById('prof-author-github') as HTMLInputElement | null;
-        const twitterInp = document.getElementById('prof-author-twitter') as HTMLInputElement | null;
-        const instagramInp = document.getElementById('prof-author-instagram') as HTMLInputElement | null;
-        const facebookInp = document.getElementById('prof-author-facebook') as HTMLInputElement | null;
-        const linkedinInp = document.getElementById('prof-author-linkedin') as HTMLInputElement | null;
-        const youtubeInp = document.getElementById('prof-author-youtube') as HTMLInputElement | null;
-        if (nameInp && p.author) nameInp.value = p.author;
-        if (handleInp && p.handle) handleInp.value = p.handle;
-        if (roleInp && p.role !== undefined) roleInp.value = p.role;
-        if (emailInp && p.email !== undefined) emailInp.value = p.email;
-        if (bioInp && p.description !== undefined) bioInp.value = p.description;
-        if (githubInp && p.githubUrl !== undefined) githubInp.value = p.githubUrl;
-        if (twitterInp && p.twitterUrl !== undefined) twitterInp.value = p.twitterUrl;
-        if (instagramInp && p.instagramUrl !== undefined) instagramInp.value = p.instagramUrl;
-        if (facebookInp && p.facebookUrl !== undefined) facebookInp.value = p.facebookUrl;
-        if (linkedinInp && p.linkedinUrl !== undefined) linkedinInp.value = p.linkedinUrl;
-        if (youtubeInp && p.youtubeUrl !== undefined) youtubeInp.value = p.youtubeUrl;
+    // =========================================================================
+    // Unified Floating Settings Dock & State Management
+    // =========================================================================
+    const socialPlatforms = ['github', 'twitter', 'instagram', 'facebook', 'linkedin', 'youtube', 'email'];
+
+    function getSocialToggleInput(platform: string): HTMLInputElement | null {
+      const byId = document.getElementById(`toggle-social-${platform}`) as HTMLInputElement | null;
+      if (byId) return byId;
+      const el = document.querySelector(`[data-social-toggle="${platform}"]`);
+      if (!el) return null;
+      if (el instanceof HTMLInputElement) return el;
+      return (el.querySelector('input[type="checkbox"]') || document.getElementById(`toggle-social-${platform}`)) as HTMLInputElement | null;
+    }
+
+    function validateSocialField(platform: string): boolean {
+      const toggle = getSocialToggleInput(platform);
+      const input = document.querySelector(`[data-social-input="${platform}"]`) as HTMLInputElement | null;
+      const errorEl = document.querySelector(`[data-social-error="${platform}"]`) as HTMLElement | null;
+
+      if (!toggle || !input || !errorEl) return true;
+      const enabled = toggle.checked;
+      const val = input.value.trim();
+
+      if (enabled) {
+        if (!val) {
+          errorEl.textContent = 'Value cannot be empty when enabled';
+          errorEl.classList.remove('hidden');
+          return false;
+        }
+        const lower = val.toLowerCase();
+        if (
+          lower.startsWith('javascript:') ||
+          lower.startsWith('data:') ||
+          lower.startsWith('vbscript:') ||
+          lower.startsWith('//')
+        ) {
+          errorEl.textContent = 'Disallowed scheme or protocol-relative URL';
+          errorEl.classList.remove('hidden');
+          return false;
+        }
       }
-    } catch (_) {}
 
-    // Live persistence: keep typed profile inputs in localStorage draft so nothing is lost on reload or tab switch
-    const authorInputIds = [
-      'prof-author-name',
-      'prof-author-handle',
-      'prof-author-role',
-      'prof-author-email',
-      'prof-author-bio',
-      'prof-author-github',
-      'prof-author-twitter',
-      'prof-author-instagram',
-      'prof-author-facebook',
-      'prof-author-linkedin',
-      'prof-author-youtube',
-    ];
-    authorInputIds.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.addEventListener('input', () => {
-          try {
-            const currentRaw = localStorage.getItem('pomegranate_profile') || localStorage.getItem('profile_data') || '{}';
-            const p = JSON.parse(currentRaw);
-            const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
-            const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
-            const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
-            const emailInp = document.getElementById('prof-author-email') as HTMLInputElement | null;
-            const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
-            const githubInp = document.getElementById('prof-author-github') as HTMLInputElement | null;
-            const twitterInp = document.getElementById('prof-author-twitter') as HTMLInputElement | null;
-            const instagramInp = document.getElementById('prof-author-instagram') as HTMLInputElement | null;
-            const facebookInp = document.getElementById('prof-author-facebook') as HTMLInputElement | null;
-            const linkedinInp = document.getElementById('prof-author-linkedin') as HTMLInputElement | null;
-            const youtubeInp = document.getElementById('prof-author-youtube') as HTMLInputElement | null;
+      errorEl.textContent = '';
+      errorEl.classList.add('hidden');
+      return true;
+    }
 
-            if (nameInp) p.author = nameInp.value;
-            if (handleInp) p.handle = handleInp.value;
-            if (roleInp) p.role = roleInp.value;
-            if (emailInp) p.email = emailInp.value;
-            if (bioInp) p.description = bioInp.value;
-            if (githubInp) p.githubUrl = githubInp.value;
-            if (twitterInp) p.twitterUrl = twitterInp.value;
-            if (instagramInp) p.instagramUrl = instagramInp.value;
-            if (facebookInp) p.facebookUrl = facebookInp.value;
-            if (linkedinInp) p.linkedinUrl = linkedinInp.value;
-            if (youtubeInp) p.youtubeUrl = youtubeInp.value;
-            localStorage.setItem('pomegranate_profile', JSON.stringify(p));
-            localStorage.setItem('profile_data', JSON.stringify(p));
-          } catch (_) {}
+    function getSettingsFormState() {
+      const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
+      const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
+      const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
+      const emailInp = document.getElementById('prof-author-email') as HTMLInputElement | null;
+      const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
+
+      const social: Record<string, { enabled: boolean; value: string }> = {};
+      socialPlatforms.forEach((p) => {
+        const toggle = getSocialToggleInput(p);
+        const input = document.querySelector(`[data-social-input="${p}"]`) as HTMLInputElement | null;
+        social[p] = {
+          enabled: toggle ? toggle.checked : false,
+          value: input ? input.value.trim() : '',
+        };
+      });
+
+      const features: Record<string, boolean> = {};
+      document.querySelectorAll('[data-feature-key]').forEach((el) => {
+        const key = el.getAttribute('data-feature-key');
+        const input = el.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+        if (key && input) {
+          features[key] = input.checked;
+        }
+      });
+
+      const privacy: Record<string, boolean> = {};
+      document.querySelectorAll('[data-privacy-key]').forEach((el) => {
+        const key = el.getAttribute('data-privacy-key');
+        const input = el.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+        if (key && input) {
+          privacy[key] = input.checked;
+        }
+      });
+
+      const sectionStandalone = document.getElementById('toggle-section-standalone') as HTMLInputElement | null;
+      const sectionSeries = document.getElementById('toggle-section-series') as HTMLInputElement | null;
+      const homeSections = {
+        standalone: sectionStandalone ? sectionStandalone.checked : true,
+        series: sectionSeries ? sectionSeries.checked : true,
+      };
+
+      const vercelInp = document.getElementById('target-url-vercel') as HTMLInputElement | null;
+      const netlifyInp = document.getElementById('target-url-netlify') as HTMLInputElement | null;
+      const cfInp = document.getElementById('target-url-cloudflare') as HTMLInputElement | null;
+      const deployTargets = {
+        vercel: vercelInp ? vercelInp.value.trim() : '',
+        netlify: netlifyInp ? netlifyInp.value.trim() : '',
+        cloudflare: cfInp ? cfInp.value.trim() : '',
+      };
+
+      return {
+        author: nameInp ? nameInp.value : '',
+        handle: handleInp ? handleInp.value : '',
+        role: roleInp ? roleInp.value : '',
+        email: emailInp ? emailInp.value : '',
+        description: bioInp ? bioInp.value : '',
+        social,
+        features,
+        privacy,
+        homeSections,
+        deployTargets,
+      };
+    }
+
+    function applySettingsFormState(state: ReturnType<typeof getSettingsFormState>) {
+      const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
+      const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
+      const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
+      const emailInp = document.getElementById('prof-author-email') as HTMLInputElement | null;
+      const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
+
+      if (nameInp && state.author !== undefined) nameInp.value = state.author;
+      if (handleInp && state.handle !== undefined) handleInp.value = state.handle;
+      if (roleInp && state.role !== undefined) roleInp.value = state.role;
+      if (emailInp && state.email !== undefined) emailInp.value = state.email;
+      if (bioInp && state.description !== undefined) bioInp.value = state.description;
+
+      if (state.social) {
+        Object.entries(state.social).forEach(([p, item]) => {
+          const toggle = getSocialToggleInput(p);
+          const input = document.querySelector(`[data-social-input="${p}"]`) as HTMLInputElement | null;
+          if (toggle && item.enabled !== undefined) toggle.checked = item.enabled;
+          if (input && item.value !== undefined) input.value = item.value;
+          validateSocialField(p);
         });
+      }
+
+      if (state.features) {
+        Object.entries(state.features).forEach(([k, val]) => {
+          const el = document.querySelector(`[data-feature-key="${k}"]`);
+          const input = el?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+          if (input) input.checked = Boolean(val);
+        });
+        window.dispatchEvent(new CustomEvent('pomegranate:features-updated', { detail: state.features }));
+      }
+
+      if (state.privacy) {
+        Object.entries(state.privacy).forEach(([k, val]) => {
+          const el = document.querySelector(`[data-privacy-key="${k}"]`);
+          const input = el?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+          if (input) input.checked = Boolean(val);
+        });
+      }
+
+      if (state.homeSections) {
+        const sectionStandalone = document.getElementById('toggle-section-standalone') as HTMLInputElement | null;
+        const sectionSeries = document.getElementById('toggle-section-series') as HTMLInputElement | null;
+        if (sectionStandalone && state.homeSections.standalone !== undefined) {
+          sectionStandalone.checked = state.homeSections.standalone;
+        }
+        if (sectionSeries && state.homeSections.series !== undefined) {
+          sectionSeries.checked = state.homeSections.series;
+        }
+        if (typeof (window as any).checkHomeSectionsGuard === 'function') {
+          (window as any).checkHomeSectionsGuard();
+        }
+        window.dispatchEvent(new CustomEvent('pomegranate:sections-updated', { detail: state.homeSections }));
+      }
+
+      if (state.deployTargets) {
+        const vercelInp = document.getElementById('target-url-vercel') as HTMLInputElement | null;
+        const netlifyInp = document.getElementById('target-url-netlify') as HTMLInputElement | null;
+        const cfInp = document.getElementById('target-url-cloudflare') as HTMLInputElement | null;
+        if (vercelInp && state.deployTargets.vercel !== undefined) vercelInp.value = state.deployTargets.vercel;
+        if (netlifyInp && state.deployTargets.netlify !== undefined) netlifyInp.value = state.deployTargets.netlify;
+        if (cfInp && state.deployTargets.cloudflare !== undefined) cfInp.value = state.deployTargets.cloudflare;
+        updateLiveUrlDisplay('vercel', state.deployTargets.vercel || '');
+        updateLiveUrlDisplay('netlify', state.deployTargets.netlify || '');
+        updateLiveUrlDisplay('cloudflare', state.deployTargets.cloudflare || '');
+      }
+    }
+
+    let baselineSettingsState = JSON.stringify(getSettingsFormState());
+
+    function updateDockDirty() {
+      const current = getSettingsFormState();
+      const isDirty = JSON.stringify(current) !== baselineSettingsState;
+
+      const dot = document.getElementById('dock-status-dot');
+      const text = document.getElementById('dock-status-text');
+      const discardBtn = document.getElementById('dock-discard-btn') as HTMLButtonElement | null;
+      const saveBtn = document.getElementById('dock-save-btn') as HTMLButtonElement | null;
+
+      if (!dot || !text || !discardBtn || !saveBtn) return;
+
+      if (isDirty) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse transition-colors';
+        text.textContent = 'Unsaved Changes';
+        text.className = 'text-[11px] sm:text-xs font-semibold text-amber-400';
+        discardBtn.disabled = false;
+        saveBtn.disabled = false;
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 transition-colors';
+        text.textContent = 'Settings Synced';
+        text.className = 'text-[11px] sm:text-xs font-semibold text-read-text-secondary';
+        discardBtn.disabled = true;
+        saveBtn.disabled = true;
+      }
+    }
+
+    // Attach change & input monitoring to the settings container
+    const settingsContainer = document.querySelector('.settings-tab-container');
+    if (settingsContainer) {
+      settingsContainer.addEventListener('input', () => updateDockDirty());
+      settingsContainer.addEventListener('change', () => updateDockDirty());
+    }
+
+    // Tab visibility handling: Ensure dock is ONLY shown in settings tab
+    function updateDockTabVisibility(tabId: string) {
+      const dock = document.getElementById('settings-floating-dock');
+      if (!dock) return;
+      if (tabId === 'settings') {
+        dock.classList.remove('hidden');
+      } else {
+        dock.classList.add('hidden');
+      }
+    }
+
+    window.addEventListener('pomegranate:tab-switched', (e: any) => {
+      if (e.detail?.tabId) {
+        updateDockTabVisibility(e.detail.tabId);
+      }
+    });
+
+    const activeTab = localStorage.getItem('pomegranate_active_tab') || 'settings';
+    updateDockTabVisibility(activeTab);
+
+    // Discard Changes Action
+    const dockDiscardBtn = document.getElementById('dock-discard-btn') as HTMLButtonElement | null;
+    if (dockDiscardBtn) {
+      dockDiscardBtn.addEventListener('click', () => {
+        try {
+          const parsed = JSON.parse(baselineSettingsState);
+          applySettingsFormState(parsed);
+          updateDockDirty();
+          notify('Changes discarded. Reset to saved settings.');
+        } catch (err: any) {
+          notify(`Discard error: ${err.message}`, true);
+        }
+      });
+    }
+
+    // Save Changes Action
+    const dockSaveBtn = document.getElementById('dock-save-btn') as HTMLButtonElement | null;
+    if (dockSaveBtn) {
+      dockSaveBtn.addEventListener('click', async () => {
+        const current = getSettingsFormState();
+
+        // 1. Validate home sections guard
+        if (!current.homeSections.standalone && !current.homeSections.series) {
+          notify('Cannot disable both sections: A blog requires at least one visible section (Standalone or Series).', true);
+          const guardWarning = document.getElementById('sections-guard-warning');
+          if (guardWarning) guardWarning.classList.remove('hidden');
+          return;
+        }
+
+        // 2. Validate social channel inputs
+        let hasSocialError = false;
+        socialPlatforms.forEach((p) => {
+          if (!validateSocialField(p)) hasSocialError = true;
+        });
+        if (hasSocialError) {
+          notify('Please fix errors in enabled social channels before saving.', true);
+          return;
+        }
+
+        dockSaveBtn.disabled = true;
+        dockSaveBtn.textContent = 'Saving...';
+        if (dockDiscardBtn) dockDiscardBtn.disabled = true;
+
+        const payload = {
+          author: current.author,
+          handle: current.handle,
+          role: current.role,
+          email: current.email,
+          description: current.description,
+          githubUrl: current.social.github?.value || '',
+          twitterUrl: current.social.twitter?.value || '',
+          instagramUrl: current.social.instagram?.value || '',
+          facebookUrl: current.social.facebook?.value || '',
+          linkedinUrl: current.social.linkedin?.value || '',
+          youtubeUrl: current.social.youtube?.value || '',
+          home: {
+            social: current.social,
+            sections: {
+              standalone: { enabled: current.homeSections.standalone },
+              series: { enabled: current.homeSections.series },
+            },
+            counts: {
+              articles: { enabled: current.homeSections.standalone },
+              series: { enabled: current.homeSections.series },
+            },
+          },
+          features: current.features,
+          privacy: current.privacy,
+          deployTargets: current.deployTargets,
+        };
+
+        try {
+          const res = await fetch('/api/save-profile', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (res.ok && data.success) {
+            baselineSettingsState = JSON.stringify(getSettingsFormState());
+            updateDockDirty();
+
+            try {
+              localStorage.setItem('pomegranate_features', JSON.stringify(current.features));
+              localStorage.setItem('pomegranate_privacy', JSON.stringify(current.privacy));
+              localStorage.setItem('pomegranate_home_sections', JSON.stringify(current.homeSections));
+              localStorage.setItem('pomegranate_profile', JSON.stringify(data.profile || payload));
+            } catch (_) {}
+
+            window.dispatchEvent(new CustomEvent('pomegranate:features-updated', { detail: current.features }));
+            window.dispatchEvent(new CustomEvent('pomegranate:sections-updated', { detail: current.homeSections }));
+            window.dispatchEvent(new CustomEvent('pomegranate:profile-updated', { detail: data.profile || payload }));
+
+            // Update on-page author elements
+            document.querySelectorAll('[data-profile-author]').forEach((el) => {
+              el.textContent = payload.author || payload.handle || 'User';
+            });
+            document.querySelectorAll('[data-status-key="AUTHOR"]').forEach((el) => {
+              el.textContent = payload.author || 'User';
+            });
+            document.querySelectorAll('[data-profile-role]').forEach((el) => {
+              el.textContent = payload.role;
+              if (payload.role) el.classList.remove('hidden');
+              else el.classList.add('hidden');
+            });
+            document.querySelectorAll('[data-profile-bio]').forEach((el) => {
+              el.textContent = payload.description || 'No description provided yet.';
+            });
+            document.querySelectorAll('[data-profile-handle]').forEach((el) => {
+              el.textContent = payload.handle;
+            });
+
+            // Update deploy target visual displays
+            updateLiveUrlDisplay('vercel', current.deployTargets.vercel);
+            updateLiveUrlDisplay('netlify', current.deployTargets.netlify);
+            updateLiveUrlDisplay('cloudflare', current.deployTargets.cloudflare);
+
+            // Update raw config editor if present
+            const rawEl = document.getElementById('raw-config-editor') as HTMLTextAreaElement | null;
+            if (rawEl && data.profile) {
+              rawEl.value = JSON.stringify(data.profile, null, 2);
+            }
+
+            notify('✔ All changes saved to settings file successfully!');
+          } else {
+            notify(`Save failed: ${data.error || 'Unknown error'}`, true);
+            updateDockDirty();
+          }
+        } catch (err: any) {
+          notify(`Save error: ${err.message}`, true);
+          updateDockDirty();
+        } finally {
+          dockSaveBtn.textContent = 'Save Changes';
+        }
+      });
+    }
+
+    // Warn on navigation if dirty
+    window.addEventListener('beforeunload', (e) => {
+      const isDirty = JSON.stringify(getSettingsFormState()) !== baselineSettingsState;
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
       }
     });
 
@@ -1386,6 +1833,13 @@ const deployTargets = siteConfig.deployTargets || {};
             p.logo = data.url;
 
             // Defensively snapshot any typed text in author fields so nothing gets lost
+            const authorInputIds = [
+              'prof-author-name',
+              'prof-author-handle',
+              'prof-author-role',
+              'prof-author-email',
+              'prof-author-bio',
+            ];
             const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
             const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
             const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
@@ -1409,6 +1863,19 @@ const deployTargets = siteConfig.deployTargets || {};
             if (facebookInp && facebookInp.value !== undefined) p.facebookUrl = facebookInp.value;
             if (linkedinInp && linkedinInp.value !== undefined) p.linkedinUrl = linkedinInp.value;
             if (youtubeInp && youtubeInp.value !== undefined) p.youtubeUrl = youtubeInp.value;
+
+            if (!p.home) p.home = {};
+            if (!p.home.social) p.home.social = {};
+            socialPlatforms.forEach((platform) => {
+              const toggle = getSocialToggleInput(platform);
+              const input = document.querySelector(`[data-social-input="${platform}"]`) as HTMLInputElement | null;
+              if (toggle || input) {
+                p.home.social[platform] = {
+                  enabled: toggle ? toggle.checked : (p.home.social[platform]?.enabled ?? false),
+                  value: input ? input.value : (p.home.social[platform]?.value ?? ''),
+                };
+              }
+            });
             localStorage.setItem('pomegranate_profile', JSON.stringify(p));
             localStorage.setItem('profile_data', JSON.stringify(p));
             window.dispatchEvent(new CustomEvent('pomegranate:profile-updated', { detail: p }));
@@ -1474,7 +1941,6 @@ const deployTargets = siteConfig.deployTargets || {};
         const badge = c.querySelector('.theme-active-badge');
         const check = c.querySelector('.theme-check-icon');
         const footer = c.querySelector('.theme-active-footer');
-        const hudCorners = c.querySelectorAll('.hud-corner');
 
         if (isActive) {
           c.classList.add('border-read-accent', 'bg-read-accent/10', 'is-active-theme');
@@ -1485,9 +1951,6 @@ const deployTargets = siteConfig.deployTargets || {};
           if (badge) badge.classList.remove('hidden');
           if (check) check.classList.remove('hidden');
           if (footer) footer.classList.remove('hidden');
-          hudCorners.forEach((hc) => {
-            (hc as HTMLElement).style.opacity = '1';
-          });
         } else {
           c.classList.remove('border-read-accent', 'bg-read-accent/10', 'is-active-theme');
           c.classList.add('border-read-border', 'bg-read-bg-base');
@@ -1497,9 +1960,6 @@ const deployTargets = siteConfig.deployTargets || {};
           if (badge) badge.classList.add('hidden');
           if (check) check.classList.add('hidden');
           if (footer) footer.classList.add('hidden');
-          hudCorners.forEach((hc) => {
-            (hc as HTMLElement).style.opacity = '0.4';
-          });
         }
       });
     }
@@ -1648,52 +2108,28 @@ const deployTargets = siteConfig.deployTargets || {};
       if (!input) return;
       const key = toggleEl.getAttribute('data-feature-key');
 
-      // Initialize from localStorage if present (with fallback to legacy blogly_features)
-      try {
-        let raw = localStorage.getItem('pomegranate_features');
-        if (!raw) {
-          const legacyRaw = localStorage.getItem('blogly_features');
-          if (legacyRaw) {
-            raw = legacyRaw;
-            try {
-              localStorage.setItem('pomegranate_features', legacyRaw);
-              localStorage.removeItem('blogly_features');
-            } catch {}
-          }
-        }
-        if (raw) {
-          const map = JSON.parse(raw);
-          if (key && key in map) {
-            input.checked = Boolean(map[key]);
-          }
-        }
-      } catch {}
-
-      input.addEventListener('change', async () => {
+      input.addEventListener('change', () => {
         if (!key) return;
         const enabled = input.checked;
-        let map: Record<string, boolean> = {};
-        try {
-          map = JSON.parse(localStorage.getItem('pomegranate_features') || localStorage.getItem('blogly_features') || '{}');
-        } catch {}
-        map[key] = enabled;
         if (key === 'destroyBlog') {
-          map['destroyPage'] = enabled;
+          const sibling = document.querySelector('[data-feature-key="destroyPage"] input[type="checkbox"]') as HTMLInputElement | null;
+          if (sibling) sibling.checked = enabled;
         } else if (key === 'destroyPage') {
-          map['destroyBlog'] = enabled;
+          const sibling = document.querySelector('[data-feature-key="destroyBlog"] input[type="checkbox"]') as HTMLInputElement | null;
+          if (sibling) sibling.checked = enabled;
         }
-        localStorage.setItem('pomegranate_features', JSON.stringify(map));
-        localStorage.removeItem('blogly_features');
 
-        notify(`Feature "${key}" ${enabled ? 'enabled' : 'disabled'}. Live preview updated.`);
+        // Live preview event for components
+        const currentFeatures: Record<string, boolean> = {};
+        document.querySelectorAll('[data-feature-key]').forEach((el) => {
+          const k = el.getAttribute('data-feature-key');
+          const inp = el.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+          if (k && inp) currentFeatures[k] = inp.checked;
+        });
+        window.dispatchEvent(new CustomEvent('pomegranate:features-updated', { detail: currentFeatures }));
 
-        try {
-          await fetch('/api/save-profile', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ features: map }),
-          });
-        } catch {}
+        notify(`Feature "${key}" ${enabled ? 'enabled' : 'disabled'} (pending save).`);
+        updateDockDirty();
       });
     });
 
@@ -1704,49 +2140,68 @@ const deployTargets = siteConfig.deployTargets || {};
       if (!input) return;
       const key = toggleEl.getAttribute('data-privacy-key');
 
-      // Initialize from localStorage if present (with fallback to legacy blogly_privacy)
-      try {
-        let raw = localStorage.getItem('pomegranate_privacy');
-        if (!raw) {
-          const legacyRaw = localStorage.getItem('blogly_privacy');
-          if (legacyRaw) {
-            raw = legacyRaw;
-            try {
-              localStorage.setItem('pomegranate_privacy', legacyRaw);
-              localStorage.removeItem('blogly_privacy');
-            } catch {}
-          }
-        }
-        if (raw) {
-          const map = JSON.parse(raw);
-          if (key && key in map) {
-            input.checked = Boolean(map[key]);
-          }
-        }
-      } catch {}
-
-      input.addEventListener('change', async () => {
+      input.addEventListener('change', () => {
         if (!key) return;
-        const enabled = input.checked;
-        let map: Record<string, boolean> = {};
-        try {
-          map = JSON.parse(localStorage.getItem('pomegranate_privacy') || localStorage.getItem('blogly_privacy') || '{}');
-        } catch {}
-        map[key] = enabled;
-        localStorage.setItem('pomegranate_privacy', JSON.stringify(map));
-        localStorage.removeItem('blogly_privacy');
-
-        notify(`Privacy option "${key}" updated.`);
-
-        try {
-          await fetch('/api/save-profile', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ privacy: map }),
-          });
-        } catch {}
+        notify(`Privacy option "${key}" updated (pending save).`);
+        updateDockDirty();
       });
     });
+
+    // 3b. Social Channels & Coordinates Toggles & Inputs Monitoring
+    socialPlatforms.forEach((p) => {
+      const toggle = getSocialToggleInput(p);
+      const input = document.querySelector(`[data-social-input="${p}"]`) as HTMLInputElement | null;
+      if (toggle) {
+        toggle.addEventListener('change', () => {
+          const enabled = toggle.checked;
+          validateSocialField(p);
+          notify(`Social channel "${p}" ${enabled ? 'enabled' : 'disabled'} (pending save).`);
+          updateDockDirty();
+        });
+      }
+      if (input) {
+        input.addEventListener('input', () => {
+          validateSocialField(p);
+          updateDockDirty();
+        });
+        input.addEventListener('change', () => {
+          validateSocialField(p);
+          updateDockDirty();
+        });
+      }
+    });
+
+    // Author Fields & Deploy Targets direct input/change monitoring
+    const monitoredDirectFieldIds = [
+      'prof-author-name',
+      'prof-author-handle',
+      'prof-author-role',
+      'prof-author-email',
+      'prof-author-bio',
+      'target-url-vercel',
+      'target-url-netlify',
+      'target-url-cloudflare',
+    ];
+    monitoredDirectFieldIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('input', () => updateDockDirty());
+        el.addEventListener('change', () => updateDockDirty());
+      }
+    });
+
+    // Home Sections change monitoring
+    window.addEventListener('pomegranate:sections-updated', () => {
+      updateDockDirty();
+    });
+    const sectionStandaloneToggle = document.getElementById('toggle-section-standalone');
+    const sectionSeriesToggle = document.getElementById('toggle-section-series');
+    if (sectionStandaloneToggle) {
+      sectionStandaloneToggle.addEventListener('change', () => updateDockDirty());
+    }
+    if (sectionSeriesToggle) {
+      sectionSeriesToggle.addEventListener('change', () => updateDockDirty());
+    }
 
     // 4. Post Management Loading & Interactions
     const standaloneListEl = document.getElementById('posts-list-standalone');
@@ -2175,17 +2630,16 @@ const deployTargets = siteConfig.deployTargets || {};
             if (trackStandaloneBtn) trackStandaloneBtn.click();
           }
 
-          // Update alert banner in FileUploadTab
+          // Mirror message without showing legacy top banner; Dynaura notifies below
           const uploadAlertText = document.getElementById('upload-alert-text');
           const uploadAlertBanner = document.getElementById('upload-alert-banner');
-          if (uploadAlertText && uploadAlertBanner) {
+          if (uploadAlertText) {
             uploadAlertText.textContent = `Loaded "${data.filename}" for editing. Modify content or metadata and click "Save Post".`;
-            uploadAlertBanner.classList.remove('hidden', 'bg-red-500/10', 'border-red-500', 'text-red-400');
-            uploadAlertBanner.classList.add('bg-read-accent/10', 'border-read-accent', 'text-read-accent');
           }
+          uploadAlertBanner?.classList.add('hidden');
 
           window.scrollTo({ top: 0, behavior: 'smooth' });
-          notify(`Loaded ${relPath} into split editor.`);
+          notify(`Loaded "${data.filename}" into split editor.`);
         } else {
           notify(`Could not load post: ${data.error || 'Failed to fetch article'}`, true);
         }
@@ -2755,148 +3209,24 @@ const deployTargets = siteConfig.deployTargets || {};
             if (facebookInp && updatedProfile.facebookUrl !== undefined) facebookInp.value = updatedProfile.facebookUrl;
             if (linkedinInp && updatedProfile.linkedinUrl !== undefined) linkedinInp.value = updatedProfile.linkedinUrl;
             if (youtubeInp && updatedProfile.youtubeUrl !== undefined) youtubeInp.value = updatedProfile.youtubeUrl;
+
+            socialPlatforms.forEach((platform) => {
+              const toggle = getSocialToggleInput(platform);
+              const input = document.querySelector(`[data-social-input="${platform}"]`) as HTMLInputElement | null;
+              const socialItem = updatedProfile.home?.social?.[platform];
+              if (socialItem) {
+                if (toggle && socialItem.enabled !== undefined) toggle.checked = Boolean(socialItem.enabled);
+                if (input && socialItem.value !== undefined) input.value = socialItem.value;
+                validateSocialField(platform);
+              }
+            });
+            baselineSettingsState = JSON.stringify(getSettingsFormState());
+            updateDockDirty();
           } else {
             notify(`Save failed: ${data.error || 'Invalid configuration'}`, true);
           }
         } catch (err: any) {
           notify(`JSON parsing error: ${err.message}`, true);
-        }
-      } else if (action === 'save-author-profile') {
-        const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
-        const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
-        const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
-        const emailInp = document.getElementById('prof-author-email') as HTMLInputElement | null;
-        const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
-        const githubInp = document.getElementById('prof-author-github') as HTMLInputElement | null;
-        const twitterInp = document.getElementById('prof-author-twitter') as HTMLInputElement | null;
-        const instagramInp = document.getElementById('prof-author-instagram') as HTMLInputElement | null;
-        const facebookInp = document.getElementById('prof-author-facebook') as HTMLInputElement | null;
-        const linkedinInp = document.getElementById('prof-author-linkedin') as HTMLInputElement | null;
-        const youtubeInp = document.getElementById('prof-author-youtube') as HTMLInputElement | null;
-
-        const payload = {
-          author: nameInp?.value || '',
-          handle: handleInp?.value || '',
-          role: roleInp?.value || '',
-          email: emailInp?.value || '',
-          description: bioInp?.value || '',
-          githubUrl: githubInp?.value || '',
-          twitterUrl: twitterInp?.value || '',
-          instagramUrl: instagramInp?.value || '',
-          facebookUrl: facebookInp?.value || '',
-          linkedinUrl: linkedinInp?.value || '',
-          youtubeUrl: youtubeInp?.value || '',
-        };
-
-        try {
-          const res = await fetch('/api/save-profile', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          const data = await res.json();
-          if (res.ok && data.success) {
-            notify('Saved author profile details to repository!');
-            const updatedProfile = data.profile || payload;
-            try {
-              localStorage.setItem('pomegranate_profile', JSON.stringify(updatedProfile));
-              localStorage.setItem('profile_data', JSON.stringify(updatedProfile));
-            } catch (_) {}
-            window.dispatchEvent(new CustomEvent('pomegranate:profile-updated', { detail: updatedProfile }));
-
-            // Reflect instantly on all on-page profile elements
-            document.querySelectorAll('[data-profile-author]').forEach((el) => {
-              el.textContent = payload.author || payload.handle || 'User';
-            });
-            document.querySelectorAll('[data-status-key="AUTHOR"]').forEach((el) => {
-              el.textContent = payload.author || 'User';
-            });
-            document.querySelectorAll('[data-profile-role]').forEach((el) => {
-              el.textContent = payload.role;
-              if (payload.role) el.classList.remove('hidden');
-              else el.classList.add('hidden');
-            });
-            document.querySelectorAll('[data-profile-bio]').forEach((el) => {
-              el.textContent = payload.description || 'No description provided yet.';
-            });
-            document.querySelectorAll('[data-profile-handle]').forEach((el) => {
-              el.textContent = payload.handle;
-            });
-            document.querySelectorAll('[data-profile-github]').forEach((el) => {
-              if (payload.githubUrl) {
-                el.setAttribute('href', payload.githubUrl);
-                el.classList.remove('hidden');
-              } else {
-                el.classList.add('hidden');
-              }
-            });
-            document.querySelectorAll('[data-profile-github-text]').forEach((el) => {
-              el.textContent = payload.handle;
-            });
-            document.querySelectorAll('[data-profile-twitter]').forEach((el) => {
-              if (payload.twitterUrl) {
-                el.setAttribute('href', payload.twitterUrl);
-                el.classList.remove('hidden');
-              } else {
-                el.classList.add('hidden');
-              }
-            });
-            document.querySelectorAll('[data-profile-instagram]').forEach((el) => {
-              if (payload.instagramUrl) {
-                el.setAttribute('href', payload.instagramUrl);
-                el.classList.remove('hidden');
-              } else {
-                el.classList.add('hidden');
-              }
-            });
-            document.querySelectorAll('[data-profile-facebook]').forEach((el) => {
-              if (payload.facebookUrl) {
-                el.setAttribute('href', payload.facebookUrl);
-                el.classList.remove('hidden');
-              } else {
-                el.classList.add('hidden');
-              }
-            });
-            document.querySelectorAll('[data-profile-linkedin]').forEach((el) => {
-              if (payload.linkedinUrl) {
-                el.setAttribute('href', payload.linkedinUrl);
-                el.classList.remove('hidden');
-              } else {
-                el.classList.add('hidden');
-              }
-            });
-            document.querySelectorAll('[data-profile-youtube]').forEach((el) => {
-              if (payload.youtubeUrl) {
-                el.setAttribute('href', payload.youtubeUrl);
-                el.classList.remove('hidden');
-              } else {
-                el.classList.add('hidden');
-              }
-            });
-            document.querySelectorAll('[data-profile-email]').forEach((el) => {
-              if (payload.email) {
-                el.setAttribute('href', `mailto:${payload.email}`);
-                el.classList.remove('hidden');
-                const emailText = el.querySelector('[data-profile-email-text]');
-                if (emailText) emailText.textContent = payload.email;
-              } else {
-                el.classList.add('hidden');
-              }
-            });
-            const deployRepo = document.getElementById('deploy-remote-repo');
-            if (deployRepo && payload.githubUrl) {
-              deployRepo.setAttribute('href', payload.githubUrl);
-              deployRepo.textContent = payload.githubUrl;
-            }
-            const rawEl = document.getElementById('raw-config-editor') as HTMLTextAreaElement | null;
-            if (rawEl && data.profile) {
-              rawEl.value = JSON.stringify(data.profile, null, 2);
-            }
-          } else {
-            notify(`Save failed: ${data.error || 'Unknown error'}`, true);
-          }
-        } catch (err: any) {
-          notify(`Save error: ${err.message}`, true);
         }
       } else if (action === 'save-groq-key') {
         const groqInp = document.getElementById('byok-groq-key') as HTMLInputElement | null;
@@ -2971,12 +3301,6 @@ const deployTargets = siteConfig.deployTargets || {};
       } else if (action === 'deploy-cloudflare') {
         window.open('https://dash.cloudflare.com/?to=/:account/pages/new', '_blank');
         notify('Opened Cloudflare Pages Dashboard in new tab ↗');
-      } else if (action === 'save-target-vercel') {
-        saveDeployTargetUrl('vercel');
-      } else if (action === 'save-target-netlify') {
-        saveDeployTargetUrl('netlify');
-      } else if (action === 'save-target-cloudflare') {
-        saveDeployTargetUrl('cloudflare');
       }
     });
 
@@ -3225,27 +3549,6 @@ const deployTargets = siteConfig.deployTargets || {};
       container.appendChild(bullet);
       container.appendChild(link);
       displayEl.appendChild(container);
-    }
-
-    async function saveDeployTargetUrl(target: 'vercel' | 'netlify' | 'cloudflare') {
-      const inputEl = document.getElementById(`target-url-${target}`) as HTMLInputElement | null;
-      const url = (inputEl?.value || '').trim();
-      try {
-        const res = await fetch('/api/save-deploy-target', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ target, url }),
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          updateLiveUrlDisplay(target, url);
-          notify(`Saved ${target} live URL!`);
-        } else {
-          notify(`Failed to save ${target} URL: ${data.error || 'Unknown error'}`, true);
-        }
-      } catch (err: any) {
-        notify(`Save error: ${err.message}`, true);
-      }
     }
 
     async function checkDeployStatus() {

@@ -6,6 +6,7 @@ interface Props {
   disabled?: boolean;
   label?: string;
   class?: string;
+  [key: string]: any;
 }
 
 const {
@@ -30,6 +31,8 @@ const {
     checked={checked}
     disabled={disabled}
     class="peer sr-only"
+    {...(rest['data-social-toggle'] ? { 'data-social-toggle': rest['data-social-toggle'] } : {})}
+    {...(rest['aria-label'] ? { 'aria-label': rest['aria-label'] } : {})}
   />
 
   {/* TUI Mode sub-template: [ Y ] / [ N ] */}

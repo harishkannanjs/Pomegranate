@@ -1,4 +1,5 @@
 @import "./theme-tokens.css";
+@import "./compact-layout.css";
 @import "katex/dist/katex.min.css";
 @import "tailwindcss";
 @source "../**/*.{astro,html,js,jsx,md,mdx,svelte,ts,tsx,vue}";
@@ -183,7 +184,7 @@
   background-color: var(--code-bg) !important;
   border: 1px solid var(--outline-variant);
   padding: 1rem;
-  border-radius: 0;
+  border-radius: 0.75rem;
   overflow-x: auto;
   max-width: 100%;
   font-size: 13px;
@@ -394,132 +395,14 @@ html.reader-mode-active article h6[id] {
   scroll-margin-top: 2rem !important;
 }
 
-/* Precise Geometric HUD Corner Accents (100% Cartesian Pixel-Perfect) */
-.hud-corner {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  pointer-events: none;
-  user-select: none;
-  z-index: 10;
-  box-sizing: border-box !important;
-  display: block;
-  line-height: 0;
-  font-size: 0;
-  margin: 0 !important;
-  margin-block: 0 !important;
-  margin-block-start: 0 !important;
-  margin-block-end: 0 !important;
-  margin-inline: 0 !important;
-  margin-inline-start: 0 !important;
-  margin-inline-end: 0 !important;
-  padding: 0 !important;
-}
-.hud-corner-tl {
-  top: -1px;
-  left: -1px;
-  border-top: 2px solid currentColor;
-  border-left: 2px solid currentColor;
-}
-.hud-corner-tr {
-  top: -1px;
-  right: -1px;
-  border-top: 2px solid currentColor;
-  border-right: 2px solid currentColor;
-}
-.hud-corner-bl {
-  bottom: -1px;
-  left: -1px;
-  border-bottom: 2px solid currentColor;
-  border-left: 2px solid currentColor;
-}
-.hud-corner-br {
-  bottom: -1px;
-  right: -1px;
-  border-bottom: 2px solid currentColor;
-  border-right: 2px solid currentColor;
-}
-
-/* 2px border variant (for 2px bordered panels/boxes like Panel.astro TUI mode) */
-.hud-corner-2px.hud-corner-tl {
-  top: -2px;
-  left: -2px;
-  width: 7px;
-  height: 7px;
-  border-top-width: 2.5px;
-  border-left-width: 2.5px;
-}
-.hud-corner-2px.hud-corner-tr {
-  top: -2px;
-  right: -2px;
-  width: 7px;
-  height: 7px;
-  border-top-width: 2.5px;
-  border-right-width: 2.5px;
-}
-.hud-corner-2px.hud-corner-bl {
-  bottom: -2px;
-  left: -2px;
-  width: 7px;
-  height: 7px;
-  border-bottom-width: 2.5px;
-  border-left-width: 2.5px;
-}
-.hud-corner-2px.hud-corner-br {
-  bottom: -2px;
-  right: -2px;
-  width: 7px;
-  height: 7px;
-  border-bottom-width: 2.5px;
-  border-right-width: 2.5px;
-}
-
-/* HUD Box Corner Frame Overlay (Mathematically Clamps to Exact Outer Border Box) */
+/* Precise Geometric HUD Corner Accents (Disabled - All boxes use round-corners without corner decorators) */
+.hud-corner,
 .hud-frame,
 .hud-frame-2px {
-  position: absolute;
-  inset: -1px !important;
-  pointer-events: none;
-  user-select: none;
-  z-index: 10;
-  box-sizing: border-box !important;
-  margin: 0 !important;
-  margin-block: 0 !important;
-  margin-block-start: 0 !important;
-  margin-block-end: 0 !important;
-  margin-inline: 0 !important;
-  margin-inline-start: 0 !important;
-  margin-inline-end: 0 !important;
-  padding: 0 !important;
-  border: none !important;
-}
-
-.hud-frame-2px {
-  inset: -2px !important;
-}
-
-.hud-frame > .hud-corner-tl,
-.hud-frame-2px > .hud-corner-tl {
-  top: 0;
-  left: 0;
-}
-
-.hud-frame > .hud-corner-tr,
-.hud-frame-2px > .hud-corner-tr {
-  top: 0;
-  right: 0;
-}
-
-.hud-frame > .hud-corner-bl,
-.hud-frame-2px > .hud-corner-bl {
-  bottom: 0;
-  left: 0;
-}
-
-.hud-frame > .hud-corner-br,
-.hud-frame-2px > .hud-corner-br {
-  bottom: 0;
-  right: 0;
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 /* ==========================================================================
@@ -553,7 +436,7 @@ pre::-webkit-scrollbar-track,
 pre::-webkit-scrollbar-thumb,
 .terminal-scrollbar::-webkit-scrollbar-thumb {
   background-color: var(--outline-variant);
-  border-radius: 0px;
+  border-radius: 4px;
   transition: background-color 0.15s ease;
 }
 
@@ -695,4 +578,59 @@ pre::-webkit-scrollbar-button,
 .no-transitions *::after {
   transition: none !important;
 }
+
+/* Word-by-word synchronized speech subtitle highlight (CSS Custom Highlight API) */
+::highlight(pomegranate-listen-active) {
+  background-color: var(--read-accent-fill, var(--read-accent, #a3162c));
+  color: #ffffff;
+}
+
+/* ========================================================================= */
+/* Dynaura Dynamic Island Theme Adaptation                                   */
+/* ========================================================================= */
+.dynaura-root,
+.dynaura-root[data-theme],
+.dynaura-root[data-theme="light"],
+.dynaura-root[data-theme="dark"],
+.dynaura-root[data-theme="system"] {
+  --dynaura-font: var(--font-theme, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif);
+  --dynaura-bg: var(--read-bg-surface-raised, #17060A);
+  --dynaura-fg: var(--read-text-primary, #F5E6E8);
+  --dynaura-muted: var(--read-text-secondary, #D4B4BC);
+  --dynaura-ring: var(--read-border-strong, rgba(255, 255, 255, 0.15));
+  --dynaura-btn: var(--chrome-hover-bg, rgba(255, 255, 255, 0.12));
+  --dynaura-success: var(--chrome-success, #30d158);
+  --dynaura-error: var(--chrome-danger, #ff453a);
+  --dynaura-info: var(--read-accent, #0a84ff);
+  --dynaura-warning: #eab308;
+  --dynaura-loading: var(--read-text-tertiary, #8e8e93);
+}
+
+/* Revert zero box-shadow reset for dynaura dynamic island to preserve spring pill glow & depth */
+.dynaura-root,
+.dynaura-root *,
+.dynaura-root ::before,
+.dynaura-root ::after {
+  box-shadow: revert !important;
+}
+
+/* Adapt island length cleanly to notification text while keeping viewport bounds */
+.dynaura-root .dynaura-inner {
+  max-width: min(760px, 92vw);
+}
+
+.dynaura-root .dynaura-row {
+  max-width: 100%;
+}
+
+.dynaura-root .dynaura-title {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dynaura-root .dynaura-custom {
+  max-width: min(760px, 92vw);
+}
+
 
