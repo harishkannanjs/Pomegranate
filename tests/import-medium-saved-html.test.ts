@@ -7,6 +7,7 @@ import {
   discoverImportSource,
   extractMediumPostFromHtml,
   extractMediumPostFromLegacyJson,
+  fetchAndConvertPost,
   parseRobotsTxt,
 } from '../src/lib/import/index';
 
@@ -296,6 +297,29 @@ describe('Saved HTML and explicit User-Agent rules', () => {
     expect(policy.sitemaps).toEqual(['https://medium.com/sitemap/sitemap.xml']);
   });
 
+  it('keeps a disallow that follows a crawl-delay directive', () => {
+    const policy = parseRobotsTxt(
+      ['User-Agent: *', 'Crawl-delay: 5', 'Disallow: /private/'].join('\n'),
+      'https://example.test'
+    );
+    expect(policy.disallows).toEqual(['/private/']);
+  });
+
+  it('matches a versioned importer user-agent group in robots.txt', () => {
+    const policy = parseRobotsTxt(
+      [
+        'User-Agent: *',
+        'Allow: /',
+        '',
+        'User-Agent: PomegranateImporter/1.0',
+        'Disallow: /private/',
+      ].join('\n'),
+      'https://example.test'
+    );
+    expect(policy.disallows).toEqual(['/private/']);
+    expect(policy.allows).toEqual([]);
+  });
+
   it('keeps direct feed discovery on the honest importer UA even with rights confirmed', async () => {
     const seen: Array<{ url: string; userAgent: string }> = [];
     const feed = `<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Feed</title><item><title>Feed Post</title><link>https://example.test/blog/feed-post</link><pubDate>Mon, 01 Sep 2026 09:00:00 GMT</pubDate><content:encoded><![CDATA[<p>Feed body with enough words to import cleanly into the blog.</p>]]></content:encoded></item></channel></rss>`;
@@ -322,6 +346,92 @@ describe('Saved HTML and explicit User-Agent rules', () => {
     expect(res.posts).toHaveLength(1);
     expect(seen[0].userAgent).toBe(IMPORTER_USER_AGENT);
     expect(seen.some((r) => r.userAgent === BROWSER_USER_AGENT)).toBe(false);
+  });
+
+  it('honors robots.txt for direct feed and sitemap URLs', async () => {
+    const seen: string[] = [];
+    const mockFetch = async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input);
+      seen.push(url);
+      if (url === 'https://example.test/robots.txt') {
+        return new Response('User-agent: *\nDisallow: /feed.xml\nDisallow: /sitemap.xml\n', {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain' },
+        });
+      }
+      return new Response('should not be fetched', { status: 200 });
+    };
+    const fetchOptions = {
+      resolveDns: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchFn: mockFetch as typeof fetch,
+      spacingMs: 0,
+    };
+
+    await expect(
+      discoverImportSource({
+        url: 'https://example.test/feed.xml',
+        emit: () => {},
+        fetchOptions,
+      })
+    ).rejects.toThrow(/robots\.txt/i);
+
+    await expect(
+      discoverImportSource({
+        url: 'https://example.test/sitemap.xml',
+        emit: () => {},
+        fetchOptions,
+      })
+    ).rejects.toThrow(/robots\.txt/i);
+
+    expect(seen).not.toContain('https://example.test/feed.xml');
+    expect(seen).not.toContain('https://example.test/sitemap.xml');
+  });
+
+  it('uses the browser UA in the fetch-post fallback only after rights and reuses the Medium adapter', async () => {
+    const seen: Array<{ url: string; userAgent: string }> = [];
+    const mockFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = String(input);
+      const headers = (init?.headers || {}) as Record<string, string>;
+      seen.push({ url, userAgent: headers['User-Agent'] || '' });
+      if (url === 'https://medium.com/robots.txt') {
+        return new Response('User-agent: *\nAllow: /\n', { status: 200 });
+      }
+      if (url === MEDIUM_URL) return htmlResponse(apolloHtml());
+      return new Response('Not found', { status: 404 });
+    };
+    const fetchOptions = {
+      resolveDns: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchFn: mockFetch as typeof fetch,
+      spacingMs: 0,
+    };
+
+    const withRights = await fetchAndConvertPost(
+      { url: MEDIUM_URL, rightsConfirmed: true },
+      fetchOptions
+    );
+    expect(withRights.markdown).toContain('**I love coding**');
+    expect(withRights.frontmatter.title).toBe('My Favorite Developer Blogs');
+    expect(seen.find((r) => r.url === MEDIUM_URL)?.userAgent).toBe(BROWSER_USER_AGENT);
+
+    seen.length = 0;
+    clearRobotsCache();
+    const withoutRights = await fetchAndConvertPost({ url: MEDIUM_URL }, fetchOptions);
+    expect(withoutRights.markdown).toContain('**I love coding**');
+    expect(seen.find((r) => r.url === MEDIUM_URL)?.userAgent).toBe(IMPORTER_USER_AGENT);
+  });
+
+  it('refuses a locked Medium page in the fetch-post fallback', async () => {
+    const seen: Array<{ url: string; userAgent: string }> = [];
+    await expect(
+      fetchAndConvertPost(
+        { url: MEDIUM_URL, rightsConfirmed: true },
+        mediumFetchOptions(
+          seen,
+          htmlResponse(apolloHtml({ locked: true, secret: 'FALLBACK PAYWALLED BODY' }))
+        )
+      )
+    ).rejects.toThrow(/member-only/i);
+    expect(seen.some((r) => r.url.includes('format=json'))).toBe(false);
   });
 
   it('sanitizes saved HTML and sends it through the same rights gate', async () => {

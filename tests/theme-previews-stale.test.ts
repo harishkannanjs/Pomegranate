@@ -68,7 +68,7 @@ describe('Theme Previews Stale Guard & Manifest Integrity', () => {
 
   it('token hashes in manifest match current theme-tokens.css (stale guard)', () => {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
-    const css = fs.readFileSync(tokensCssPath, 'utf-8');
+    const css = fs.readFileSync(tokensCssPath, 'utf-8').replace(/\r\n/g, '\n');
 
     function extractThemeTokenCss(theme: string, variant: string = 'dark') {
       const themeNames: Record<string, string> = {

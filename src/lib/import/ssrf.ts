@@ -329,12 +329,12 @@ export interface BlockedResponseInfo {
 }
 
 const BLOCK_BODY_MARKERS = [
-  /Just a moment/i,
+  /Just a moment\.\.\./i,
   /cf_chl_opt/i,
   /Enable JavaScript and cookies to continue/i,
-  /Attention Required/i,
-  /Access denied/i,
-  /captcha/i,
+  /Attention Required!\s*\|?\s*Cloudflare/i,
+  /Checking your browser before accessing/i,
+  /cf-browser-verification/i,
 ];
 
 /**
@@ -348,7 +348,10 @@ export function detectBlockedResponse(
 ): BlockedResponseInfo | null {
   const text = typeof body === 'string' ? body : body.toString('utf-8');
   const preview = text.slice(0, 120_000);
-  const challenged = BLOCK_BODY_MARKERS.some((rx) => rx.test(preview));
+  const contentType = (headers?.get('content-type') || '').toLowerCase();
+  const looksHtml =
+    !contentType || contentType.includes('html') || contentType.includes('text/plain');
+  const challenged = looksHtml && BLOCK_BODY_MARKERS.some((rx) => rx.test(preview));
   const retryAfter = headers?.get('retry-after') || '';
 
   if (challenged) {
@@ -530,17 +533,35 @@ export function parseRobotsTxt(text: string, origin: string): RobotsPolicy {
   const sitemaps: string[] = [];
   const rulesByAgent = new Map<string, { disallows: string[]; allows: string[] }>();
   let currentAgents: string[] = [];
+  let inUserAgentBlock = false;
 
   for (const rawLine of lines) {
     const line = rawLine.replace(/#.*$/, '').trim();
     if (!line) {
       currentAgents = [];
+      inUserAgentBlock = false;
       continue;
     }
     const colon = line.indexOf(':');
     if (colon === -1) continue;
     const key = line.slice(0, colon).trim().toLowerCase();
     const val = line.slice(colon + 1).trim();
+
+    if (key === 'user-agent') {
+      // Consecutive User-Agent lines form one group. A User-Agent after a rule
+      // starts a new group; previously this leaked later groups' Disallow rules
+      // into the wildcard group (e.g. Medium's bot-only "Disallow: /").
+      if (!inUserAgentBlock) currentAgents = [];
+      const agent = val.toLowerCase();
+      if (agent) {
+        currentAgents.push(agent);
+        if (!rulesByAgent.has(agent)) {
+          rulesByAgent.set(agent, { disallows: [], allows: [] });
+        }
+        inUserAgentBlock = true;
+      }
+      continue;
+    }
 
     if (key === 'sitemap' && val) {
       try {
@@ -549,16 +570,8 @@ export function parseRobotsTxt(text: string, origin: string): RobotsPolicy {
       continue;
     }
 
-    if (key === 'user-agent') {
-      const agent = val.toLowerCase();
-      currentAgents.push(agent);
-      if (!rulesByAgent.has(agent)) {
-        rulesByAgent.set(agent, { disallows: [], allows: [] });
-      }
-      continue;
-    }
-
     if (currentAgents.length === 0) continue;
+    inUserAgentBlock = false;
     for (const agent of currentAgents) {
       const entry = rulesByAgent.get(agent)!;
       if (key === 'disallow' && val) {
@@ -569,7 +582,10 @@ export function parseRobotsTxt(text: string, origin: string): RobotsPolicy {
     }
   }
 
-  const specific = rulesByAgent.get('pomegranateimporter');
+  const specific = Array.from(rulesByAgent.entries()).find(([agent]) => {
+    const productToken = agent.split(/[/\s]/, 1)[0];
+    return productToken === 'pomegranateimporter';
+  })?.[1];
   const wildcard = rulesByAgent.get('*');
   const chosen = specific || wildcard || { disallows: [], allows: [] };
 

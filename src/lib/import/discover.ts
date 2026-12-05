@@ -827,6 +827,10 @@ export async function discoverImportSource(options: DiscoverOptions): Promise<{
     }
 
     if (medium.feedUrl) {
+      const feedAllowed = await isAllowedByRobots(medium.feedUrl, fetchOpts);
+      if (!feedAllowed) {
+        throw new Error(`Blocked by robots.txt for ${medium.feedUrl}`);
+      }
       emitSource('medium-feed', medium.label || 'Medium', medium.feedUrl);
       if (medium.kind === 'profile') {
         emit({
@@ -858,6 +862,11 @@ export async function discoverImportSource(options: DiscoverOptions): Promise<{
 
     while (nextUrl && !visitedFeeds.has(nextUrl) && page < 20 && collected.length < maxPosts) {
       if (signal?.aborted) break;
+      const allowed = await isAllowedByRobots(nextUrl, fetchOpts);
+      if (!allowed) {
+        if (page === 1) return false;
+        break;
+      }
       visitedFeeds.add(nextUrl);
       page++;
       const res = await safeFetch(nextUrl, fetchOpts);
@@ -902,6 +911,8 @@ export async function discoverImportSource(options: DiscoverOptions): Promise<{
       visitedSitemaps.add(cur);
 
       try {
+        const sitemapAllowed = await isAllowedByRobots(cur, fetchOpts);
+        if (!sitemapAllowed) continue;
         const res = await safeFetch(cur, fetchOpts);
         if (res.status < 200 || res.status >= 300) continue;
         const parsed = parseFeedOrSitemapXml(res.body.toString('utf-8'), res.url);
@@ -963,6 +974,9 @@ export async function discoverImportSource(options: DiscoverOptions): Promise<{
   const parsedInputUrl = new URL(normalizedUrl);
   const pathLower = parsedInputUrl.pathname.toLowerCase();
   if (/sitemap.*\.xml$/i.test(pathLower)) {
+    if (!(await isAllowedByRobots(normalizedUrl, fetchOpts))) {
+      throw new Error(`Blocked by robots.txt for ${normalizedUrl}`);
+    }
     emitSource('direct-sitemap', parsedInputUrl.hostname, normalizedUrl);
     await consumeSitemap(normalizedUrl, 'direct-sitemap', true);
     const suggestions = suggestSeries(collected);
@@ -970,6 +984,9 @@ export async function discoverImportSource(options: DiscoverOptions): Promise<{
     return { posts: collected, suggestions };
   }
   if (/\.(xml|rss|atom)$/i.test(pathLower) || /\/(feed|rss|atom)\/?$/i.test(pathLower)) {
+    if (!(await isAllowedByRobots(normalizedUrl, fetchOpts))) {
+      throw new Error(`Blocked by robots.txt for ${normalizedUrl}`);
+    }
     emitSource('direct-feed', parsedInputUrl.hostname, normalizedUrl);
     const ok = await consumeFeed(normalizedUrl, 'direct-feed');
     if (!ok) {

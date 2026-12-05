@@ -27,7 +27,7 @@ if (!fs.existsSync(cssPath)) {
   process.exit(1);
 }
 
-const css = fs.readFileSync(cssPath, 'utf-8');
+const css = fs.readFileSync(cssPath, 'utf-8').replace(/\r\n/g, '\n');
 
 function extractThemeTokenCss(theme, variant = 'dark') {
   const themeNames = {

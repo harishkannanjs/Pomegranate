@@ -356,7 +356,7 @@ export function createThemeScroller(options: ThemeScrollerOptions) {
 
       if (
         Math.abs(scrollDeltaAccumulator) >= threshold &&
-        now - lastScrollTime >= cooldownMs
+        (lastScrollTime === 0 || now - lastScrollTime >= cooldownMs)
       ) {
         const direction = scrollDeltaAccumulator > 0 ? 1 : -1;
         options.onNavigate(direction);

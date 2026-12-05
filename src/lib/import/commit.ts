@@ -5,8 +5,17 @@ import yaml from 'js-yaml';
 import { saveUploadedBlogPost } from '../posts/upload-blog';
 import { extractFromFeedHtml, extractFromHtmlPage, normalizeDateString } from './extract';
 import { downloadPostImages } from './images';
+import { extractMediumPostFromHtml } from './medium';
+import { isSingleArticleUrl } from './discover';
 import { resolveUniqueFilename, slugifySeriesName } from './slug';
-import { isAllowedByRobots, safeFetch, type SafeFetchOptions } from './ssrf';
+import {
+  BROWSER_PAGE_HEADERS,
+  BROWSER_USER_AGENT,
+  detectBlockedResponse,
+  isAllowedByRobots,
+  safeFetch,
+  type SafeFetchOptions,
+} from './ssrf';
 import { getZipSessionEntry } from './zip';
 import type { CommitEvent, CommitItemInput, CommitOptions, ImportManifest } from './types';
 
@@ -22,6 +31,8 @@ export interface FetchPostInput {
   description?: string;
   canonicalUrl?: string;
   importedFrom?: string;
+  /** Allows the browser-style UA for a single article the author confirmed. */
+  rightsConfirmed?: boolean;
 }
 
 export interface FetchPostResult {
@@ -118,11 +129,33 @@ export async function fetchAndConvertPost(
   if (!allowed) {
     throw new Error(`Blocked by robots.txt: ${input.url}`);
   }
-  const res = await safeFetch(input.url, fetchOptions);
+  const useSingleArticleUa = input.rightsConfirmed === true && isSingleArticleUrl(input.url);
+  const requestOptions: SafeFetchOptions = useSingleArticleUa
+    ? {
+        ...fetchOptions,
+        userAgent: BROWSER_USER_AGENT,
+        headers: { ...BROWSER_PAGE_HEADERS, ...(fetchOptions.headers || {}) },
+        accept:
+          'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+      }
+    : fetchOptions;
+  const res = await safeFetch(input.url, requestOptions);
+  const html = res.body.toString('utf-8');
+  const blocked = detectBlockedResponse(res.status, html, res.headers);
+  if (blocked) {
+    throw new Error(`Blocked (${blocked.reason}) fetching ${input.url}`);
+  }
   if (res.status < 200 || res.status >= 300) {
     throw new Error(`HTTP ${res.status} fetching ${input.url}`);
   }
-  const extracted = extractFromHtmlPage(res.body.toString('utf-8'), res.url);
+  const medium = extractMediumPostFromHtml(html, res.url);
+  if (medium?.isLocked) {
+    throw new Error('This Medium post is marked member-only or paywalled; refusing to extract locked text');
+  }
+  const extracted =
+    medium && medium.post.wordCount >= 15 && medium.post.markdown.trim()
+      ? medium.post
+      : extractFromHtmlPage(html, res.url);
   if (!extracted.markdown.trim()) {
     throw new Error('Could not extract readable article content (site may require JavaScript)');
   }
@@ -228,6 +261,7 @@ export async function commitImport(params: CommitImportParams): Promise<ImportMa
           description: item.description,
           canonicalUrl: item.canonicalUrl,
           importedFrom: item.importedFrom,
+          rightsConfirmed: options.rightsConfirmed,
         },
         { ...fetchOptions, signal }
       );

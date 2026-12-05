@@ -10,9 +10,9 @@ describe('FlexCarousel Upstream Diff Guard', () => {
 
   it('pristine upstream file exists and matches delivered SHA-256 hash', () => {
     expect(fs.existsSync(upstreamPath)).toBe(true);
-    const content = fs.readFileSync(upstreamPath);
+    const content = fs.readFileSync(upstreamPath, 'utf-8').replace(/\r\n/g, '\n');
     const hash = crypto.createHash('sha256').update(content).digest('hex');
-    expect(hash).toBe('b4e9f2897012580063e192b00a25ceb100cb6e342d1a7ff8de196957797a2887');
+    expect(hash).toBe('8cbd6e6b16e9911d023f651ad21f4f79210ca07e673a47e5d6838edff5820294');
   });
 
   it('adapted component differs from upstream only by documented allowed hunks', () => {
@@ -20,7 +20,7 @@ describe('FlexCarousel Upstream Diff Guard', () => {
 
     let diffOutput = '';
     try {
-      execSync(`git diff --no-index "${upstreamPath}" "${adaptedPath}"`, {
+      execSync(`git diff --no-index --ignore-cr-at-eol "${upstreamPath}" "${adaptedPath}"`, {
         encoding: 'utf-8',
         stdio: ['pipe', 'pipe', 'ignore'],
       });

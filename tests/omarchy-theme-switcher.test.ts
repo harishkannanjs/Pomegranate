@@ -450,6 +450,32 @@ describe('Omarchy-Style Theme Switcher Unit & Integration Tests', () => {
       expect(onNavigate).toHaveBeenCalledTimes(1); // Throttled
     });
 
+    it('fires the initial wheel navigation even when performance.now() is smaller than cooldownMs', () => {
+      const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(50);
+      try {
+        const onNavigate = vi.fn();
+        const scroller = createThemeScroller({
+          isOpen: () => true,
+          onNavigate,
+          threshold: 30,
+          cooldownMs: 200,
+        });
+
+        scroller.handleWheel({ deltaY: 100, deltaX: 0 });
+        expect(onNavigate).toHaveBeenCalledTimes(1);
+
+        nowSpy.mockReturnValue(120);
+        scroller.handleWheel({ deltaY: 100, deltaX: 0 });
+        expect(onNavigate).toHaveBeenCalledTimes(1); // Still within 200ms cooldown
+
+        nowSpy.mockReturnValue(260);
+        scroller.handleWheel({ deltaY: 100, deltaX: 0 });
+        expect(onNavigate).toHaveBeenCalledTimes(2);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
     it('resets accumulator when scrolling direction abruptly reverses', () => {
       const onNavigate = vi.fn();
       const scroller = createThemeScroller({

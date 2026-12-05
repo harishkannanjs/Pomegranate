@@ -445,6 +445,7 @@ export function initImportWizard(options: ImportWizardOptions) {
         description: row.excerpt,
         canonicalUrl: row.canonicalUrl,
         importedFrom: row.importedFrom,
+        rightsConfirmed: state.rightsConfirmed,
       }),
     });
     const data = await res.json();
