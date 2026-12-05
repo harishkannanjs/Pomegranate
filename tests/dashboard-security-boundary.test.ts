@@ -12,12 +12,14 @@ describe('Security Boundary: Local-Only Dashboard Isolation', () => {
   const distDir = path.join(rootDir, 'dist');
 
   it('guarantees dashboard files are strictly outside src/pages/', () => {
-    // profile.astro must never live directly in src/pages/
+    // settings.astro and profile.astro must never live directly in src/pages/
+    expect(fs.existsSync(path.join(pagesDir, 'settings.astro'))).toBe(false);
+    expect(fs.existsSync(path.join(pagesDir, 'settings'))).toBe(false);
     expect(fs.existsSync(path.join(pagesDir, 'profile.astro'))).toBe(false);
     expect(fs.existsSync(path.join(pagesDir, 'profile'))).toBe(false);
 
     // Dashboard implementation lives safely in src/dashboard/
-    expect(fs.existsSync(path.join(dashboardDir, 'profile.astro'))).toBe(true);
+    expect(fs.existsSync(path.join(dashboardDir, 'settings.astro'))).toBe(true);
   });
 
   it('verifies no accidental server-side or write endpoints exist in src/pages/', () => {
@@ -52,10 +54,11 @@ describe('Security Boundary: Local-Only Dashboard Isolation', () => {
       return;
     }
 
-    // dist/profile directory and dist/profile/index.html must not exist
+    // dist/settings and dist/profile directories must not exist
+    expect(fs.existsSync(path.join(distDir, 'settings'))).toBe(false);
+    expect(fs.existsSync(path.join(distDir, 'settings', 'index.html'))).toBe(false);
     expect(fs.existsSync(path.join(distDir, 'profile'))).toBe(false);
     expect(fs.existsSync(path.join(distDir, 'profile', 'index.html'))).toBe(false);
-
     // Recursively collect all built HTML and JS files
     const scanDist = (dir: string): string[] => {
       const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -119,18 +122,19 @@ describe('Security Boundary: Local-Only Dashboard Isolation', () => {
     expect(result).not.toContain('Save Post');
   });
 
-  it('renders Header.astro linking to about page in production mode and dashboard in dev mode', async () => {
+  it('renders Header.astro without settings gear in production mode and with settings link in dev mode', async () => {
     const container = await AstroContainer.create();
 
-    // In production mode (isDev: false), avatar links to /about/ and never /profile/
+    // In production mode (isDev: false), settings gear is completely omitted
     const prodResult = await container.renderToString(Header, { props: { isDev: false } });
-    expect(prodResult).toContain('/about/');
+    expect(prodResult).not.toContain('header-settings-link');
+    expect(prodResult).not.toContain('/settings/');
     expect(prodResult).not.toContain('/profile/');
-    expect(prodResult).toContain('title="About"');
 
-    // In dev mode (isDev: true), avatar links to /profile/ for author convenience
+    // In dev mode (isDev: true), settings gear links to /settings/
     const devResult = await container.renderToString(Header, { props: { isDev: true } });
-    expect(devResult).toContain('/profile/');
-    expect(devResult).toContain('title="Dashboard"');
+    expect(devResult).toContain('header-settings-link');
+    expect(devResult).toContain('/settings/');
+    expect(devResult).toContain('title="Settings"');
   });
 });

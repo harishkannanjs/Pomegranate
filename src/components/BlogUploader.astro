@@ -175,7 +175,7 @@ const isDevServer = import.meta.env.DEV;
     <div class="flex items-center justify-between px-4 py-2.5 border-b border-outline-variant bg-surface-container">
       <div class="flex items-center gap-2">
         <span class="text-primary font-bold select-none text-[13px]">~/Blogs $ upload-article</span>
-        <span class="text-[10px] text-primary border border-primary/30 px-1 py-0.2 rounded-[2px] font-bold">localhost</span>
+        <span class="text-[10px] text-primary border border-primary/30 px-1 py-0.5 rounded-[2px] font-bold">localhost</span>
       </div>
       <button
         type="button"
@@ -442,7 +442,7 @@ const isDevServer = import.meta.env.DEV;
     <div class="flex items-center justify-between px-4 py-2.5 border-b border-outline-variant bg-surface-container">
       <div class="flex items-center gap-2">
         <span class="text-red-400 font-bold select-none text-[13px]">~/Blogs $ delete-article</span>
-        <span class="text-[10px] text-primary border border-primary/30 px-1 py-0.2 rounded-[2px] font-bold">localhost</span>
+        <span class="text-[10px] text-primary border border-primary/30 px-1 py-0.5 rounded-[2px] font-bold">localhost</span>
       </div>
       <button
         type="button"
@@ -1453,7 +1453,7 @@ const isDevServer = import.meta.env.DEV;
                 <div class="min-w-0 truncate">
                   <div class="flex items-center gap-2">
                     <span class="font-semibold text-on-surface font-mono truncate text-[12px]">${escapeHtml(blog.filename)}</span>
-                    ${blog.episode ? `<span class="px-1.5 py-0.2 rounded-[2px] bg-primary/10 text-primary text-[10px] font-mono shrink-0">Ep. ${blog.episode}</span>` : ''}
+                    ${blog.episode ? `<span class="px-1.5 py-0.5 rounded-[2px] bg-primary/10 text-primary text-[10px] font-mono shrink-0">Ep. ${blog.episode}</span>` : ''}
                   </div>
                   <div class="flex items-center gap-2 text-[10px] text-outline truncate pt-0.5">
                     <span class="truncate">${escapeHtml(blog.title)}</span>

@@ -10,6 +10,7 @@ export type ThemeId =
 export type ThemeMode = 'tui' | 'standard';
 
 export type ColorMode = 'dark' | 'light';
+export type ColorModePreference = 'system' | 'dark' | 'light';
 
 export interface ReadTokens {
   'bg-base': string;

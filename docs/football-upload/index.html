@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pomegranate Football Upload Prototype</title>
+<style>
+:root {
+  --bg: #210F13; --panel: #320B21; --deep: #490C19; --fill: #991E34; --line: #82545D; --ink: #B59D9F; --on-fill: #ffffff;
+  --mono: Consolas, "Courier New", Courier, monospace; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--mono); font-size: 14px; line-height: 1.5; }
+.page { max-width: 1180px; margin: 0 auto; overflow-x: clip; padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 28px; }
+h1 { margin: 0; font-size: 22px; letter-spacing: .04em; font-weight: 700; text-transform: uppercase; }
+.sub { margin: 6px 0 0; max-width: 72ch; }
+.tag { display: inline-block; margin-left: 10px; padding: 1px 8px; border: 1px solid var(--fill); font-size: 11px; letter-spacing: .08em; vertical-align: middle; }
+.tool { border: 1px solid var(--line); background: var(--bg); padding: 16px; display: flex; flex-direction: column; }
+.cmdbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+.prompt b { color: var(--fill); margin-right: 8px; }
+.btn { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); padding: 5px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--fill); background: var(--deep); }
+.btn:focus-visible, .zone:focus-visible, .pad button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+kbd { font: inherit; color: var(--line); margin-left: 6px; }
+.zone { position: relative; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.zone.drop .box { border-color: var(--ink); }
+.box { position: relative; height: clamp(150px, 17vw, 190px); border: 2px dashed var(--fill); background: var(--panel); overflow: hidden; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hud { position: absolute; left: 12px; top: 8px; font-size: 12px; letter-spacing: .05em; pointer-events: none; min-height: 18px; color: var(--ink); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.readout { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 12px; align-items: center; }
+.readout .k { color: var(--line); margin-right: 6px; text-transform: uppercase; letter-spacing: .06em; }
+.cont { display: none; margin-left: 10px; } .cont.on { display: inline-block; background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
+.row { display: flex; flex-wrap: wrap; gap: 8px 26px; font-size: 13px; align-items: center; }
+.row label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+input[type=checkbox] { accent-color: var(--fill); width: 15px; height: 15px; }
+select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); padding: 4px 8px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.note { border: 1px solid var(--line); padding: 14px 16px; min-width: 0; }
+.note h2 { margin: 0 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.note h2::before { content: ""; display: inline-block; width: 3px; height: 11px; background: var(--fill); margin-right: 8px; }
+.note p { margin: 0; }
+.pad { display: none; margin-top: 14px; gap: 10px; justify-content: space-between; touch-action: none; }
+.pad.show, .pad.force { display: flex; }
+@media (pointer: coarse) { .pad { display: flex; } }
+.pad .g { display: flex; gap: 8px; }
+.pad button { font: inherit; min-width: 48px; min-height: 48px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); touch-action: none; }
+.pad button.on { background: var(--fill); color: var(--on-fill); border-color: var(--fill); }
+@media (max-width: 520px) { .cmdbar { margin-bottom: 16px; } }
+/* ---- bulk import ---- */
+.linkbar{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.linkbar label{color:var(--line);text-transform:uppercase;letter-spacing:.06em;font-size:12px}
+.linkbar input[type=url]{flex:1 1 280px;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:6px 10px}
+.linkbar input[type=url]:focus{outline:2px solid var(--ink);outline-offset:1px}
+.linkbar.pulse input[type=url]{border-color:var(--fill);box-shadow:0 0 0 3px color-mix(in srgb,var(--fill) 45%,transparent)}
+.imp{display:none}.imp.on{display:flex}
+.steps{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--line);margin-bottom:14px}
+.steps b{font-weight:400}.steps .cur{color:var(--ink);border-bottom:2px solid var(--fill)}.steps .done{color:var(--ink)}
+.bar{height:6px;background:var(--deep);border:1px solid var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--fill);transition:width .2s}
+.warn{border:1px solid var(--fill);background:color-mix(in srgb,var(--fill) 14%,transparent);padding:8px 12px;margin:10px 0;font-size:13px}
+.found{margin-top:10px;font-size:13px}.found b{color:var(--ink)}
+.rv{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.rv{grid-template-columns:1fr}}
+.tb{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px;font-size:13px}
+.sug{border:1px dashed var(--line);padding:8px 12px;margin-bottom:10px;font-size:13px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rows{display:flex;flex-direction:column;border:1px solid var(--line);max-height:520px;overflow:auto}
+.rw{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 10px;padding:10px;border-bottom:1px solid color-mix(in srgb,var(--line) 40%,transparent)}
+.rw.sel{background:color-mix(in srgb,var(--deep) 70%,transparent)}.rw.off{opacity:.55}
+.rw input[type=text],.rw input[type=number],.rw select{font:inherit;font-size:13px;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:3px 6px;min-width:0}
+.rw .ti{width:100%;font-weight:700}
+.rw .m{grid-column:2;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:12px;color:var(--line)}
+.rw .m .pv{margin-left:auto}
+.rw .ser{grid-column:2;display:none;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}.rw.isser .ser{display:flex}
+.rw .st{color:var(--ink)}
+.rw .bad{color:var(--fill)}
+.pvp{border:1px solid var(--line);padding:14px;min-height:200px;max-height:520px;overflow:auto;background:var(--bg)}
+.pvp h3{margin:0 0 4px;font-size:15px;color:var(--ink)}.pvp .d{font-size:12px;color:var(--line);margin-bottom:10px}.pvp p{margin:0 0 10px}
+.pvp .img{border:1px dashed var(--line);padding:18px;text-align:center;color:var(--line);margin:8px 0;font-size:12px}
+.foot2{margin-top:14px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.foot2 label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.path{font-size:12px;color:var(--line)}
+.sum{border:1px solid var(--line);padding:14px}
+.sum h3{margin:0 0 8px;font-size:15px;color:var(--ink)}
+.btn.pri{background:var(--fill);color:var(--on-fill);border-color:var(--fill)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <h1>Pomegranate Pitch <span class="tag">PROTOTYPE · FOOTBALL UPLOAD</span></h1>
+    <p class="sub">The upload box is now a football pitch. Score in the right goal to upload a file, score in the left goal to bulk-import posts from a link. Focus the pitch (click it or press Tab) and use the keyboard.</p>
+  </header>
+
+  <section class="tool" aria-label="Football upload prototype">
+    <div class="cmdbar">
+      <span class="prompt"><b>$</b>pomegranate upload --split-editor</span>
+      <button class="btn" id="open" type="button">[ Open file <kbd>Ctrl+O</kbd> ]</button>
+    </div>
+    <div class="zone" id="zone" tabindex="0" role="button" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Space Shift+ArrowUp Shift+ArrowLeft Shift+ArrowRight Shift+ArrowDown Enter"
+         aria-label="Football upload. Score in the right goal to choose a file, or in the left goal to import posts from a link. With the pitch focused: left and right arrows move, up arrow jumps, down arrow slides, tap Space for a ground shot, hold Space for a higher kick, Shift plus an arrow performs a skill: up for a rainbow flick or bicycle kick, right for a step-over, left for a roulette spin, down for a Cruyff turn. Press Enter to choose a file directly."
+         aria-describedby="r-state">
+      <div class="box" id="box">
+        <canvas id="pitch" aria-hidden="true"></canvas>
+        <div class="hud" id="hud" aria-hidden="true"></div>
+      </div>
+    </div>
+    <div class="pad" id="pad" aria-label="On-screen controls">
+      <div class="g"><button type="button" data-pad="ArrowLeft" aria-label="Move left">&larr;</button><button type="button" data-pad="ArrowRight" aria-label="Move right">&rarr;</button></div>
+      <div class="g"><button type="button" data-pad="ArrowDown" aria-label="Slide">&darr;</button><button type="button" data-pad="ArrowUp" aria-label="Jump">&uarr;</button><button type="button" data-pad="kick" aria-label="Kick (hold for a higher kick)">Kick</button></div>
+    </div>
+    <div class="readout" aria-live="polite">
+      <span><span class="k">goals</span><span id="r-goals">0</span></span>
+      <span><span class="k">kicks</span><span id="r-kicks">0</span></span>
+      <span id="r-log"><span class="k">status</span><span id="r-state">ready</span><button class="btn cont" id="cont" type="button">[ Choose file ]</button></span>
+    </div>
+    <form class="linkbar" id="linkform" autocomplete="off">
+      <label for="url">Import from link</label>
+      <input id="url" type="url" inputmode="url" placeholder="https://medium.com/@you   or   your blog   or   feed.xml / sitemap.xml" aria-describedby="r-state">
+      <button class="btn" id="find" type="submit">[ Find posts ]</button>
+      <button class="btn" id="zipbtn" type="button">[ Medium export ZIP ]</button>
+      <input id="zip" type="file" accept=".zip,application/zip" hidden>
+    </form>
+    <input id="picker" type="file" hidden>
+    <div class="sr" id="football-live-announcer" aria-live="polite"></div>
+  </section>
+
+  <section class="tool imp" id="imp" aria-label="Bulk import" aria-live="polite"></section>
+
+  <section class="row" aria-label="Prototype options">
+    <label>Theme <select id="t-theme" aria-label="Demo theme"></select></label>
+    <label><input type="checkbox" id="t-pad"> Show touch pad</label>
+  </section>
+
+  <section class="notes">
+    <div class="note"><h2>Move</h2><p>Left and Right run, Up jumps, Down slides along the grass.</p></div>
+    <div class="note"><h2>Kick</h2><p>Tap Space for a ground shot in the direction he faces. Hold Space: the longer you hold, the higher and harder the ball flies. Release to kick.</p></div>
+    <div class="note"><h2>Skills</h2><p>Shift + Up: rainbow flick (ball at his feet), bicycle kick (ball in the air in front of him), otherwise a flip. Shift + Right: step-over and burst. Shift + Left: roulette spin. Shift + Down: Cruyff turn.</p></div>
+    <div class="note"><h2>Goals</h2><p>Right goal opens the file picker. Left goal starts a bulk import from a link. Open file and the link field always work without the game.</p></div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('pitch'), ctx = canvas.getContext('2d');
+  const box = $('box'), zone = $('zone'), picker = $('picker'), hud = $('hud'), cont = $('cont');
+  const rootEl = document.documentElement, rootStyle = getComputedStyle(rootEl);
+  const col = (n) => rootStyle.getPropertyValue(n).trim();
+  const C = {}, R = {};
+  const FONT = col('--mono');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const easeO = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeI = (t) => { t = clamp(t, 0, 1); return t * t; };
+  const say = (t) => { $('r-state').textContent = t; };
+  const announce = (t) => { $('football-live-announcer').textContent = t; };
+
+  // ---- tokens -> canvas colours (derived only from the theme's own tokens) ----
+  const probe = document.createElement('canvas'); probe.width = probe.height = 1;
+  const pctx = probe.getContext('2d', { willReadFrequently: true });
+  function toRGB(c) { pctx.clearRect(0, 0, 1, 1); pctx.fillStyle = '#000'; pctx.fillStyle = c; pctx.fillRect(0, 0, 1, 1); const d = pctx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]]; }
+  const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+  function readTokens() {
+    C.ink = col('--ink'); C.line = col('--line'); C.fill = col('--fill'); C.deep = col('--deep'); C.panel = col('--panel'); C.bg = col('--bg');
+    const ink = toRGB(C.ink), line = toRGB(C.line), fill = toRGB(C.fill), panel = toRGB(C.panel);
+    R.turfA = rgba(mix(panel, line, 0.22), 1); R.turfB = rgba(mix(panel, line, 0.36), 1);
+    R.mark = rgba(mix(line, ink, 0.55), 0.85);
+    R.stand = rgba(mix(panel, line, 0.10), 1); R.crowd = rgba(mix(line, ink, 0.25), 0.32); R.crowdHi = rgba(mix(fill, ink, 0.4), 0.55);
+    R.ad = rgba(mix(panel, fill, 0.30), 1); R.light = rgba(mix(line, ink, 0.3), 0.6);
+    R.net = rgba(mix(ink, line, 0.45), 0.55); R.netHi = rgba(mix(ink, line, 0.15), 0.9);
+    R.shadow = 'rgba(0,0,0,.25)'; R.blade = rgba(mix(line, ink, 0.25), 0.55);
+  }
+  readTokens();
+
+  // ---- player rig (local units, S = 1). Origin of the figure is the hip, up is -y. ----
+  const LEG = 13, TORSO = 24, HEAD = 7.5, ARM = 17, HIP0 = 2 * LEG, BODY_H = HIP0 + TORSO + 2 * HEAD + 2;   // 67
+  const REACH = HIP0 + TORSO + 2 * HEAD;                                                                   // furthest point from hip when rotating
+  const legPts = (a, b) => { const kx = Math.sin(a) * LEG, ky = Math.cos(a) * LEG, s = a - b; return { k: { x: kx, y: ky }, f: { x: kx + Math.sin(s) * LEG, y: ky + Math.cos(s) * LEG }, s }; };
+  const armPts = (sh, a, b) => { const l = ARM / 2, ex = sh.x + Math.sin(a) * l, ey = sh.y + Math.cos(a) * l, h = a + b; return { e: { x: ex, y: ey }, h: { x: ex + Math.sin(h) * l, y: ey + Math.cos(h) * l } }; };
+  const P = (o) => Object.assign({ rot: 0, hipH: HIP0, lean: 0.04, la: { a: 0.05, b: 0.02 }, lb: { a: -0.05, b: 0.02 }, aa: { a: 0.2, b: 0.3 }, ab: { a: -0.2, b: 0.3 } }, o);
+
+  // ---- tuning ----
+  const WALK = 70, RUN = 104;                    // px/s at S = 1
+  const ACC = 1200, DEC = 1500, AIR_ACC = 520, AIR_DRAG = 160;
+  const JUMP_T = 0.62, JUMP_FRAC = 0.78, LAND_T = 0.14;
+  const SLIDE_T = 0.6, SLIDE_D = 1.9;            // seconds, distance in body heights
+  const KICK_T = 0.22, STRIKE_U = 0.42, TAP_MAX = 0.18, HOLD_FULL = 1.05, HOLD_MAX = 1.3;
+  const SK = { rainbow: { dur: 0.7, strike: 0.34 }, bicycle: { dur: 1.1, strike: 0.44 }, flip: { dur: 0.9, strike: 2 },
+               stepover: { dur: 0.85, strike: 2, ground: true }, roulette: { dur: 0.9, strike: 2, ground: true }, cruyff: { dur: 0.8, strike: 2, ground: true } };
+  const STEP = 1 / 120;
+
+  // ---- world ----
+  let W = 1, H = 1, S = 1, dpr = 1, groundY = 0, horizonY = 0, GB = 1, minX = 0, maxX = 0, jumpH = 40, GJ = 1, V0 = 1, gh = 70, gdp = 32, rr = 6;
+  const goalL = { side: -1, back: 0, mouth: 0, t: 9, y: 0 }, goalR = { side: 1, back: 0, mouth: 0, t: 9, y: 0 };
+  const ball = { x: 0, y: 0, vx: 0, vy: 0, rot: 0, inGoal: 0, timer: 0, fade: 1, carry: false };
+  const ar = { x: 0, y: 0, vx: 0, vy: 0, face: 1, phase: 0, w: 0, airW: 0, land: 0, run: 0, slideT: 0, slideDir: 1, cut: false,
+               charging: false, chargeT: 0, kickT: 0, kick: null, sk: null, cheer: 0, dbg: null };
+  const keys = new Set();
+  const ctl = { jumpBuf: 0, slideBuf: 0, jumpHeld: false };
+  let parts = [], rings = [], goals = 0, kicks = 0, pickerBusy = false, armed = false, pAcc = 0, clock = 0, frozen = false, hudText = '';
+
+  function resize() {
+    const r = box.getBoundingClientRect();
+    W = Math.max(240, Math.round(r.width)); H = Math.max(130, Math.round(r.height));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    S = clamp(H / 145, 0.8, 1.4);
+    groundY = H - 20 * S; horizonY = groundY - 40 * S;
+    GB = W * 2.7; rr = 6.2 * S;
+    gdp = 32 * S; gh = Math.min(74 * S, groundY - 22 * S);
+    goalL.back = 6 * S; goalL.mouth = goalL.back + gdp; goalR.back = W - 6 * S; goalR.mouth = goalR.back - gdp;
+    minX = goalL.mouth + 16 * S; maxX = goalR.mouth - 16 * S;
+    jumpH = Math.min(JUMP_FRAC * BODY_H * S, Math.max(16, groundY - (REACH + 6) * S));
+    GJ = 8 * jumpH / (JUMP_T * JUMP_T); V0 = 4 * jumpH / JUMP_T;
+    if (!ar.init) { ar.init = true; ar.x = W / 2; placeBall(); } else { ar.x = clamp(ar.x, minX, maxX); }
+  }
+  function placeBall(x) { ball.x = x == null ? W / 2 + 22 * S : x; ball.y = groundY - rr; ball.vx = 0; ball.vy = 0; ball.inGoal = 0; ball.timer = 0; ball.fade = reduce ? 1 : 0; }
+
+  // ---- ball ----
+  function launch(vx, vy) {
+    const top = 8 * S + rr, room = Math.max(0, ball.y - top);
+    const cap = Math.sqrt(2 * GB * room);
+    ball.vx = vx; ball.vy = Math.max(vy, -cap);
+  }
+  function puff(x, y, n, c) { if (reduce) return; for (let i = 0; i < n; i++) parts.push({ x: x + rand(-5, 5) * S, y, vx: rand(-60, 60) * S, vy: rand(-80, -20) * S, life: 0, max: rand(0.25, 0.5), r: rand(1.2, 2.4) * S, c: c || C.line }); }
+  function confetti(x, y) { if (reduce) return; for (let i = 0; i < 26; i++) { const a = rand(-3, 0.1), sp = rand(80, 300) * S; parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: rand(0.6, 1.1), r: rand(1.6, 3.2) * S, c: Math.random() < 0.5 ? C.fill : C.ink }); } }
+
+  function scored(g) {
+    ball.inGoal = g.side; ball.timer = 0; g.t = 0; g.y = ball.y; goals++; $('r-goals').textContent = goals;
+    ar.cheer = 1.1; confetti(g.mouth, groundY - gh * 0.5); rings.push({ x: g.mouth, y: groundY - gh * 0.5, t: 0 });
+    if (g.side > 0) { say('goal! opening the file picker'); announce('Goal. Opening the file picker.'); if (!pickerBusy || armed) { pickerBusy = true; openPicker(); } }
+    else { say('goal! bulk import'); announce('Goal. Bulk import: paste your blog link.'); document.dispatchEvent(new CustomEvent('football:import-goal')); }
+  }
+  let pinned = false;
+  function stepBall(dt) {
+    if (pinned) { ball.vx = 0; ball.vy = 0; return; }
+    if (ball.carry) { ball.rot += (ar.vx / rr) * dt; return; }
+    const prevX = ball.x;
+    if (ball.fade < 1) ball.fade = Math.min(1, ball.fade + dt * 4);
+    ball.vy += GB * dt; ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+    ball.vx -= ball.vx * 0.12 * dt;
+    const floor = groundY - rr;
+    if (ball.y >= floor) {
+      ball.y = floor;
+      if (ball.vy > 0) { ball.vy = -ball.vy * 0.52; if (Math.abs(ball.vy) < 70 * S) ball.vy = 0; else if (ball.vy < 0) { ball.vx *= 0.93; puff(ball.x, groundY, 2); } }
+      if (ball.vy === 0) { const a = 0.55 * W * dt; ball.vx = Math.abs(ball.vx) <= a ? 0 : ball.vx - Math.sign(ball.vx) * a; }
+    }
+    if (ball.y < rr) { ball.y = rr; ball.vy = Math.abs(ball.vy) * 0.4; }
+    // goals
+    for (const g of [goalL, goalR]) {
+      const roofY = groundY - gh, inside = g.side < 0 ? ball.x < g.mouth : ball.x > g.mouth, wasIn = g.side < 0 ? prevX < g.mouth : prevX > g.mouth;
+      if (!inside) continue;
+      if (ball.inGoal === g.side) {                         // inside the net: the netting swallows the ball
+        const lim = g.side < 0 ? g.back + rr : g.back - rr;
+        if ((g.side < 0 && ball.x < lim) || (g.side > 0 && ball.x > lim)) { ball.x = lim; ball.vx *= -0.12; g.t = Math.min(g.t, 0.05); }
+        if (ball.y < roofY + rr) { ball.y = roofY + rr; ball.vy = Math.abs(ball.vy) * 0.2; }
+        continue;
+      }
+      if (!wasIn) {                                         // just crossed the goal line
+        if (ball.y > roofY + rr * 0.2) scored(g);
+        else if (ball.y > roofY - rr) { ball.x = g.mouth - g.side * rr; ball.vx = -ball.vx * 0.5; ball.vy = Math.abs(ball.vy) * 0.3 * -1; rings.push({ x: g.mouth, y: roofY, t: 0 }); }
+      } else if (ball.y + rr > roofY && ball.vy > 0) {      // came down onto the roof netting from above
+        ball.y = roofY - rr; ball.vy = -ball.vy * 0.3; ball.vx = -g.side * Math.max(60 * S, Math.abs(ball.vx) * 0.6);
+      }
+    }
+    if (!ball.inGoal) {
+      if (ball.x < rr) { ball.x = rr; ball.vx = Math.abs(ball.vx) * 0.4; } else if (ball.x > W - rr) { ball.x = W - rr; ball.vx = -Math.abs(ball.vx) * 0.4; }
+    } else { ball.timer += dt; if (ball.timer > 1.5) placeBall(); }
+    ball.rot += (ball.vx / rr) * dt;
+  }
+
+  // ---- player: contact with the ball while moving, kicking and skills ----
+  const grounded = () => ar.y === 0;
+  const busy = () => ar.slideT > 0 || !!ar.sk;
+  function footReach(extra) {                    // can the ball be played from where he stands?
+    const dx = (ball.x - ar.x) * ar.face, top = groundY + ar.y - (BODY_H - 6) * S, bot = groundY + ar.y + 2 * S;
+    return dx >= -8 * S && dx <= (30 + (extra || 0)) * S && ball.y >= top && ball.y <= bot && !ball.inGoal;
+  }
+  function contact(dt) {
+    if (ball.inGoal) return;
+    const low = ball.y > groundY - 26 * S, dx = (ball.x - ar.x) * ar.face;
+    if (ar.slideT > 0 && ar.slideT < SLIDE_T * 0.8 && low && dx > 0 && dx < 40 * S) { const v = Math.max(Math.abs(ball.vx), 0.7 * W); ball.vx = ar.face * v; ball.vy = 0; slideHit = true; return; }
+    if (!grounded() || ar.sk || ar.kickT > 0) return;
+    const mv = ar.vx;
+    if (low && Math.abs(ball.x - ar.x) < 22 * S && Math.abs(mv) > 8 * S) {              // dribble: walking into the ball pushes it ahead
+      const ahead = (ball.x - ar.x) * Math.sign(mv) > 4 * S;
+      if (ahead) ball.vx = Math.sign(mv) * Math.max(Math.abs(ball.vx), Math.abs(mv) * 1.35);
+    } else if (low && Math.abs(ball.x - ar.x) < 9 * S && Math.abs(ball.vx) > 30) {      // rolling ball meets a standing player: it is trapped at his feet
+      ball.vx *= -0.2; ball.x = ar.x + Math.sign(ball.x - ar.x || 1) * 9 * S;
+    }
+  }
+  let slideHit = false;
+  function doStrike(c, tap) {
+    if (!footReach(14)) { say('missed the ball'); return false; }
+    let sp, th;
+    if (tap) { sp = 0.9 * W; th = 0; } else { th = lerp(0.24, 1.0, c); sp = W * lerp(0.92, 1.22, c); }
+    ball.y = Math.min(ball.y, groundY - rr);
+    launch(ar.face * sp * Math.cos(th), -sp * Math.sin(th));
+    kicks++; $('r-kicks').textContent = kicks; puff(ball.x, groundY, 4);
+    say(tap ? 'ground pass' : 'lofted kick ' + Math.round(c * 100) + '%'); return true;
+  }
+  function releaseKick() {
+    if (!ar.charging) return;
+    const t = ar.chargeT, tap = t < TAP_MAX, c = clamp((t - TAP_MAX) / (HOLD_FULL - TAP_MAX), 0, 1);
+    ar.charging = false; ar.kick = { c: tap ? 0 : c, tap, done: false }; ar.kickT = 1e-4;
+  }
+  const SKILL_NAME = { bicycle: 'bicycle kick', rainbow: 'rainbow flick', flip: 'trick flip', stepover: 'step-over', roulette: 'roulette spin', cruyff: 'Cruyff turn' };
+  function startSkill(kind) {
+    if (ar.sk || ar.slideT > 0 || !grounded() || ar.charging) return;
+    const dx = (ball.x - ar.x) * ar.face, air = ball.y < groundY - 22 * S, low = ball.y > groundY - 24 * S;
+    let type = 'flip', dir = ar.face;
+    if (kind === 'ArrowRight') { type = 'stepover'; dir = 1; }
+    else if (kind === 'ArrowLeft') { type = 'roulette'; dir = -1; }
+    else if (kind === 'down') { type = 'cruyff'; dir = ar.face; }
+    else if (!ball.inGoal && air && dx >= -14 * S && dx <= 66 * S) type = 'bicycle';
+    else if (!ball.inGoal && low && dx >= 0 && dx <= 34 * S) type = 'rainbow';
+    const ground = !!SK[type].ground;
+    const carry = ground && !ball.inGoal && ball.y > groundY - 24 * S && Math.abs(ball.x - ar.x) <= 44 * S;
+    if (ground && kind !== 'down') ar.face = dir;
+    ar.sk = { type, t: 0, done: false, dir, face0: ar.face, carry, off0: (ball.x - ar.x) * dir }; ar.vx *= 0.3; ctl.jumpBuf = 0;
+    if (carry) { ball.carry = true; ball.vx = 0; ball.vy = 0; }
+    say('skill: ' + SKILL_NAME[type]); announce('Skill ' + SKILL_NAME[type]);
+  }
+  function skillStrike(sk) {
+    if (sk.type === 'rainbow') {
+      if (!(((ball.x - ar.x) * ar.face) >= -10 * S && ((ball.x - ar.x) * ar.face) <= 40 * S && ball.y > groundY - 30 * S) || ball.inGoal) return;
+      ball.x = ar.x - ar.face * 6 * S; ball.y = groundY - 14 * S;
+      launch(ar.face * 0.3 * W, -Math.sqrt(2 * GB * (BODY_H + 26) * S)); kicks++; $('r-kicks').textContent = kicks; puff(ball.x, groundY, 5);
+    } else if (sk.type === 'bicycle') {
+      const hipY = groundY + ar.y - poseOf().hipH * S, dx = (ball.x - ar.x) * ar.face;
+      if (ball.inGoal || dx < -24 * S || dx > 80 * S || ball.y < hipY - 70 * S || ball.y > hipY + 40 * S) { say('bicycle kick missed the ball'); return; }
+      launch(ar.face * 0.98 * W, -0.5 * W); kicks++; $('r-kicks').textContent = kicks; puff(ball.x, ball.y, 6, C.ink);
+    }
+  }
+
+  function stepPlayer(dt) {
+    const locked = !!ar.sk;
+    const dirIn = locked || ar.slideT > 0 ? 0 : (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
+    if (!locked && ar.slideT === 0) { if (keys.has('ArrowRight') && !keys.has('ArrowLeft')) ar.face = 1; else if (keys.has('ArrowLeft') && !keys.has('ArrowRight')) ar.face = -1; }
+    ctl.jumpBuf = Math.max(0, ctl.jumpBuf - dt); ctl.slideBuf = Math.max(0, ctl.slideBuf - dt);
+    if (ar.cheer > 0) ar.cheer = Math.max(0, ar.cheer - dt);
+    if (ar.charging) { ar.chargeT += dt; if (ar.chargeT >= HOLD_MAX) releaseKick(); }
+    if (ar.kickT > 0) {
+      ar.kickT += dt; const u = ar.kickT / KICK_T;
+      if (!ar.kick.done && u >= STRIKE_U) { ar.kick.done = true; doStrike(ar.kick.c, ar.kick.tap); }
+      if (u >= 1) { ar.kickT = 0; ar.kick = null; }
+    }
+    if (ar.sk) {
+      const sk = ar.sk; sk.t += dt; const u = sk.t / SK[sk.type].dur;
+      if (!sk.done && u >= SK[sk.type].strike) { sk.done = true; skillStrike(sk); }
+      if (u >= 1) { endSkill(sk); }
+      else { ar.y = -skillArc(sk.type, u) * S; }
+    } else {
+      if (ar.slideT === 0 && grounded() && ctl.slideBuf > 0 && !ar.charging && ar.kickT === 0) { ar.slideT = 1e-4; ar.slideDir = ar.face; slideHit = false; ctl.slideBuf = 0; puff(ar.x, groundY, 4); }
+      else if (ar.slideT === 0 && grounded() && ctl.jumpBuf > 0) { ar.vy = -V0; ar.y = -1e-3; ar.cut = false; ctl.jumpBuf = 0; ar.land = 0; puff(ar.x, groundY, 3); }
+      if (ar.y < 0 || ar.vy < 0) {
+        ar.vy += GJ * dt; ar.y += ar.vy * dt;
+        if (!ctl.jumpHeld && ar.vy < 0 && !ar.cut) { ar.vy *= 0.55; ar.cut = true; }
+        if (ar.y >= 0) { ar.y = 0; ar.vy = 0; ar.cut = false; ar.land = LAND_T; puff(ar.x, groundY, 4); }
+      }
+    }
+    if (ar.slideT > 0) {
+      ar.slideT += dt; const u = ar.slideT / SLIDE_T;
+      if (u >= 1) { ar.slideT = 0; ar.vx = 0; } else ar.vx = ar.slideDir * (3 * SLIDE_D * BODY_H * S / SLIDE_T) * (1 - u) * (1 - u);
+    } else if (!ar.sk) {
+      const sp = (ar.charging ? 0.6 : 1) * 0.9;
+      const target = dirIn * RUN * S * sp;
+      const a = (grounded() ? (target ? ACC : DEC) : (target ? AIR_ACC : AIR_DRAG)) * S * dt;
+      ar.vx += clamp(target - ar.vx, -a, a);
+    } else if (ar.sk && SK[ar.sk.type].ground) { ar.vx = groundSkillVx(ar.sk, ar.sk.t / SK[ar.sk.type].dur); }
+    else { const a = DEC * S * dt; ar.vx += clamp(0 - ar.vx, -a, a); }
+    ar.x += ar.vx * dt;
+    if (ar.x < minX) { ar.x = minX; if (ar.vx < 0) ar.vx = 0; } else if (ar.x > maxX) { ar.x = maxX; if (ar.vx > 0) ar.vx = 0; }
+    if (ar.sk && ar.sk.carry) carryBall(ar.sk, ar.sk.t / SK[ar.sk.type].dur);
+  }
+  // ---- ground skills: scripted body motion and ball carry ----
+  const yawOf = (type, u) => type === 'roulette' ? 2 * Math.PI * easeIO(clamp((u - 0.12) / 0.62, 0, 1)) : type === 'cruyff' ? Math.PI * easeIO(clamp((u - 0.3) / 0.35, 0, 1)) : 0;
+  function groundSkillVx(sk, u) {
+    const d = sk.dir * S;
+    if (sk.type === 'stepover') return d * lerp(40, 105, easeO(u / 0.4));
+    if (sk.type === 'roulette') return d * 80 * Math.sin(Math.PI * clamp(u, 0, 1));
+    return u < 0.55 ? 0 : -d * 46 * easeO((u - 0.55) / 0.3);   // after the turn he jogs off in the new direction
+  }
+  function carryBall(sk, u) {
+    let off;
+    if (sk.type === 'stepover') off = 22 * S + 2 * S * Math.sin(Math.PI * 4 * u);
+    else if (sk.type === 'roulette') off = 18 * S * Math.cos(yawOf('roulette', u));
+    else off = u < 0.3 ? 22 * S : u < 0.65 ? lerp(22 * S, -22 * S, easeIO((u - 0.3) / 0.35)) : -22 * S;
+    ball.x = ar.x + sk.dir * off; ball.y = groundY - rr; ball.vy = 0; ball.vx = ar.vx;
+    const lim = goalR.mouth - rr - 2, lim0 = goalL.mouth + rr + 2; ball.x = clamp(ball.x, lim0, lim);
+  }
+  function endSkill(sk) {
+    ar.sk = null; ar.y = 0; ar.land = LAND_T;
+    if (sk.type === 'cruyff') { ar.face = -sk.face0; ar.vx = ar.face * 46 * S; } else if (SK[sk.type].ground) ar.vx = sk.dir * (sk.type === 'stepover' ? 100 : 20) * S; else ar.vx = 0;
+    if (sk.carry) { ball.carry = false; ball.vx = (sk.type === 'cruyff' ? ar.face : sk.dir) * Math.max(Math.abs(ar.vx) * 1.1, 60 * S); if (sk.type === 'roulette') ball.vx = sk.dir * 90 * S; }
+  }
+  const skillArc = (type, u) => {
+    const m = jumpH / S; if (SK[type].ground) return 0;
+    if (type === 'rainbow') return 0.22 * m * Math.sin(Math.PI * clamp(u / 0.8, 0, 1));
+    if (type === 'bicycle') return u < 0.74 ? 0.92 * m * Math.pow(Math.sin(Math.PI * u / 0.74), 0.9) : 0;
+    return u < 0.84 ? 0.95 * m * Math.sin(Math.PI * u / 0.84) : 0;
+  };
+
+  // ---- poses ----
+  function poseKick(u, c) {
+    const back = -0.35 - 0.75 * c, ap = u < 0.45 ? easeI(u / 0.45) : 1;
+    const a = u < 0.45 ? lerp(back, 1.25 + 0.3 * c, ap) : lerp(1.25 + 0.3 * c, 0.1, easeIO((u - 0.45) / 0.55));
+    const b = u < 0.45 ? lerp(1.2 + 0.9 * c, 0.12, ap) : lerp(0.12, 0.05, (u - 0.45) / 0.55);
+    return P({ lean: lerp(-0.1 * c, 0.1, Math.sin(Math.PI * Math.min(1, u * 1.1))), la: { a, b }, lb: { a: 0.04, b: 0.12 }, aa: { a: lerp(0.5, -0.8, ap), b: 0.2 }, ab: { a: lerp(-0.7, 0.9, ap), b: 0.2 } });
+  }
+  const poseCharge = (c) => P({ lean: -0.04 - 0.1 * c, la: { a: -0.3 - 0.8 * c, b: 0.35 + 1.0 * c }, lb: { a: 0.05, b: 0.14 }, aa: { a: 0.8, b: 0.15 }, ab: { a: -0.9, b: 0.15 } });
+  function poseSlide(u) {
+    const env = u < 0.14 ? easeO(u / 0.14) : u < 0.7 ? 1 : 1 - easeIO((u - 0.7) / 0.3);
+    return P({ rot: -1.25 * env, hipH: lerp(HIP0, 8, env), lean: 0, la: { a: lerp(0.05, 0.0, env), b: 0 }, lb: { a: lerp(-0.05, 0.4, env), b: lerp(0.02, 1.3, env) }, aa: { a: lerp(0.2, -1.2, env), b: 0.2 }, ab: { a: lerp(-0.2, 1.2, env), b: 0.1 } });
+  }
+  function poseRainbow(u) {
+    const k = Math.sin(Math.PI * clamp(u / 0.8, 0, 1)), up = u < 0.34 ? easeO(u / 0.34) : 1 - easeIO((u - 0.34) / 0.66) * 0.9;
+    return P({ rot: -0.12 * k, lean: 0.08 * k, la: { a: -0.2 - 0.9 * up, b: 0.4 + 1.5 * up }, lb: { a: 0.12 * k, b: 0.3 * k }, aa: { a: 1.2 * k, b: 0.1 }, ab: { a: -1.2 * k, b: 0.1 } });
+  }
+  function poseBicycle(u) {
+    let rot, kl, tuck = 0;
+    if (u < 0.44) { rot = -1.6 * easeO(u / 0.44); kl = easeI(u / 0.44); }
+    else if (u < 0.74) { rot = lerp(-1.6, -1.57, (u - 0.44) / 0.3); kl = 1 - easeIO((u - 0.44) / 0.3) * 0.5; }
+    else { rot = -1.57 * (1 - easeIO((u - 0.74) / 0.26)); kl = 0.5 * (1 - (u - 0.74) / 0.26); }
+    const c2 = Math.cos(rot), hip = 7 + 19 * c2 * c2;
+    const lift = u >= 0.74 ? Math.min(1, (u - 0.74) / 0.26) : 0;
+    return P({ rot, hipH: lerp(hip, HIP0, lift * lift), lean: 0.05, la: { a: lerp(-0.4, 1.65, kl), b: lerp(0.9, 0.1, kl) }, lb: { a: lerp(0.1, -0.5, kl), b: lerp(0.5, 1.0, kl) }, aa: { a: lerp(0.3, -1.4, kl), b: 0.2 }, ab: { a: lerp(-0.3, 1.1, kl), b: 0.3 } });
+  }
+  function poseFlip(u) {
+    const e = easeIO(clamp(u / 0.84, 0, 1)), rot = -Math.PI * 2 * e, tk = Math.sin(Math.PI * clamp((u - 0.08) / 0.6, 0, 1));
+    const land = u > 0.84 ? 1 - (u - 0.84) / 0.16 : 0;
+    return P({ rot, hipH: lerp(HIP0, HIP0 - 4, land), lean: 0.2 * tk, la: { a: 0.05 + 1.0 * tk, b: 0.05 + 1.9 * tk }, lb: { a: -0.05 + 1.0 * tk, b: 0.05 + 1.9 * tk }, aa: { a: 0.6 * tk + 0.2, b: 0.6 * tk }, ab: { a: 0.6 * tk - 0.2, b: 0.6 * tk } });
+  }
+  const stride = (t, k) => ({ la: { a: 0.6 * Math.sin(t), b: 0.1 + 0.9 * Math.max(0, Math.cos(t)) * k }, lb: { a: -0.6 * Math.sin(t), b: 0.1 + 0.9 * Math.max(0, -Math.cos(t)) * k }, aa: { a: -0.6 * Math.sin(t), b: 0.6 }, ab: { a: 0.6 * Math.sin(t), b: 0.6 } });
+  const thin = (v) => (Math.abs(v) < 0.2 ? (v < 0 ? -0.2 : 0.2) : v);
+  function poseStepover(u, f0) {
+    const s1 = u > 0.08 && u < 0.42 ? Math.sin(Math.PI * (u - 0.08) / 0.34) : 0, s2 = u > 0.38 && u < 0.72 ? Math.sin(Math.PI * (u - 0.38) / 0.34) : 0;
+    const feint = 0.13 * Math.sin(2 * Math.PI * clamp(u / 0.72, 0, 1)), run = u >= 0.72;
+    if (run) { const r = stride((u - 0.72) * 2 * Math.PI * 2.2, 1); return P({ lean: 0.14, la: r.la, lb: r.lb, aa: r.aa, ab: r.ab, fx: f0 }); }
+    return P({ lean: 0.06 + feint, hipH: HIP0 - 3 * Math.max(s1, s2), la: { a: 0.05 + 1.25 * s1, b: 0.12 + 1.1 * s1 }, lb: { a: -0.05 + 1.25 * s2, b: 0.12 + 1.1 * s2 }, aa: { a: -0.8 * feint * 5 + 0.2, b: 0.5 }, ab: { a: 0.8 * feint * 5 - 0.2, b: 0.5 }, fx: f0 });
+  }
+  function poseRoulette(u, f0) {
+    const env = u < 0.12 ? easeO(u / 0.12) : u < 0.76 ? 1 : 1 - easeIO((u - 0.76) / 0.24), yaw = yawOf('roulette', u);
+    return P({ lean: 0.1 * env, hipH: HIP0 - 4 * env, la: { a: lerp(0.05, 0.5, env), b: lerp(0.02, 0.2, env) }, lb: { a: lerp(-0.05, -0.12, env), b: lerp(0.02, 0.45, env) }, aa: { a: 1.35 * env, b: 0.1 }, ab: { a: -1.35 * env, b: 0.1 }, fx: thin(f0 * Math.cos(yaw)) });
+  }
+  function poseCruyff(u, f0) {
+    let a, b, lean = 0.06;
+    if (u < 0.3) { const k = u / 0.3, sw = k < 0.55 ? easeO(k / 0.55) : 1 - 0.15 * (k - 0.55) / 0.45; a = lerp(-0.45, 1.2, sw); b = lerp(1.0, 0.15, sw); lean = lerp(0.04, 0.16, sw); }
+    else if (u < 0.65) { const k = easeIO((u - 0.3) / 0.35); a = lerp(1.15, -0.7, k); b = lerp(0.2, 1.1, k); lean = lerp(0.16, 0.0, k); }
+    else { const r = stride((u - 0.65) * 2 * Math.PI * 2, 1), k = (u - 0.65) / 0.35; return P({ lean: 0.12, la: r.la, lb: r.lb, aa: r.aa, ab: r.ab, fx: thin(-f0) }); }
+    return P({ lean, hipH: HIP0 - 3 * Math.sin(Math.PI * clamp((u - 0.25) / 0.45, 0, 1)), la: { a, b }, lb: { a: 0.05, b: 0.22 }, aa: { a: lerp(0.5, -0.8, clamp(u / 0.3, 0, 1)), b: 0.2 }, ab: { a: lerp(-0.6, 0.9, clamp(u / 0.3, 0, 1)), b: 0.2 }, fx: thin(f0 * Math.cos(yawOf('cruyff', u))) });
+  }
+  function poseCheer(t) { const k = Math.abs(Math.sin(t * 9)); return P({ lean: 0.0, la: { a: 0.05, b: 0.02 }, lb: { a: -0.05, b: 0.02 }, aa: { a: 2.5 + 0.2 * k, b: 0.1 }, ab: { a: -2.5 - 0.2 * k, b: 0.1 } }); }
+  function poseWalk() {
+    const k = 1, sw = Math.sin(ar.phase), cw = Math.cos(ar.phase), w = ar.w, amp = 0.5 + 0.14 * ar.run, a = ar.airW;
+    const base = P({ lean: 0.05 + 0.08 * ar.run, la: { a: 0.07 + amp * sw * w, b: 0.02 + 0.9 * Math.max(0, cw) * w }, lb: { a: -0.07 - amp * sw * w, b: 0.02 + 0.9 * Math.max(0, -cw) * w }, aa: { a: -amp * sw * w + 0.15, b: 0.5 * w + 0.2 }, ab: { a: amp * sw * w - 0.15, b: 0.5 * w + 0.2 } });
+    if (a > 0.01) { const fall = clamp(ar.vy / (V0 || 1), 0, 1), j = P({ lean: 0.1, la: { a: 0.62, b: 1.0 - 0.55 * fall }, lb: { a: -0.3, b: 0.3 }, aa: { a: 1.0, b: 0.3 }, ab: { a: -1.0, b: 0.3 } });
+      const m = (x, y) => ({ a: lerp(x.a, y.a, a), b: lerp(x.b, y.b, a) }); return Object.assign(base, { lean: lerp(base.lean, j.lean, a), la: m(base.la, j.la), lb: m(base.lb, j.lb), aa: m(base.aa, j.aa), ab: m(base.ab, j.ab) }); }
+    return base;
+  }
+  function poseOf() {
+    if (ar.dbg) { const d = ar.dbg; return d.kind === 'stepover' ? poseStepover(d.u, ar.face) : d.kind === 'roulette' ? poseRoulette(d.u, ar.face) : d.kind === 'cruyff' ? poseCruyff(d.u, ar.face) : d.kind === 'slide' ? poseSlide(d.u) : d.kind === 'rainbow' ? poseRainbow(d.u) : d.kind === 'bicycle' ? poseBicycle(d.u) : d.kind === 'flip' ? poseFlip(d.u) : d.kind === 'kick' ? poseKick(d.u, d.c || 0.6) : d.kind === 'charge' ? poseCharge(d.c || 0.7) : d.kind === 'cheer' ? poseCheer(d.u) : poseWalk(); }
+    if (ar.sk) { const u = ar.sk.t / SK[ar.sk.type].dur; const t = ar.sk.type; return t === 'rainbow' ? poseRainbow(u) : t === 'bicycle' ? poseBicycle(u) : t === 'stepover' ? poseStepover(u, ar.sk.face0) : t === 'roulette' ? poseRoulette(u, ar.sk.face0) : t === 'cruyff' ? poseCruyff(u, ar.sk.face0) : poseFlip(u); }
+    if (ar.slideT > 0) return poseSlide(ar.slideT / SLIDE_T);
+    if (ar.kickT > 0) return poseKick(ar.kickT / KICK_T, ar.kick.c);
+    if (ar.charging) return poseCharge(clamp((ar.chargeT - TAP_MAX) / (HOLD_FULL - TAP_MAX), 0, 1));
+    if (ar.cheer > 0 && grounded()) return poseCheer(1.1 - ar.cheer);
+    const p = poseWalk(); if (ar.land > 0) p.hipH = HIP0 - 3 * (ar.land / LAND_T); return p;
+  }
+
+  // ---- simulation ----
+  function update(dt) {
+    clock += dt;
+    pAcc += dt; while (pAcc >= STEP) { stepPlayer(STEP); contact(STEP); stepBall(STEP); pAcc -= STEP; }
+    const sp = Math.abs(ar.vx) / S, onG = grounded() && !ar.slideT && !ar.sk;
+    ar.w += ((onG ? clamp(sp / 40, 0, 1) : 0) - ar.w) * Math.min(1, dt * 10);
+    ar.run = clamp((sp - WALK) / (RUN - WALK), 0, 1);
+    ar.airW += ((ar.y < 0 && !ar.sk ? 1 : 0) - ar.airW) * Math.min(1, dt * 14);
+    if (onG) ar.phase += dt * sp * 0.15;
+    if (ar.land > 0) ar.land = Math.max(0, ar.land - dt);
+    for (const g of [goalL, goalR]) g.t += dt;
+    for (const p of parts) { p.life += dt; p.vy += W * 0.8 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    parts = parts.filter((p) => p.life < p.max);
+    for (const r of rings) r.t += dt; rings = rings.filter((r) => r.t < 0.5);
+  }
+
+  // ---- drawing: pitch ----
+  function line(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+  const crowd = (() => { let a = 20261126; const r = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; return Array.from({ length: 420 }, () => ({ u: r(), v: r(), hi: r() < 0.16, ph: r() * 6.28 })); })();
+  function drawPitch() {
+    const standTop = 4 * S, adH = 7 * S, standBot = horizonY - adH;
+    ctx.fillStyle = R.stand; ctx.fillRect(0, standTop, W, standBot - standTop);
+    ctx.strokeStyle = R.farLine || R.light; ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.5; for (let i = 1; i < 4; i++) { const y = lerp(standTop, standBot, i / 4); line(0, y + 0.5, W, y + 0.5); } ctx.globalAlpha = 1;
+    const n = Math.round(clamp(W / 5, 90, 260)), cheer = ar.cheer > 0 || goalL.t < 1.2 || goalR.t < 1.2;
+    for (let i = 0; i < n; i++) { const c = crowd[i], x = c.u * W, y = lerp(standTop + 3 * S, standBot - 2 * S, c.v) + (cheer && !reduce ? Math.sin(clock * 14 + c.ph) * 1.6 : 0); ctx.fillStyle = c.hi ? R.crowdHi : R.crowd; ctx.fillRect(x, y, 2.2 * S, 2.6 * S); }
+    ctx.strokeStyle = R.light; ctx.lineWidth = 1.4 * S;
+    for (const lx of [W * 0.22, W * 0.78]) { line(lx, standBot, lx, standTop - 2 * S); ctx.fillStyle = R.light; ctx.fillRect(lx - 7 * S, standTop - 5 * S, 14 * S, 4 * S); }
+    ctx.fillStyle = R.ad; ctx.fillRect(0, standBot, W, adH);
+    ctx.fillStyle = C.line; ctx.globalAlpha = 0.6; for (let x = 6 * S; x < W; x += 34 * S) ctx.fillRect(x, standBot + 2.2 * S, 18 * S, 2.4 * S); ctx.globalAlpha = 1;
+    const stripe = W / 12;
+    for (let i = 0; i < 12; i++) { ctx.fillStyle = i % 2 ? R.turfA : R.turfB; ctx.fillRect(Math.floor(i * stripe), horizonY, Math.ceil(stripe) + 1, H - horizonY); }
+    ctx.globalAlpha = 0.4; ctx.strokeStyle = R.blade; ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i < 90; i++) { const c = crowd[i + 100], x = c.u * W, y = horizonY + 4 * S + c.v * (H - horizonY - 6 * S); ctx.moveTo(x, y); ctx.lineTo(x + (c.hi ? 1.4 : -1.2) * S, y - 3.2 * S); } ctx.stroke(); ctx.globalAlpha = 1;
+    // markings
+    ctx.strokeStyle = R.mark; ctx.lineWidth = 1.6 * S;
+    const cx = W / 2, top = horizonY + 3 * S, bot = H - 3 * S;
+    line(cx, top, cx, bot);
+    ctx.beginPath(); ctx.ellipse(cx, groundY - 2 * S, 50 * S, 13 * S, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = R.mark; ctx.beginPath(); ctx.ellipse(cx, groundY - 2 * S, 2.2 * S, 1.2 * S, 0, 0, Math.PI * 2); ctx.fill();
+    for (const g of [goalL, goalR]) {
+      const bx = g.side < 0 ? g.back + 96 * S : g.back - 96 * S;
+      ctx.beginPath(); ctx.moveTo(g.back, top); ctx.lineTo(bx, top); ctx.lineTo(bx, bot); ctx.lineTo(g.back, bot); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(g.side < 0 ? g.back + 64 * S : g.back - 64 * S, groundY - 2 * S, 1.8 * S, 1 * S, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // corner flags
+    for (const fx of [4 * S, W - 4 * S]) { ctx.strokeStyle = R.mark; ctx.lineWidth = 1.4 * S; line(fx, horizonY + 1, fx, horizonY - 10 * S); ctx.fillStyle = C.fill; ctx.beginPath(); ctx.moveTo(fx, horizonY - 10 * S); ctx.lineTo(fx + (fx < W / 2 ? 6 : -6) * S, horizonY - 7.5 * S); ctx.lineTo(fx, horizonY - 5 * S); ctx.fill(); }
+  }
+  function drawGoal(g) {
+    const gy = groundY, back = g.back, mouth = g.mouth, topF = gy - gh, topB = gy - gh + 10 * S, s = g.side;
+    const amp = g.t < 1.2 ? 5 * S * Math.exp(-g.t * 3.2) : 0, ph = g.t * 30;
+    ctx.save();
+    ctx.fillStyle = R.shadow; ctx.fillRect(Math.min(back, mouth) - 2 * S, gy, Math.abs(mouth - back) + 4 * S, 3 * S);
+    ctx.lineCap = 'round'; ctx.strokeStyle = R.net; ctx.lineWidth = 1;
+    const nv = 8, nh = 8;
+    for (let i = 1; i < nv; i++) { const k = i / nv, x = lerp(mouth, back, k), y0 = lerp(topF, topB, k), off = amp * Math.sin(ph - i * 0.9) * (g.side * 1) * (ball.inGoal === s ? 1 : 0.4); line(x + off, y0, x + off, gy); }
+    for (let j = 1; j < nh; j++) { const y = gy - (gh * j) / nh; ctx.beginPath(); for (let i = 0; i <= nv; i++) { const k = i / nv, x = lerp(mouth, back, k), top = lerp(topF, topB, k); if (y < top) break; const off = amp * Math.sin(ph - i * 0.9 + j) * (ball.inGoal === s ? 1 : 0.4); if (i === 0) ctx.moveTo(x + off, y); else ctx.lineTo(x + off, y); } ctx.stroke(); }
+    ctx.strokeStyle = R.netHi; ctx.lineWidth = 2.2 * S; line(mouth, topF, back, topB); line(back, topB, back, gy);
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 3.2 * S; line(mouth, gy, mouth, topF);
+    ctx.beginPath(); ctx.arc(mouth, topF, 1.8 * S, 0, 7); ctx.fillStyle = C.ink; ctx.fill();
+    // sign above the goal
+    const sx = lerp(mouth, back, 0.5), sy = topF - 16 * S, sw = 50 * S, sh = 11 * S;
+    ctx.fillStyle = R.ad; ctx.strokeStyle = C.line; ctx.lineWidth = 1.2; ctx.fillRect(sx - sw / 2, sy, sw, sh); ctx.strokeRect(sx - sw / 2, sy, sw, sh);
+    ctx.fillStyle = C.ink; ctx.font = '700 ' + Math.round(8 * S) + 'px ' + FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s > 0 ? 'UPLOAD' : 'IMPORT', sx, sy + sh / 2 + 0.5);
+    ctx.restore();
+  }
+  function drawBall() {
+    const r = rr, a = ball.fade;
+    const hgt = clamp((groundY - ball.y - r) / (60 * S), 0, 1);
+    ctx.fillStyle = 'rgba(0,0,0,' + (0.28 * (1 - 0.6 * hgt)).toFixed(3) + ')';
+    ctx.beginPath(); ctx.ellipse(ball.x, groundY + 1.5 * S, r * (1 - 0.25 * hgt), r * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(ball.x, ball.y); ctx.rotate(ball.rot);
+    ctx.fillStyle = C.ink; ctx.strokeStyle = C.line; ctx.lineWidth = 1.3 * S; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = C.deep; ctx.strokeStyle = C.deep; ctx.lineWidth = 1 * S; ctx.beginPath();
+    for (let i = 0; i < 5; i++) { const t = (i / 5) * Math.PI * 2 - Math.PI / 2; const x = Math.cos(t) * r * 0.36, y = Math.sin(t) * r * 0.36; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 5; i++) { const t = (i / 5) * Math.PI * 2 - Math.PI / 2; ctx.beginPath(); ctx.moveTo(Math.cos(t) * r * 0.36, Math.sin(t) * r * 0.36); ctx.lineTo(Math.cos(t) * r * 0.86, Math.sin(t) * r * 0.86); ctx.stroke(); }
+    ctx.restore();
+  }
+  function drawPlayer() {
+    const p = poseOf(), hgt = clamp(-ar.y / Math.max(1, jumpH), 0, 1);
+    ctx.fillStyle = 'rgba(0,0,0,' + (0.24 * (1 - 0.6 * hgt)).toFixed(3) + ')';
+    ctx.beginPath(); ctx.ellipse(ar.x, groundY + 1.5 * S, (p.rot ? 22 : 14) * S * (1 - 0.3 * hgt), 2.6 * S * (1 - 0.3 * hgt), 0, 0, Math.PI * 2); ctx.fill();
+    const bob = reduce || ar.w > 0.05 || ar.y < 0 || p.rot ? 0 : Math.sin(performance.now() / 700) * 0.5;
+    ctx.save(); ctx.translate(ar.x, groundY + ar.y - p.hipH * S + bob); ctx.scale((p.fx !== undefined ? p.fx : ar.face) * S, S); ctx.rotate(p.rot);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const sh = { x: Math.sin(p.lean) * TORSO, y: -Math.cos(p.lean) * TORSO };
+    const LB = legPts(p.lb.a, p.lb.b), LA = legPts(p.la.a, p.la.b), AB = armPts(sh, p.ab.a, p.ab.b), AA = armPts(sh, p.aa.a, p.aa.b);
+    const limb = (o, p1, p2) => { ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke(); };
+    const boot = (L) => { ctx.fillStyle = C.fill; ctx.beginPath(); ctx.arc(L.f.x, L.f.y, 2.6, 0, 7); ctx.fill(); ctx.lineWidth = 2.5; line(L.f.x, L.f.y, L.f.x + Math.cos(L.s) * 4.5, L.f.y - Math.sin(L.s) * 4.5); };
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.72;
+    limb({ x: 0, y: 0 }, LB.k, LB.f); boot(LB); limb(sh, AB.e, AB.h);
+    ctx.globalAlpha = 1; ctx.strokeStyle = C.ink; ctx.lineWidth = 2.5; line(0, 0, sh.x, sh.y);
+    ctx.strokeStyle = C.fill; ctx.lineWidth = 6; line(sh.x * 0.1, -TORSO * 0.1, sh.x * 0.96, sh.y * 0.96 + 1);        // shirt
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2.5; limb({ x: 0, y: 0 }, LA.k, LA.f); boot(LA);
+    ctx.strokeStyle = C.line; ctx.lineWidth = 5.5; line(0, 0, LA.k.x * 0.55, LA.k.y * 0.55); line(0, 0, LB.k.x * 0.55, LB.k.y * 0.55); // shorts
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2.5;
+    const hc = { x: sh.x + Math.sin(p.lean) * (HEAD + 2), y: sh.y - Math.cos(p.lean) * (HEAD + 2) };
+    ctx.fillStyle = C.panel; ctx.beginPath(); ctx.arc(hc.x, hc.y, HEAD, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    limb(sh, AA.e, AA.h);
+    ctx.restore();
+    if (ar.charging && !ar.dbg) {
+      const c = clamp(ar.chargeT / HOLD_FULL, 0, 1), w = 34 * S, x = ar.x - w / 2, y = groundY + ar.y - (BODY_H + 10) * S;
+      ctx.fillStyle = C.deep; ctx.fillRect(x, y, w, 4 * S); ctx.fillStyle = C.fill; ctx.fillRect(x, y, w * c, 4 * S); ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.strokeRect(x, y, w, 4 * S);
+      ctx.fillStyle = C.line; ctx.fillRect(x + w * ((TAP_MAX) / HOLD_FULL), y - 1.5 * S, 1, 7 * S);
+    }
+  }
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    drawPitch(); drawGoal(goalL); drawGoal(goalR);
+    drawPlayer(); drawBall();
+    ctx.globalAlpha = 0.9; drawGoalNetFront(goalL); drawGoalNetFront(goalR); ctx.globalAlpha = 1;
+    for (const p of parts) { ctx.globalAlpha = 1 - p.life / p.max; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+    for (const r of rings) { ctx.globalAlpha = 1 - r.t / 0.5; ctx.strokeStyle = C.fill; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(r.x, r.y, 6 + r.t * 90 * S, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+    const t = 'GOALS ' + goals + (ar.charging ? '   POWER ' + Math.round(clamp(ar.chargeT / HOLD_FULL, 0, 1) * 100) + '%' : '');
+    if (t !== hudText) { hudText = t; hud.textContent = t; }
+  }
+  function drawGoalNetFront(g) { /* the ball sits behind the netting when it is inside the goal */
+    if (ball.inGoal !== g.side) return;
+    ctx.strokeStyle = R.net; ctx.lineWidth = 1;
+    const x0 = Math.min(g.back, g.mouth), x1 = Math.max(g.back, g.mouth);
+    for (let i = 0; i < 6; i++) line(x0, groundY - gh + i * gh / 6, x1, groundY - gh + 10 * S + i * (gh - 10 * S) / 6);
+  }
+
+  // ---- file picker (unchanged rules: the hit opens it at once; a refused call falls back to one click) ----
+  function openPicker() {
+    cont.classList.remove('on'); armed = false;
+    let opened = false; const mark = () => { opened = true; };
+    addEventListener('blur', mark, { once: true });
+    try { picker.click(); } catch (e) { removeEventListener('blur', mark); askToContinue(); return; }
+    setTimeout(() => { removeEventListener('blur', mark); if (!opened && document.hasFocus() && pickerBusy) askToContinue(); }, 600);
+    setTimeout(() => { if (pickerBusy && !armed) { pickerBusy = false; if ($('r-state').textContent.startsWith('goal')) say('ready'); } }, 8000);
+  }
+  function askToContinue() { armed = true; say('goal! Click anywhere in the box to open the picker'); cont.classList.add('on'); }
+  cont.addEventListener('click', () => { armed = false; cont.classList.remove('on'); picker.click(); });
+  $('open').addEventListener('click', () => picker.click());
+  function takeFiles(list) {
+    pickerBusy = false; cont.classList.remove('on');
+    const f = list && list[0]; if (!f) { say('ready'); return; }
+    say('queued ' + f.name + ' (' + (f.size / 1024).toFixed(1) + ' KB)'); announce('File queued: ' + f.name); confetti(goalR.mouth, groundY - gh * 0.5);
+  }
+  picker.addEventListener('change', () => { armed = false; takeFiles(picker.files); });
+  picker.addEventListener('cancel', () => { armed = false; pickerBusy = false; cont.classList.remove('on'); say('ready'); });
+  addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); picker.click(); } });
+  ['dragenter', 'dragover'].forEach((t) => zone.addEventListener(t, (e) => { e.preventDefault(); zone.classList.add('drop'); }));
+  ['dragleave', 'drop'].forEach((t) => zone.addEventListener(t, () => zone.classList.remove('drop')));
+  zone.addEventListener('drop', (e) => { e.preventDefault(); takeFiles(e.dataTransfer && e.dataTransfer.files); });
+  zone.addEventListener('pointerdown', (e) => { try { zone.focus({ preventScroll: true }); } catch (_) {} if (armed) { e.preventDefault(); armed = false; cont.classList.remove('on'); picker.click(); } });
+
+  // ---- keyboard (only while the box has focus) ----
+  const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+  function press(k, shift) {
+    if (k === 'ArrowUp') { if (shift) startSkill('up'); else { ctl.jumpBuf = 0.14; ctl.jumpHeld = true; } }
+    else if (k === 'ArrowDown') { if (shift) startSkill('down'); else ctl.slideBuf = 0.14; }
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') { if (shift) startSkill(k); }
+    else if (k === 'Space') { if (!ar.charging && !ar.slideT && ar.kickT === 0 && !ar.sk) { ar.charging = true; ar.chargeT = 0; say('charging the kick'); } }
+  }
+  zone.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Enter') { e.preventDefault(); picker.click(); return; }
+    if (e.key === 'Shift') { keys.add('Shift'); return; }
+    if (ARROWS.includes(e.key)) { e.preventDefault(); if (!e.repeat) { keys.add(e.key); press(e.key, e.shiftKey); } return; }
+    if (e.key === ' ') { e.preventDefault(); if (!e.repeat) press('Space'); }
+  });
+  zone.addEventListener('keyup', (e) => {
+    if (e.key === 'Shift') keys.delete('Shift');
+    if (ARROWS.includes(e.key)) { keys.delete(e.key); if (e.key === 'ArrowUp') ctl.jumpHeld = false; }
+    if (e.key === ' ') releaseKick();
+  });
+  const dropKeys = () => { keys.clear(); ctl.jumpHeld = false; ctl.jumpBuf = 0; ctl.slideBuf = 0; ar.charging = false; };
+  zone.addEventListener('blur', dropKeys); addEventListener('blur', dropKeys);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) dropKeys(); });
+
+  // ---- on-screen pad for touch devices (same inputs as the keys) ----
+  document.querySelectorAll('[data-pad]').forEach((b) => {
+    const k = b.dataset.pad, key = k === 'kick' ? 'Space' : k;
+    const down = (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) {} if (key === 'Space') press('Space'); else { keys.add(key); press(key, false); } b.classList.add('on'); };
+    const up = () => { b.classList.remove('on'); if (key === 'Space') releaseKick(); else { keys.delete(key); if (key === 'ArrowUp') ctl.jumpHeld = false; } };
+    b.addEventListener('pointerdown', down); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+  });
+
+  // ---- demo themes (approximate; the product reads its own tokens) ----
+  const THEMES = {
+    'pomegranate': { n: 'Pomegranate (real tokens)', s: 'dark', bg: '#210F13', panel: '#320B21', deep: '#490C19', fill: '#991E34', line: '#82545D', ink: '#B59D9F', on: '#ffffff' },
+    'tokyo-night': { n: 'Tokyo Night', s: 'dark', bg: '#1a1b26', panel: '#222335', deep: '#24283b', fill: '#7aa2f7', line: '#565f89', ink: '#a9b1d6', on: '#1a1b26' },
+    'catppuccin-mocha': { n: 'Catppuccin Mocha', s: 'dark', bg: '#1e1e2e', panel: '#181825', deep: '#313244', fill: '#cba6f7', line: '#6c7086', ink: '#a6adc8', on: '#1e1e2e' },
+    'catppuccin-latte': { n: 'Catppuccin Latte (light)', s: 'light', bg: '#eff1f5', panel: '#e6e9ef', deep: '#ccd0da', fill: '#8839ef', line: '#9ca0b0', ink: '#5c5f77', on: '#eff1f5' },
+    'gruvbox': { n: 'Gruvbox', s: 'dark', bg: '#282828', panel: '#1d2021', deep: '#3c3836', fill: '#d79921', line: '#7c6f64', ink: '#a89984', on: '#282828' },
+    'solarized': { n: 'Solarized', s: 'dark', bg: '#002b36', panel: '#073642', deep: '#0b3f4c', fill: '#268bd2', line: '#586e75', ink: '#93a1a1', on: '#002b36' },
+    'nord': { n: 'Nord', s: 'dark', bg: '#2e3440', panel: '#3b4252', deep: '#434c5e', fill: '#88c0d0', line: '#4c566a', ink: '#d8dee9', on: '#2e3440' },
+    'dracula': { n: 'Dracula', s: 'dark', bg: '#282a36', panel: '#21222c', deep: '#44475a', fill: '#bd93f9', line: '#6272a4', ink: '#c9cbd6', on: '#282a36' }
+  };
+  const sel = $('t-theme');
+  Object.keys(THEMES).forEach((k) => { const o = document.createElement('option'); o.value = k; o.textContent = THEMES[k].n; sel.appendChild(o); });
+  function setTheme(k) { const t = THEMES[k]; if (!t) return; const st = rootEl.style;
+    st.setProperty('--bg', t.bg); st.setProperty('--panel', t.panel); st.setProperty('--deep', t.deep); st.setProperty('--fill', t.fill); st.setProperty('--line', t.line); st.setProperty('--ink', t.ink); st.setProperty('--on-fill', t.on); st.colorScheme = t.s; sel.value = k; readTokens(); }
+  sel.addEventListener('change', () => setTheme(sel.value));
+
+  let last = performance.now();
+  function frame(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!frozen) update(dt); draw(); requestAnimationFrame(frame); }
+  new ResizeObserver(resize).observe(box); resize();
+  window.__football = {
+    state: () => { const p = poseOf(); return { x: ar.x, y: ar.y, vx: ar.vx, face: ar.face, sliding: ar.slideT > 0, skill: ar.sk && ar.sk.type, charging: ar.charging, hipY: groundY + ar.y - p.hipH * S, reachPx: REACH * S, minX, maxX, W, H, S, groundY, jumpH, bodyH: BODY_H * S, rot: p.rot, fx: p.fx }; },
+    ball: () => ({ x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy, inGoal: ball.inGoal, r: rr, floor: groundY - rr }),
+    stats: () => ({ goals, kicks }), setBall: (x, y, vx, vy) => { ball.x = x; ball.y = y; ball.vx = vx || 0; ball.vy = vy || 0; ball.inGoal = 0; ball.fade = 1; },
+    setPlayer: (x, face) => { ar.x = clamp(x, minX, maxX); if (face) ar.face = face; }, resetBall: () => placeBall(), setTheme, readTokens,
+    freeze: (on) => { frozen = !!on; }, pin: (on) => { pinned = !!on; }, pose: (kind, u, c) => { ar.dbg = kind ? { kind, u, c } : null; }
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+
+<script>
+/* ===== Bulk import wizard (prototype: network and conversion are mocked, flow and UI are the spec) ===== */
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const imp = $('imp'), url = $('url'), form = $('linkform'), say = (t) => { $('r-state').textContent = t; };
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'untitled';
+  const MOCK = [
+    ['Why I stopped using hosted blogging platforms', '2026-10-30', 1180, 3, ['blogging', 'indie web']],
+    ['Rebuilding my blog (Part 1): picking a stack', '2026-09-12', 1420, 2, ['astro', 'blogging']],
+    ['Rebuilding my blog (Part 2): themes without a framework', '2026-09-19', 1660, 5, ['astro', 'css']],
+    ['Rebuilding my blog (Part 3): shipping static', '2026-09-27', 1310, 1, ['astro', 'deploy']],
+    ['A tiny football game in a canvas', '2026-08-21', 2100, 6, ['canvas', 'games']],
+    ['Consolas is a fine default font', '2026-08-02', 640, 0, ['fonts', 'design']],
+    ['Notes from the SIH hackathon', '2026-07-15', 1500, 4, ['hackathon']],
+    ['Terminal themes, ranked', '2026-06-30', 900, 7, ['themes', 'design']],
+    ['What I learned running a bootcamp', '2026-06-04', 2750, 2, ['teaching']],
+    ['Rebuilding my blog (Part 4): listen mode', '2026-10-09', 1900, 2, ['audio', 'astro']],
+    ['Keyboard-first UI', '2026-05-19', 780, 0, ['a11y']],
+    ['Hello, world', '2026-04-01', 120, 0, ['meta']]
+  ];
+  let st = null, timers = [];
+  const clearT = () => { timers.forEach(clearTimeout); timers = []; };
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  const steps = (cur) => '<div class="steps">' + ['Source', 'Discover', 'Review', 'Import'].map((n, i) => '<b class="' + (i === cur ? 'cur' : i < cur ? 'done' : '') + '">' + (i + 1) + ' ' + n + '</b>').join('') + '</div>';
+  const kind = (u) => /medium\.com|^@/.test(u) ? 'medium' : /\.(xml|rss|atom)(\?|$)|\/feed\/?$/.test(u) ? 'feed' : /sitemap/.test(u) ? 'sitemap' : 'site';
+  function valid(u) { try { const x = new URL(u); return /^https?:$/.test(x.protocol) && !/^(localhost|127\.|10\.|192\.168\.)/.test(x.hostname); } catch (_) { return false; } }
+
+  function start(source, label, k) {
+    clearT(); imp.classList.add('on'); say('discovering posts');
+    st = { source, label, k, posts: [], sel: 0 };
+    imp.innerHTML = steps(1) + '<div class="bar"><i id="bar"></i></div><div class="found" id="found">Contacting <b>' + esc(label) + '</b>...</div><div id="note"></div><p><button class="btn" id="cancel" type="button">[ Cancel ]</button></p>';
+    $('cancel').onclick = () => { clearT(); imp.classList.remove('on'); say('import cancelled'); };
+    const total = k === 'medium' ? 10 : MOCK.length;
+    const list = MOCK.slice(0, k === 'medium' ? 10 : MOCK.length);
+    if (k === 'medium') $('note').innerHTML = '<div class="warn">Medium only shares the latest 10 posts of a profile publicly. For your full archive, request "Download your information" in Medium settings and use <b>[ Medium export ZIP ]</b>. Posts found here can still be imported now.</div>';
+    list.forEach((p, i) => later(() => {
+      st.posts.push(mk(p, i)); $('bar').style.width = Math.round((i + 1) / total * 100) + '%';
+      $('found').innerHTML = 'Found <b>' + (i + 1) + '</b> post' + (i ? 's' : '') + (i === total - 1 ? '. Preparing review...' : '...');
+    }, 250 + i * 160));
+    later(review, 400 + total * 160);
+  }
+  function mk(p, i) {
+    const m = p[0].match(/^(.*?)\s*\(Part (\d+)\)/i);
+    return { id: i, title: p[0], date: p[1], words: p[2], imgs: p[3], tags: p[4], on: true, track: 'standalone', series: '', part: '', file: slug(p[0]) + '.md', sug: m ? { name: m[1].trim().replace(/:$/, ''), part: +m[2] } : null, dup: /hello, world/i.test(p[0]), status: '' };
+  }
+  const groups = () => { const g = {}; st.posts.forEach((p) => { if (p.sug && p.track === 'standalone') (g[p.sug.name] = g[p.sug.name] || []).push(p); }); return g; };
+
+  function review() {
+    say('review ' + st.posts.length + ' posts');
+    imp.innerHTML = steps(2) + '<div class="rv"><div><div class="tb" id="tb"></div><div id="sug"></div><div class="rows" id="rows" role="list"></div></div><div><div class="pvp" id="pv" aria-live="polite"><p>Select <b>Preview</b> on any post.</p></div></div></div><div class="foot2" id="foot"></div>';
+    draw();
+  }
+  function draw() {
+    const n = st.posts.filter((p) => p.on).length, ser = new Set(st.posts.filter((p) => p.on && p.track === 'series').map((p) => p.series)).size;
+    $('tb').innerHTML = '<label><input type="checkbox" id="all" ' + (n === st.posts.length ? 'checked' : '') + '> Select all</label><span><b>' + n + '</b> of ' + st.posts.length + ' selected</span><span>' + ser + ' series</span><button class="btn" type="button" id="alls">[ All standalone ]</button>';
+    $('all').onchange = (e) => { st.posts.forEach((p) => { p.on = e.target.checked; }); draw(); };
+    $('alls').onclick = () => { st.posts.forEach((p) => { p.track = 'standalone'; }); draw(); };
+    const g = groups(), sug = Object.entries(g).filter(([, a]) => a.length > 1);
+    $('sug').innerHTML = sug.map(([k, a]) => '<div class="sug">Looks like a series: <b>' + esc(k) + '</b> (' + a.length + ' posts, parts ' + a.map((p) => p.sug.part).sort().join(', ') + ') <button class="btn" type="button" data-g="' + esc(k) + '">[ Group as series ]</button></div>').join('');
+    $('sug').querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { st.posts.forEach((p) => { if (p.sug && p.sug.name === b.dataset.g) { p.track = 'series'; p.series = p.sug.name; p.part = p.sug.part; } }); draw(); }; });
+    const rows = $('rows'); rows.textContent = '';
+    st.posts.forEach((p) => {
+      const d = document.createElement('div'); d.className = 'rw' + (p.on ? '' : ' off') + (st.sel === p.id ? ' sel' : '') + (p.track === 'series' ? ' isser' : ''); d.setAttribute('role', 'listitem');
+      d.innerHTML = '<input type="checkbox" aria-label="Import this post" ' + (p.on ? 'checked' : '') + '><input class="ti" type="text" aria-label="Title" value="' + esc(p.title) + '">' +
+        '<div class="m"><span>' + p.date + '</span><span>' + p.words + ' words</span><span>' + p.imgs + ' images</span><select aria-label="Track"><option value="standalone"' + (p.track === 'standalone' ? ' selected' : '') + '>Standalone</option><option value="series"' + (p.track === 'series' ? ' selected' : '') + '>Series entry</option></select>' +
+        (p.dup ? '<span class="bad">file exists, will be renamed</span>' : '') + '<button class="btn pv" type="button">[ Preview ]</button></div>' +
+        '<div class="ser"><input type="text" list="sl" placeholder="Series name" aria-label="Series name" value="' + esc(p.series) + '"> part <input type="number" min="1" style="width:56px" aria-label="Part" value="' + esc(p.part) + '"></div>';
+      const [cb, ti, , , , ] = [d.children[0], d.children[1]];
+      cb.onchange = () => { p.on = cb.checked; draw(); };
+      ti.oninput = () => { p.title = ti.value; p.file = slug(p.title) + '.md'; foot(); };
+      const sel = d.querySelector('select'); sel.onchange = () => { p.track = sel.value; draw(); };
+      const [sn, pt] = d.querySelectorAll('.ser input'); sn.oninput = () => { p.series = sn.value; foot(); }; pt.oninput = () => { p.part = pt.value; };
+      d.querySelector('.pv').onclick = () => { st.sel = p.id; preview(p); rows.querySelectorAll('.rw').forEach((r) => r.classList.remove('sel')); d.classList.add('sel'); };
+      rows.append(d);
+    });
+    if (!$('sl')) { const dl = document.createElement('datalist'); dl.id = 'sl'; dl.innerHTML = '<option value="Rebuilding the blog">'; imp.append(dl); }
+    foot();
+  }
+  function preview(p) {
+    $('pv').innerHTML = '<h3>' + esc(p.title) + '</h3><div class="d">' + p.date + ' · ' + p.words + ' words · ' + p.imgs + ' images · ' + p.tags.map(esc).join(', ') + '</div><p>This is where the converted Markdown renders with the active theme, the same renderer as the editor preview. Headings, code blocks, lists and links are kept; platform widgets (claps, follow boxes, newsletter popups) are stripped.</p>' + (p.imgs ? '<div class="img">image 1 of ' + p.imgs + ' will be saved to the repo</div>' : '') + '<p>The author can open any post in the full editor before importing, using the existing split editor.</p>';
+  }
+  function foot() {
+    const n = st.posts.filter((p) => p.on).length;
+    const miss = st.posts.some((p) => p.on && p.track === 'series' && !p.series.trim());
+    $('foot').innerHTML = '<label><input type="checkbox" id="own"> I wrote these posts, or I have the right to republish them.</label><label><input type="checkbox" id="dl" checked> Download images into the repo (recommended)</label><label><input type="checkbox" id="dr" checked> Import as drafts so I can review each before publishing</label><div class="path">Files land in <b>Blogs/standalone/</b> and <b>Blogs/series/&lt;name&gt;/</b>. Existing files are never overwritten.' + (miss ? ' <span class="bad">A series entry has no series name.</span>' : '') + '</div><div><button class="btn pri" id="go" type="button" disabled>[ Import ' + n + ' posts ]</button> <button class="btn" id="back" type="button">[ Start over ]</button></div>';
+    const upd = () => { $('go').disabled = !($('own').checked && n && !miss); };
+    $('own').onchange = upd; upd();
+    $('go').onclick = run; $('back').onclick = () => { imp.classList.remove('on'); say('ready'); };
+  }
+  function run() {
+    const list = st.posts.filter((p) => p.on); say('importing ' + list.length + ' posts');
+    imp.innerHTML = steps(3) + '<div class="bar"><i id="bar"></i></div><div class="found" id="found"></div><div class="rows" id="rows"></div>';
+    const rows = $('rows');
+    list.forEach((p) => { const d = document.createElement('div'); d.className = 'rw'; d.innerHTML = '<span class="st" id="s' + p.id + '">..</span><div><b>' + esc(p.title) + '</b><div class="m">' + (p.track === 'series' ? 'Blogs/series/' + esc(p.series) + '/' : 'Blogs/standalone/') + esc(p.file) + '</div></div>'; rows.append(d); });
+    list.forEach((p, i) => later(() => { $('s' + p.id).textContent = 'ok'; $('bar').style.width = Math.round((i + 1) / list.length * 100) + '%'; $('found').innerHTML = 'Imported <b>' + (i + 1) + '</b> of ' + list.length; }, 200 + i * 220));
+    later(() => {
+      say('import finished');
+      const sr = new Set(list.filter((p) => p.track === 'series').map((p) => p.series)).size;
+      imp.innerHTML = steps(4) + '<div class="sum"><h3>Imported ' + list.length + ' posts</h3><p>' + (list.length - list.filter((p) => p.track === 'series').length) + ' standalone, ' + list.filter((p) => p.track === 'series').length + ' in ' + sr + ' series. ' + st.posts.reduce((a, p) => a + (p.on ? p.imgs : 0), 0) + ' images saved. All created as drafts.</p><p><button class="btn pri" type="button">[ Open Post Management ]</button> <button class="btn" type="button" id="undo">[ Undo this import ]</button> <button class="btn" type="button" id="again">[ Import more ]</button></p></div>';
+      $('undo').onclick = () => { imp.classList.remove('on'); say('import undone, files moved to trash'); };
+      $('again').onclick = () => { imp.classList.remove('on'); url.focus(); };
+    }, 400 + list.length * 220);
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    let v = url.value.trim(); if (/^@/.test(v)) v = 'https://medium.com/' + v;
+    if (!v) { say('paste a link first'); url.focus(); return; }
+    if (!/^https?:/.test(v)) v = 'https://' + v;
+    if (!valid(v)) { say('that link is not allowed (private or invalid address)'); url.focus(); return; }
+    start(v, new URL(v).hostname, kind(v));
+  });
+  $('zipbtn').onclick = () => $('zip').click();
+  $('zip').onchange = (e) => { const f = e.target.files[0]; if (f) start(f, f.name, 'zip'); };
+  document.addEventListener('football:import-goal', () => {
+    form.classList.add('pulse'); setTimeout(() => form.classList.remove('pulse'), 1600);
+    url.focus({ preventScroll: false });
+    if (url.value.trim()) form.requestSubmit(); else say('link board hit. Paste your blog or Medium link, then press Enter');
+  });
+  window.__import = { state: () => st, start };
+})();
+</script>
+
+<script>document.getElementById('t-pad').addEventListener('change',e=>document.getElementById('pad').classList.toggle('force',e.target.checked));</script>
+</body>
+</html>

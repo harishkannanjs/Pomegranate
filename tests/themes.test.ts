@@ -50,12 +50,12 @@ describe('Theme Pack Architecture', () => {
 
   it('has exact hex values for dark and light modes matching specs', () => {
     // Pomegranate check
-    expect(themePacks.pomegranate.tokens.dark.read['text-primary']).toBe('#B59D9F');
-    expect(themePacks.pomegranate.tokens.light.read['text-primary']).toBe('#210F13');
-    expect(themePacks.pomegranate.tokens.dark.read['accent-fill']).toBe('#991E34');
-    expect(themePacks.pomegranate.tokens.light.read['accent-fill']).toBe('#991E34');
-    expect(themePacks.pomegranate.tokens.dark.read['text-secondary']).toBe('#B59D9FBF');
-    expect(themePacks.pomegranate.tokens.dark.read['text-tertiary']).toBe('#B59D9F80');
+    expect(themePacks.pomegranate.tokens.dark.read['text-primary']).toBe('#F5E6E8');
+    expect(themePacks.pomegranate.tokens.light.read['text-primary']).toBe('#17060A');
+    expect(themePacks.pomegranate.tokens.dark.read['accent-fill']).toBe('#A3162C');
+    expect(themePacks.pomegranate.tokens.light.read['accent-fill']).toBe('#A3162C');
+    expect(themePacks.pomegranate.tokens.dark.read['text-secondary']).toBe('#C9A0A8');
+    expect(themePacks.pomegranate.tokens.dark.read['text-tertiary']).toBe('#8C5A65');
 
     // All themes have accent-fill defined
     for (const theme of getAllThemes()) {
@@ -93,6 +93,7 @@ describe('Theme Pack Architecture', () => {
   });
 
   it('getTheme helper retrieves theme or falls back to default', () => {
+    expect(DEFAULT_THEME_ID).toBe('pomegranate');
     expect(getTheme('dracula').id).toBe('dracula');
     expect(getTheme('blogly').id).toBe('pomegranate');
     expect(getTheme('non-existent').id).toBe(DEFAULT_THEME_ID);

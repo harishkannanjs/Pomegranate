@@ -1,4 +1,6 @@
 ---
+import fs from 'node:fs';
+import path from 'node:path';
 import { getCollection, render } from 'astro:content';
 import BlogPostLayout from '@/layouts/BlogPostLayout.astro';
 import Spoiler from '@/components/Spoiler.astro';
@@ -6,25 +8,109 @@ import Mermaid from '@/components/Mermaid.astro';
 import Asciinema from '@/components/Asciinema.astro';
 import Sidenote from '@/components/Sidenote.astro';
 import Footnotes from '@/components/Footnotes.astro';
+import { getRedirects } from '@/lib/posts/redirects';
+import { siteConfig } from '@/site.config';
+import { isSectionEnabled } from '@/lib/config';
+import { slug as githubSlug } from 'github-slugger';
+import { toSlug } from '@/lib/posts/reader';
 
 export async function getStaticPaths() {
   const isProd = import.meta.env.PROD;
-  const posts = await getCollection('blog', ({ data }) => {
+  const rawPosts = await getCollection('blog', ({ data }) => {
     // Strictly exclude drafts in production builds per brief
     return isProd ? !data.draft : true;
   });
 
-  posts.sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime());
+  const posts = isProd
+    ? rawPosts
+    : rawPosts.filter((p) => {
+        if (!p.filePath) return true;
+        return fs.existsSync(path.resolve(process.cwd(), p.filePath));
+      });
+
+  if (!isProd) {
+    try {
+      const dataStorePath = path.resolve(process.cwd(), '.astro', 'data-store.json');
+      if (fs.existsSync(dataStorePath)) {
+        const devalue = await import('devalue');
+        const raw = await fs.promises.readFile(dataStorePath, 'utf-8');
+        const json = JSON.parse(raw);
+        const map = devalue.unflatten(json);
+        const blogMap = map?.get('blog');
+        if (blogMap) {
+          const knownIds = new Set(posts.map((p) => p.id));
+          for (const [id, rawEntry] of blogMap.entries()) {
+            if (!knownIds.has(id)) {
+              if (rawEntry.filePath && fs.existsSync(path.resolve(process.cwd(), rawEntry.filePath))) {
+                posts.push({
+                  ...rawEntry,
+                  collection: 'blog',
+                });
+                knownIds.add(id);
+              }
+            }
+          }
+        }
+      }
+
+      // Read directly from disk to capture newly uploaded or edited blogs before Content Layer store syncs
+      const { readAllPosts } = await import('@/lib/posts/reader');
+      const diskPosts = readAllPosts();
+      const knownSlugs = new Set(posts.map((p) => p.id.replace(/\.(md|mdx)$/, '')));
+      for (const dp of diskPosts) {
+        const cleanId = dp.id.replace(/\.(md|mdx)$/, '');
+        if (!knownSlugs.has(cleanId)) {
+          posts.push({
+            id: dp.id,
+            body: dp.body,
+            collection: 'blog',
+            data: {
+              title: dp.title,
+              description: dp.description,
+              pubDate: dp.pubDate,
+              updatedDate: dp.updatedDate,
+              tags: dp.tags,
+              draft: dp.draft,
+              heroImage: dp.heroImage,
+              series: dp.series,
+              seriesPart: dp.seriesPart,
+              seriesTotal: dp.seriesTotal,
+              words: dp.wordCount,
+              changelog: dp.changelog,
+            },
+            filePath: dp.filePath,
+          } as any);
+          knownSlugs.add(cleanId);
+        }
+      }
+    } catch {}
+  }
+
+  posts.sort((a, b) => {
+    const timeA = a.data.pubDate instanceof Date ? a.data.pubDate.getTime() : new Date(a.data.pubDate).getTime();
+    const timeB = b.data.pubDate instanceof Date ? b.data.pubDate.getTime() : new Date(b.data.pubDate).getTime();
+    return (timeB || 0) - (timeA || 0);
+  });
+
+  const standaloneOn = isSectionEnabled(siteConfig, 'standalone');
+  const seriesOn = isSectionEnabled(siteConfig, 'series');
+
+  const visiblePosts = posts.filter((p) => {
+    const isSeries = Boolean(p.data.series);
+    if (isSeries && !seriesOn) return false;
+    if (!isSeries && !standaloneOn) return false;
+    return true;
+  });
 
   const paths: {
     params: { slug: string };
-    props: { post: (typeof posts)[0]; allPosts: typeof posts; prevPost: (typeof posts)[0] | null; nextPost: (typeof posts)[0] | null };
+    props: { post: (typeof visiblePosts)[0]; allPosts: typeof visiblePosts; prevPost: (typeof visiblePosts)[0] | null; nextPost: (typeof visiblePosts)[0] | null };
   }[] = [];
   const registered = new Set<string>();
 
-  posts.forEach((post, index) => {
-    const prevPost = index < posts.length - 1 ? posts[index + 1] : null;
-    const nextPost = index > 0 ? posts[index - 1] : null;
+  visiblePosts.forEach((post, index) => {
+    const prevPost = index < visiblePosts.length - 1 ? visiblePosts[index + 1] : null;
+    const nextPost = index > 0 ? visiblePosts[index - 1] : null;
 
     const addRoute = (candidate?: string | null) => {
       if (!candidate) return;
@@ -35,7 +121,7 @@ export async function getStaticPaths() {
         registered.add(normalized);
         paths.push({
           params: { slug: normalized },
-          props: { post, allPosts: posts, prevPost, nextPost },
+          props: { post, allPosts: visiblePosts, prevPost, nextPost },
         });
       }
 
@@ -44,7 +130,7 @@ export async function getStaticPaths() {
         registered.add(lower);
         paths.push({
           params: { slug: lower },
-          props: { post, allPosts: posts, prevPost, nextPost },
+          props: { post, allPosts: visiblePosts, prevPost, nextPost },
         });
       }
     };
@@ -66,24 +152,142 @@ export async function getStaticPaths() {
     }
 
     // 4. Raw file path aliases (e.g. standalone/clipt-README, clipt-README)
+    let rawRel = '';
+    let rawLeaf = leaf;
     if (post.filePath) {
-      const rawRel = post.filePath
+      rawRel = post.filePath
         .replace(/\\/g, '/')
         .replace(/^(?:.*\/)?blogs\//i, '')
         .replace(/\.(md|mdx)$/i, '');
       addRoute(rawRel);
-      const rawLeaf = rawRel.split('/').pop();
-      if (rawLeaf) {
-        addRoute(rawLeaf);
+      const rl = rawRel.split('/').pop();
+      if (rl) {
+        addRoute(rl);
+        rawLeaf = rl;
+      }
+    }
+
+    // 5. GitHub Slugger aliases (strips dots/punctuation, matches /api/upload-blog generated links)
+    const ghLeaf = githubSlug(leaf);
+    const ghRawLeaf = githubSlug(rawLeaf);
+    const ghCleanLeaf = cleanLeaf ? githubSlug(cleanLeaf) : '';
+    addRoute(ghLeaf);
+    addRoute(ghRawLeaf);
+    if (ghCleanLeaf) addRoute(ghCleanLeaf);
+
+    // 6. Hyphenated toSlug aliases (replaces dots/punctuation with -)
+    const toLeaf = toSlug(leaf);
+    const toRawLeaf = toSlug(rawLeaf);
+    const toCleanLeaf = cleanLeaf ? toSlug(cleanLeaf) : '';
+    addRoute(toLeaf);
+    addRoute(toRawLeaf);
+    if (toCleanLeaf) addRoute(toCleanLeaf);
+
+    // 7. Track-specific routing
+    const isSeries = Boolean(post.data.series);
+    if (!isSeries) {
+      // Standalone track: register both with standalone/ prefix and without
+      const standalonePrefixes = [
+        leaf,
+        rawLeaf,
+        cleanLeaf,
+        ghLeaf,
+        ghRawLeaf,
+        ghCleanLeaf,
+        toLeaf,
+        toRawLeaf,
+        toCleanLeaf,
+      ];
+      for (const seg of standalonePrefixes) {
+        if (seg) {
+          addRoute(`standalone/${seg}`);
+          addRoute(seg);
+        }
+      }
+    } else {
+      // Series track: register series/<seriesSlug>/<partSlug>
+      const seriesTitle = String(post.data.series || '');
+      const seriesFolder = parts.length > 2 ? parts[1] : (rawRel.split('/')[1] || seriesTitle);
+      const seriesVariants = [
+        seriesFolder,
+        seriesTitle,
+        githubSlug(seriesFolder),
+        githubSlug(seriesTitle),
+        toSlug(seriesFolder),
+        toSlug(seriesTitle),
+      ];
+      const partVariants = [
+        leaf,
+        rawLeaf,
+        cleanLeaf,
+        ghLeaf,
+        ghRawLeaf,
+        ghCleanLeaf,
+        toLeaf,
+        toRawLeaf,
+        toCleanLeaf,
+      ];
+      for (const s of seriesVariants) {
+        for (const p of partVariants) {
+          if (s && p) {
+            addRoute(`series/${s}/${p}`);
+          }
+        }
       }
     }
   });
+
+  // Register committed redirects for renamed/moved posts
+  const redirects = getRedirects();
+  for (const [from, to] of Object.entries(redirects)) {
+    const cleanFrom = from.replace(/^\/blog\//, '').replace(/^\/+|\/+$/g, '');
+    const cleanTo = to.replace(/^\/blog\//, '').replace(/^\/+|\/+$/g, '');
+    const targetPost = visiblePosts.find((p) => {
+      const fullSlug = p.id.replace(/\.(md|mdx)$/, '');
+      return fullSlug === cleanTo || fullSlug.endsWith(`/${cleanTo}`);
+    });
+    if (targetPost) {
+      const targetIndex = visiblePosts.indexOf(targetPost);
+      const prevPost = targetIndex < visiblePosts.length - 1 ? visiblePosts[targetIndex + 1] : null;
+      const nextPost = targetIndex > 0 ? visiblePosts[targetIndex - 1] : null;
+      if (!registered.has(cleanFrom)) {
+        registered.add(cleanFrom);
+        paths.push({
+          params: { slug: cleanFrom },
+          props: { post: targetPost, allPosts: visiblePosts, prevPost, nextPost },
+        });
+      }
+    }
+  }
 
   return paths;
 }
 
 const { post, allPosts, prevPost, nextPost } = Astro.props;
-const { Content, headings } = await render(post);
+
+let Content: any = null;
+let headings: { depth: number; slug: string; text: string }[] = [];
+let fallbackHtml = '';
+
+try {
+  const rendered = await render(post);
+  Content = rendered.Content;
+  headings = rendered.headings || [];
+} catch (renderErr) {
+  try {
+    const { createMarkdownProcessor } = await import('@astrojs/markdown-remark');
+    const processor = await createMarkdownProcessor();
+    const result = await processor.render(post.body || '');
+    fallbackHtml = result.code;
+    headings = (result.metadata?.headings || []).map((h: any) => ({
+      depth: h.depth,
+      slug: h.slug,
+      text: h.text,
+    }));
+  } catch {
+    fallbackHtml = post.body || '';
+  }
+}
 ---
 
 <BlogPostLayout
@@ -93,13 +297,17 @@ const { Content, headings } = await render(post);
   prevPost={prevPost}
   nextPost={nextPost}
 >
-  <Content
-    components={{
-      Spoiler,
-      Mermaid,
-      Asciinema,
-      Sidenote,
-      Footnotes,
-    }}
-  />
+  {Content ? (
+    <Content
+      components={{
+        Spoiler,
+        Mermaid,
+        Asciinema,
+        Sidenote,
+        Footnotes,
+      }}
+    />
+  ) : (
+    <Fragment set:html={fallbackHtml} />
+  )}
 </BlogPostLayout>

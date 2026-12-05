@@ -4,43 +4,35 @@ import BaseLayout from '@/layouts/BaseLayout.astro';
 import PostCard from '@/components/PostCard.astro';
 import TagBadge from '@/components/TagBadge.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
-import { getReadingTime } from '@/lib/reading-time';
+import { getBlogTelemetry } from '@/lib/telemetry';
+import {
+  isSectionEnabled,
+  isSocialEnabled,
+  formatSocialUrl,
+} from '@/lib/config';
 
-// Fetch all published posts from repository
-const userPosts = await getCollection('blog', ({ data }) => !data.draft);
-userPosts.sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime());
+// Fetch all posts and derive canonical repository telemetry
+const rawPosts = await getCollection('blog');
+const isStandaloneOn = isSectionEnabled(siteConfig, 'standalone');
+const isSeriesOn = isSectionEnabled(siteConfig, 'series');
 
-// Compute user's blog stats directly from published articles
-const totalPosts = userPosts.length;
-const totalWords = userPosts.reduce((acc, post) => acc + (post.data.words || getReadingTime(post.body || '').words), 0);
-
-// Author's blog series
-const seriesMap = new Map<string, { total: number; posts: typeof userPosts }>();
-userPosts.forEach((post) => {
-  if (post.data.series) {
-    if (!seriesMap.has(post.data.series)) {
-      seriesMap.set(post.data.series, { total: post.data.seriesTotal || 0, posts: [] });
-    }
-    const current = seriesMap.get(post.data.series)!;
-    if (post.data.seriesTotal && post.data.seriesTotal > current.total) {
-      current.total = post.data.seriesTotal;
-    }
-    current.posts.push(post);
-  }
+const allPosts = rawPosts.filter((p) => {
+  const isSeries = Boolean(p.data.series);
+  if (isSeries && !isSeriesOn) return false;
+  if (!isSeries && !isStandaloneOn) return false;
+  return true;
 });
 
-// Author's topics/tags with counts
-const tagCounts: Record<string, number> = {};
-userPosts.forEach((post) => {
-  (post.data.tags || []).forEach((tag) => {
-    tagCounts[tag] = (tagCounts[tag] || 0) + 1;
-  });
-});
-const authorTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+const {
+  totalPosts,
+  publishedPosts: userPosts,
+  formattedWords,
+  seriesMap,
+  authorTags,
+} = getBlogTelemetry(allPosts);
 ---
-
 <BaseLayout title={`About - ${siteConfig.author}`} activePath="/about">
-  <div class="max-w-[760px] mx-auto px-4 md:px-8 py-8 font-mono space-y-10">
+  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 font-mono space-y-8">
     <!-- Public Profile Context -->
     <section class="flex flex-col space-y-3">
       <div class="flex items-center gap-2 text-read-accent text-[13px]">
@@ -53,12 +45,13 @@ const authorTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
     </section>
 
     <!-- Profile Header Block -->
-    <section class="flex flex-col sm:flex-row gap-6 items-start p-5 bg-read-bg-surface border border-read-border rounded-[2px]">
+    <section class="relative flex flex-col sm:flex-row gap-6 items-start p-5 sm:p-6 bg-read-bg-surface border border-read-border rounded-xl">
+
       <!-- Avatar / Logo Container -->
       <div class="relative shrink-0" id="profile-avatar-wrapper">
         <div
           id="profile-avatar-box"
-          class="w-[100px] h-[100px] bg-read-bg-base border border-read-border relative overflow-hidden select-none flex flex-col items-center justify-center rounded-[2px]"
+          class="w-[100px] h-[100px] bg-read-bg-base border border-read-border relative overflow-hidden select-none flex flex-col items-center justify-center rounded-lg"
         >
           <img
             id="profile-avatar-img"
@@ -94,144 +87,246 @@ const authorTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
           {siteConfig.description || 'No description provided yet.'}
         </p>
 
-        <div class="flex flex-wrap items-center gap-3 pt-1 text-[12px]">
-          {siteConfig.githubUrl && (
+        <div class="flex flex-wrap items-center gap-2 pt-1 text-[12px]">
+          {isSocialEnabled(siteConfig, 'github') && (
             <a
-              href={siteConfig.githubUrl}
+              href={formatSocialUrl('github', siteConfig.home?.social?.github?.value || siteConfig.githubUrl || '')}
               target="_blank"
               rel="noopener noreferrer"
-              class="text-read-text-primary hover:text-read-accent hover:underline underline-offset-4 transition-colors flex items-center gap-1 font-medium"
+              class="text-read-text-primary hover:text-read-accent transition-colors inline-flex items-center group p-1"
+              data-profile-github
+              title="GitHub"
+              aria-label="GitHub Profile"
             >
-              <span>GitHub: {siteConfig.handle}</span>
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
+                <path d="M9 18c-4.51 2-5-2-7-2" />
+              </svg>
             </a>
           )}
-          {siteConfig.twitterUrl && (
-            <>
-              <span class="text-read-text-tertiary">·</span>
-              <a
-                href={siteConfig.twitterUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-read-text-primary hover:text-read-accent hover:underline underline-offset-4 transition-colors flex items-center gap-1 font-medium"
-              >
-                <span>Twitter: {siteConfig.twitterHandle}</span>
-              </a>
-            </>
+          {isSocialEnabled(siteConfig, 'twitter') && (
+            <a
+              href={formatSocialUrl('twitter', siteConfig.home?.social?.twitter?.value || siteConfig.twitterUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-read-text-primary hover:text-read-accent transition-colors inline-flex items-center group p-1"
+              data-profile-twitter
+              title="X / Twitter"
+              aria-label="X / Twitter Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+              </svg>
+            </a>
           )}
-          {siteConfig.email && (
-            <>
-              <span class="text-read-text-tertiary">·</span>
-              <a
-                href={`mailto:${siteConfig.email}`}
-                class="text-read-text-primary hover:text-read-accent hover:underline underline-offset-4 transition-colors flex items-center gap-1 font-medium"
-              >
-                <span>{siteConfig.email}</span>
-              </a>
-            </>
+          {isSocialEnabled(siteConfig, 'instagram') && (
+            <a
+              href={formatSocialUrl('instagram', siteConfig.home?.social?.instagram?.value || siteConfig.instagramUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-read-text-primary hover:text-read-accent transition-colors inline-flex items-center group p-1"
+              data-profile-instagram
+              title="Instagram"
+              aria-label="Instagram Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+              </svg>
+            </a>
           )}
-          <span class="text-read-text-tertiary">·</span>
+          {isSocialEnabled(siteConfig, 'facebook') && (
+            <a
+              href={formatSocialUrl('facebook', siteConfig.home?.social?.facebook?.value || siteConfig.facebookUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-read-text-primary hover:text-read-accent transition-colors inline-flex items-center group p-1"
+              data-profile-facebook
+              title="Facebook"
+              aria-label="Facebook Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'linkedin') && (
+            <a
+              href={formatSocialUrl('linkedin', siteConfig.home?.social?.linkedin?.value || siteConfig.linkedinUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-read-text-primary hover:text-read-accent transition-colors inline-flex items-center group p-1"
+              data-profile-linkedin
+              title="LinkedIn"
+              aria-label="LinkedIn Profile"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
+                <rect width="4" height="12" x="2" y="9" />
+                <circle cx="4" cy="4" r="2" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'youtube') && (
+            <a
+              href={formatSocialUrl('youtube', siteConfig.home?.social?.youtube?.value || siteConfig.youtubeUrl || '')}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-read-text-primary hover:text-read-accent transition-colors inline-flex items-center group p-1"
+              data-profile-youtube
+              title="YouTube"
+              aria-label="YouTube Channel"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+              </svg>
+            </a>
+          )}
+          {isSocialEnabled(siteConfig, 'email') && (
+            <a
+              href={formatSocialUrl('email', siteConfig.home?.social?.email?.value || siteConfig.email || '')}
+              class="text-read-text-primary hover:text-read-accent transition-colors inline-flex items-center group p-1"
+              data-profile-email
+              title="Email"
+              aria-label="Email Author"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+                <rect width="20" height="16" x="2" y="4" rx="2" />
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+              </svg>
+            </a>
+          )}
           <a
             href={getRelativePath('/feed.xml')}
-            class="text-read-accent hover:underline underline-offset-4 transition-colors flex items-center gap-1 font-medium"
+            class="text-read-accent hover:opacity-80 transition-opacity inline-flex items-center font-medium group p-1"
+            title="RSS Feed"
+            aria-label="RSS Feed"
           >
-            <span>RSS Feed</span>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 transition-transform group-hover:scale-110" aria-hidden="true">
+              <path d="M4 11a9 9 0 0 1 9 9" />
+              <path d="M4 4a16 16 0 0 1 16 16" />
+              <circle cx="5" cy="19" r="1" />
+            </svg>
           </a>
         </div>
       </div>
     </section>
 
-    <!-- Blog Telemetry & Activity Stats -->
-    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[12px]">
-      <div class="p-3 bg-read-bg-surface border border-read-border rounded-[2px]">
-        <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider">Articles</div>
-        <div class="text-[18px] text-read-accent font-bold mt-1">{totalPosts}</div>
+    <!-- Blog Telemetry & Activity Stats (Image 1 & Image 3 Pattern) -->
+    <div class="space-y-2.5">
+      <div class="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-read-text-secondary">
+        <span class="text-read-accent font-bold">|</span>
+        <span class="font-bold">Author Activity Metrics</span>
       </div>
-      <div class="p-3 bg-read-bg-surface border border-read-border rounded-[2px]">
-        <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider">Series</div>
-        <div class="text-[18px] text-read-text-primary font-bold mt-1">{seriesMap.size}</div>
-      </div>
-      <div class="p-3 bg-read-bg-surface border border-read-border rounded-[2px]">
-        <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider">Topics</div>
-        <div class="text-[18px] text-read-text-primary font-bold mt-1">{authorTags.length}</div>
-      </div>
-      <div class="p-3 bg-read-bg-surface border border-read-border rounded-[2px]">
-        <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider">Total Words</div>
-        <div class="text-[18px] text-read-text-tertiary font-bold mt-1">~{totalWords.toLocaleString()}</div>
-      </div>
-    </section>
-
-    <!-- Author's Blog Series -->
-    {seriesMap.size > 0 && (
-      <section class="space-y-4 pt-4 border-t border-read-border">
-        <div class="flex items-center gap-2 text-[11px] text-read-text-tertiary uppercase tracking-wider">
-          <span class="text-read-accent font-bold">&gt;</span>
-          <span>Featured Writing Series</span>
+      <section class={`grid grid-cols-2 ${isSeriesOn ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 text-[12px]`}>
+        <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-xl select-none">
+          <div class="text-[20px] sm:text-[22px] text-read-accent font-bold text-center">{totalPosts}</div>
+          <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider text-center mt-1">Articles</div>
         </div>
-
-        <div class="space-y-3">
-          {[...seriesMap.entries()].map(([seriesName, data]) => (
-            <div class="p-3.5 bg-read-bg-surface border border-read-border rounded-[2px] space-y-2">
-              <div class="flex items-center justify-between text-[12px] gap-2">
-                <span class="text-read-text-primary font-semibold break-words">'{seriesName}'</span>
-                <span class="text-read-text-tertiary text-[11px] shrink-0">
-                  {data.posts.length} {data.posts.length === 1 ? 'part' : 'parts'} published
-                  {data.total > data.posts.length ? ` (${data.posts.length}/${data.total} total)` : ''}
-                </span>
-              </div>
-              <div class="flex flex-wrap gap-2 pt-1">
-                {data.posts
-                  .sort((a, b) => (a.data.seriesPart || 0) - (b.data.seriesPart || 0))
-                  .map((p) => {
-                    const slug = p.id.replace(/\.(md|mdx)$/, '');
-                    const totalPart = p.data.seriesTotal || data.total;
-                    return (
-                      <a
-                        href={getRelativePath(`/blog/${slug}`)}
-                        class="px-2.5 py-1 bg-read-bg-base border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent text-[11px] rounded-[2px] transition-colors flex items-center gap-1.5"
-                      >
-                        <span class="text-read-accent font-bold">[{p.data.seriesPart}{totalPart ? `/${totalPart}` : ''}]</span>
-                        <span class="truncate max-w-[200px] sm:max-w-[300px]">{p.data.title}</span>
-                      </a>
-                    );
-                  })}
-              </div>
-            </div>
-          ))}
+        {isSeriesOn && (
+          <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-xl select-none">
+            <div class="text-[20px] sm:text-[22px] text-read-text-primary font-bold text-center">{seriesMap.size}</div>
+            <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider text-center mt-1">Series</div>
+          </div>
+        )}
+        <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-xl select-none">
+          <div class="text-[20px] sm:text-[22px] text-read-text-primary font-bold text-center">{authorTags.length}</div>
+          <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider text-center mt-1">Topics</div>
+        </div>
+        <div class="relative p-3.5 bg-read-bg-surface border border-read-border rounded-xl select-none">
+          <div class="text-[20px] sm:text-[22px] text-read-text-tertiary font-bold text-center">{formattedWords}</div>
+          <div class="text-[10px] text-read-text-tertiary uppercase tracking-wider text-center mt-1">Total Words</div>
         </div>
       </section>
-    )}
+    </div>
 
-    <!-- Topics Covered by this Author -->
-    <section class="space-y-4 pt-4 border-t border-read-border">
-      <div class="flex items-center justify-between text-[11px] text-read-text-tertiary uppercase tracking-wider">
-        <div class="flex items-center gap-2">
-          <span class="text-read-accent font-bold">&gt;</span>
-          <span>Topics &amp; Tags</span>
+    <!-- Main Content & Sidebar Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-[1fr_360px] xl:grid-cols-[1fr_400px] gap-8 xl:gap-12 items-start pt-6 border-t border-read-border">
+      <!-- Left Column: Published Posts Feed -->
+      <section class="space-y-4 min-w-0">
+        <div class="flex items-center justify-between text-[11px] text-read-text-tertiary uppercase tracking-wider pb-2 border-b border-read-border/40">
+          <div class="flex items-center gap-2">
+            <span class="text-read-accent font-bold">&gt;</span>
+            <span class="text-read-text-primary font-semibold">Published Posts</span>
+          </div>
+          <span class="text-read-text-tertiary font-mono text-[11px]">{userPosts.length} entries</span>
         </div>
-      </div>
 
-      <div class="flex flex-wrap gap-2">
-        {authorTags.map(([tag, count]) => (
-          <TagBadge tag={tag} count={count} size="md" />
-        ))}
-      </div>
-    </section>
-
-    <!-- Author's Blog Articles Feed -->
-    <section class="space-y-4 pt-4 border-t border-read-border">
-      <div class="flex items-center justify-between text-[11px] text-read-text-tertiary uppercase tracking-wider">
-        <div class="flex items-center gap-2">
-          <span class="text-read-accent font-bold">&gt;</span>
-          <span>Published Posts</span>
+        <div class="flex flex-col">
+          {userPosts.map((post) => (
+            <PostCard post={post} />
+          ))}
+          {userPosts.length === 0 && (
+            <div class="py-12 text-center text-read-text-tertiary font-mono text-[13px]">
+              No posts published in this buffer yet.
+            </div>
+          )}
         </div>
-        <span class="text-read-text-tertiary font-mono text-[11px]">{userPosts.length} entries</span>
-      </div>
+      </section>
 
-      <div class="flex flex-col space-y-6">
-        {userPosts.map((post, idx) => (
-          <PostCard post={post} showDivider={idx > 0} />
-        ))}
-      </div>
-    </section>
+      <!-- Right Column: Series and Topics Sidebar -->
+      <aside class="space-y-6 w-full lg:sticky lg:top-20">
+        <!-- Author's Blog Series -->
+        {isSeriesOn && seriesMap.size > 0 && (
+          <div class="relative p-4 bg-read-bg-surface border border-read-border rounded-xl flex flex-col gap-3">
+            <div class="flex items-center justify-between pb-2 border-b border-read-border text-[11px] text-read-text-tertiary uppercase tracking-wider">
+              <div class="flex items-center gap-1.5">
+                <span class="text-read-accent font-bold">&gt;</span>
+                <span class="text-read-text-primary font-semibold">Writing Series</span>
+              </div>
+              <span class="text-[10px]">{seriesMap.size} active</span>
+            </div>
+
+            <div class="space-y-3">
+              {[...seriesMap.entries()].map(([seriesName, data]) => (
+                <div class="p-3 bg-read-bg-base border border-read-border rounded-lg space-y-2">
+                  <div class="flex items-center justify-between text-[12px] gap-2">
+                    <span class="text-read-text-primary font-semibold break-words">'{seriesName}'</span>
+                    <span class="text-read-text-tertiary text-[11px] shrink-0">
+                      {data.posts.length} {data.posts.length === 1 ? 'part' : 'parts'}
+                    </span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5 pt-1">
+                    {data.posts
+                      .sort((a, b) => (a.data.seriesPart || 0) - (b.data.seriesPart || 0))
+                      .map((p) => {
+                        const slug = p.id.replace(/\.(md|mdx)$/, '');
+                        const totalPart = p.data.seriesTotal || data.total;
+                        return (
+                          <a
+                            href={getRelativePath(`/blog/${slug}`)}
+                            class="px-2 py-0.5 bg-read-bg-surface border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent text-[11px] rounded-full transition-colors flex items-center gap-1"
+                          >
+                            <span class="text-read-accent font-bold">[{p.data.seriesPart}{totalPart ? `/${totalPart}` : ''}]</span>
+                            <span class="truncate max-w-[160px] sm:max-w-[220px]">{p.data.title}</span>
+                          </a>
+                        );
+                      })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <!-- Topics Covered by this Author -->
+        <div class="relative p-4 bg-read-bg-surface border border-read-border rounded-xl flex flex-col gap-3">
+          <div class="flex items-center justify-between pb-2 border-b border-read-border text-[11px] text-read-text-tertiary uppercase tracking-wider">
+            <div class="flex items-center gap-1.5">
+              <span class="text-read-accent font-bold">&gt;</span>
+              <span class="text-read-text-primary font-semibold">Topics &amp; Tags</span>
+            </div>
+            <span class="text-[10px] text-read-text-tertiary">[filter]</span>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">
+            {authorTags.map(([tag, count]) => (
+              <TagBadge tag={tag} count={count} size="sm" />
+            ))}
+          </div>
+        </div>
+      </aside>
+    </div>
   </div>
 </BaseLayout>

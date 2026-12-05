@@ -1,0 +1,266 @@
+---
+// ThemeCarouselLauncher.astro
+// Vanilla launcher module for FlexCarousel Theme Switcher (< 2.5 KB).
+// Handles click/shortcuts on theme triggers, lazy loads React and WebGL chunks
+// on first open or polite idle prefetch, and mounts/unmounts on demand.
+---
+{
+  import.meta.env.DEV && (
+    <script is:inline type="module">
+      import RefreshRuntime from "/@react-refresh";
+      RefreshRuntime.injectIntoGlobalHook(window);
+      window.$RefreshReg$ = () => {};
+      window.$RefreshSig$ = () => (type) => type;
+      window.__vite_plugin_react_preamble_installed__ = true;
+    </script>
+  )
+}
+
+<div id="theme-carousel-container" aria-hidden="true"></div>
+
+<script>
+  (function () {
+    let modalModule: any = null;
+    let reactDomModule: any = null;
+    let reactModule: any = null;
+    let reactRoot: any = null;
+    let isPrefetching = false;
+    let isOpen = false;
+    let isOpening = false;
+
+    // Feature flag determination (Phase 5: true by default)
+    function isCarouselEnabled(): boolean {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('carousel') === 'false' || params.get('theme_carousel') === 'false') return false;
+        if (localStorage.getItem('pomegranate:theme_carousel_enabled') === 'false') return false;
+        return true;
+      } catch {
+        return true;
+      }
+    }
+
+    // Polite prefetch when network conditions are good
+    async function prefetchModal(): Promise<void> {
+      if (isPrefetching || modalModule) return;
+      const conn = (navigator as any).connection;
+      if (conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g') {
+        return; // Respect Save-Data and slow connections
+      }
+      isPrefetching = true;
+      try {
+        const [mod, rDom, r] = await Promise.all([
+          import('./ThemeCarouselModal'),
+          import('react-dom/client'),
+          import('react'),
+        ]);
+        modalModule = mod.ThemeCarouselModal || mod.default || mod;
+        reactDomModule = rDom;
+        reactModule = r;
+      } catch (err) {
+        console.warn('Polite theme carousel prefetch deferred:', err);
+      } finally {
+        isPrefetching = false;
+      }
+    }
+
+    async function openModal(): Promise<void> {
+      if (isOpen || isOpening) return;
+      const container = document.getElementById('theme-carousel-container');
+      if (!container) return;
+
+      isOpening = true;
+      try {
+        container.setAttribute('aria-hidden', 'false');
+
+        if (!modalModule || !reactDomModule || !reactModule) {
+          const [mod, rDom, r] = await Promise.all([
+            import('./ThemeCarouselModal'),
+            import('react-dom/client'),
+            import('react'),
+          ]);
+          modalModule = mod.ThemeCarouselModal || mod.default || mod;
+          reactDomModule = rDom;
+          reactModule = r;
+        }
+
+        if (!isOpening) return;
+
+        if (!reactRoot) {
+          reactRoot = reactDomModule.createRoot(container);
+        }
+
+        isOpen = true;
+        renderModal(true);
+
+        const triggers = document.querySelectorAll(
+          '#theme-pack-button, #theme-toggle-btn, [data-open-theme-carousel]'
+        );
+        triggers.forEach((btn) => btn.setAttribute('aria-expanded', 'true'));
+      } catch (err) {
+        console.warn('Failed to open theme carousel:', err);
+        closeModal();
+      } finally {
+        isOpening = false;
+      }
+    }
+
+    function closeModal(): void {
+      isOpen = false;
+      isOpening = false;
+      if (reactRoot) {
+        try {
+          reactRoot.unmount();
+        } catch {}
+        reactRoot = null;
+      }
+      const container = document.getElementById('theme-carousel-container');
+      if (container) {
+        container.setAttribute('aria-hidden', 'true');
+        container.innerHTML = '';
+      }
+      const triggers = document.querySelectorAll(
+        '#theme-pack-button, #theme-toggle-btn, [data-open-theme-carousel]'
+      );
+      triggers.forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+    }
+
+    function renderModal(show: boolean): void {
+      if (!reactRoot || !modalModule || !reactModule) return;
+      const ModalComp = modalModule;
+      reactRoot.render(
+        reactModule.createElement(ModalComp, {
+          isOpen: show,
+          onClose: closeModal,
+          onApplied: () => {
+            // Re-sync any navbar badges if needed
+            const activeTheme = document.documentElement.getAttribute('data-theme') || 'pomegranate';
+            const nameEl = document.getElementById('active-theme-name');
+            if (nameEl) nameEl.textContent = activeTheme;
+          },
+        })
+      );
+    }
+
+    // Attach launcher triggers
+    function bindTriggers(): void {
+      const triggers = document.querySelectorAll(
+        '#theme-pack-button, #theme-toggle-btn, [data-open-theme-carousel]'
+      );
+
+      triggers.forEach((btn: any) => {
+        if (btn._themeCarouselBound) return;
+        btn._themeCarouselBound = true;
+
+        // Polite prefetch triggers
+        btn.addEventListener('mouseenter', prefetchModal, { once: true, passive: true });
+        btn.addEventListener('focus', prefetchModal, { once: true, passive: true });
+        btn.addEventListener('touchstart', prefetchModal, { once: true, passive: true });
+
+        // Click interceptor
+        btn.addEventListener('click', (e: MouseEvent) => {
+          if (isCarouselEnabled()) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (isOpen) {
+              closeModal();
+            } else {
+              openModal();
+            }
+          }
+        }, true);
+      });
+    }
+
+    // Global controller reference for keydown handler & external scripts
+    (window as any).__pomegranateThemeCarousel = {
+      open: openModal,
+      close: closeModal,
+      isOpen: () => isOpen,
+      isEnabled: isCarouselEnabled,
+    };
+
+    // Ensure a single global keydown listener is registered across page transitions and HMR
+    const KEY_HANDLER_PROP = '__pomegranateThemeCarouselKeyHandler';
+    if ((window as any)[KEY_HANDLER_PROP]) {
+      window.removeEventListener('keydown', (window as any)[KEY_HANDLER_PROP]);
+    }
+
+    const keyHandler = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+
+      const target = e.target as HTMLElement | null;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const targetTag = (target?.tagName || '').toLowerCase();
+      const activeTag = (activeEl?.tagName || '').toLowerCase();
+
+      // Do not intercept when inside input fields, textareas, selects, or contenteditable
+      if (
+        ['input', 'textarea', 'select'].includes(targetTag) ||
+        ['input', 'textarea', 'select'].includes(activeTag) ||
+        target?.isContentEditable ||
+        activeEl?.isContentEditable
+      ) {
+        return;
+      }
+
+      // Do not intercept if other major overlays are active
+      const palette = document.getElementById('command-palette-backdrop');
+      if (palette && !palette.classList.contains('hidden') && palette.style.display !== 'none') {
+        return;
+      }
+      const uploader = document.getElementById('blog-upload-backdrop');
+      if (uploader && !uploader.classList.contains('hidden') && uploader.style.display !== 'none') {
+        return;
+      }
+
+      // Global keyboard shortcut 'T' / 't'
+      if (
+        (e.key === 't' || e.key === 'T' || e.code === 'KeyT') &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        const carousel = (window as any).__pomegranateThemeCarousel;
+        if (!carousel || !carousel.isEnabled()) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (carousel.isOpen()) {
+          carousel.close();
+        } else {
+          carousel.open();
+        }
+      }
+    };
+
+    (window as any)[KEY_HANDLER_PROP] = keyHandler;
+    window.addEventListener('keydown', keyHandler);
+
+    // Handle view transitions / Astro navigation cleanup
+    document.addEventListener('astro:before-swap', () => {
+      if (isOpen) {
+        closeModal();
+      }
+      if (reactRoot) {
+        try {
+          reactRoot.unmount();
+        } catch {}
+        reactRoot = null;
+      }
+    });
+
+    document.addEventListener('astro:page-load', bindTriggers);
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bindTriggers);
+    } else {
+      bindTriggers();
+    }
+
+    // Idle prefetch if supported
+    if (typeof (window as any).requestIdleCallback === 'function') {
+      (window as any).requestIdleCallback(prefetchModal, { timeout: 4000 });
+    }
+  })();
+</script>

@@ -1,0 +1,266 @@
+---
+/**
+ * DestroyPageButton.astro
+ *
+ * Embeds Hugo Duprez / Sprite Fusion's viral "Destroy Any Website" game badge.
+ * Provides interactive, distraction-free in-page destruction sandbox play
+ * without navigating away or losing reading context.
+ *
+ * Supports both dark and light badge assets with automatic theme synchronization.
+ */
+---
+
+<div class="destroy-page-wrapper relative inline-flex items-center select-none" data-feature="destroyPage">
+  <!-- Interactive Trigger Badge Link -->
+  <a
+    id="destroy-page-trigger"
+    href="https://destroy.spritefusion.com/?from=badge&url="
+    target="_blank"
+    rel="noopener noreferrer"
+    title="Destroy this website"
+    aria-label="Destroy this website"
+    class="destroy-badge-link inline-flex items-center justify-center transition-all duration-150 hover:opacity-95 hover:scale-[1.02] active:scale-[0.98] rounded-[2px] overflow-hidden focus:outline-none focus:ring-1 focus:ring-primary shadow-sm border border-outline-variant/60 bg-surface-container-high/40"
+  >
+    <!-- Dark Badge (for dark themes) -->
+    <img
+      src="https://destroy.spritefusion.com/badge.svg"
+      alt="Destroy this website"
+      class="destroy-badge-img destroy-badge-dark block h-[26px] sm:h-[28px] w-auto max-w-none"
+      width="180"
+      height="40"
+      loading="lazy"
+    />
+    <!-- Light Badge (for light themes) -->
+    <img
+      src="https://destroy.spritefusion.com/badge-light.svg"
+      alt="Destroy this website"
+      class="destroy-badge-img destroy-badge-light hidden h-[26px] sm:h-[28px] w-auto max-w-none"
+      width="180"
+      height="40"
+      loading="lazy"
+    />
+  </a>
+
+  <!-- In-Page Game Sandbox Modal Overlay -->
+  <div
+    id="destroy-page-modal"
+    class="destroy-page-modal fixed inset-0 z-[99999] hidden flex-col bg-black/95 backdrop-blur-md"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Destroy Any Website Game Sandbox"
+  >
+    <!-- Top HUD Control Bar -->
+    <header class="destroy-modal-header flex items-center justify-between px-3 sm:px-4 py-2 bg-surface-container-highest/95 border-b border-outline-variant text-on-surface font-mono text-xs select-none shrink-0 shadow-lg">
+      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 bg-red-500/20 text-red-400 border border-red-500/40 rounded-[2px] text-[10px] font-bold tracking-wider shrink-0">
+          <span class="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+          DESTROY_MODE // ACTIVE
+        </span>
+        <span class="hidden md:inline text-outline-variant">|</span>
+        <span class="hidden md:inline text-on-surface-variant text-[11px] truncate max-w-[400px] lg:max-w-[600px]">
+          TARGET: <span id="destroy-modal-target-url" class="text-on-surface font-semibold text-[11px]"></span>
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- New Tab Fallback Link -->
+        <a
+          id="destroy-modal-external-link"
+          href="https://destroy.spritefusion.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-[11px] text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-outline-variant/60 rounded-[2px] transition-colors"
+          title="Open game in a separate browser tab"
+        >
+          <span>New tab</span>
+          <span>↗</span>
+        </a>
+
+        <!-- Close / Exit Button -->
+        <button
+          type="button"
+          id="destroy-modal-close-btn"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-primary text-on-primary hover:bg-primary/90 border border-primary rounded-[2px] cursor-pointer transition-transform active:scale-95 shadow-sm"
+          title="Exit destroy mode (Esc)"
+          aria-label="Close destruction game and return to article"
+        >
+          <span>✕</span>
+          <span>EXIT GAME</span>
+          <kbd class="hidden sm:inline text-[9px] opacity-80 font-mono px-1 py-0.5 bg-black/20 rounded">ESC</kbd>
+        </button>
+      </div>
+    </header>
+
+    <!-- Game Sandbox Iframe Viewport -->
+    <div class="destroy-iframe-container relative flex-1 w-full h-full bg-neutral-950 overflow-hidden">
+      <!-- Loading Indicator -->
+      <div
+        id="destroy-iframe-spinner"
+        class="absolute inset-0 flex flex-col items-center justify-center gap-3 text-on-surface-variant font-mono text-xs z-10 pointer-events-none"
+      >
+        <div class="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+        <span class="tracking-widest text-[11px]">LAUNCHING SPRITE FUSION SANDBOX...</span>
+      </div>
+
+      <!-- Live Interactive Game Iframe -->
+      <iframe
+        id="destroy-game-iframe"
+        class="w-full h-full border-0 select-none"
+        title="Destroy Website Sandbox Game"
+        allow="autoplay; fullscreen; gamepad"
+        tabindex="0"
+      ></iframe>
+    </div>
+  </div>
+</div>
+
+<script>
+  function initDestroyPageFeature() {
+    const trigger = document.getElementById('destroy-page-trigger') as HTMLAnchorElement | null;
+    const modal = document.getElementById('destroy-page-modal') as HTMLElement | null;
+    const iframe = document.getElementById('destroy-game-iframe') as HTMLIFrameElement | null;
+    const spinner = document.getElementById('destroy-iframe-spinner') as HTMLElement | null;
+    const closeBtn = document.getElementById('destroy-modal-close-btn') as HTMLButtonElement | null;
+    const externalLink = document.getElementById('destroy-modal-external-link') as HTMLAnchorElement | null;
+    const targetUrlSpan = document.getElementById('destroy-modal-target-url') as HTMLElement | null;
+    const darkBadge = document.querySelector('.destroy-badge-dark') as HTMLElement | null;
+    const lightBadge = document.querySelector('.destroy-badge-light') as HTMLElement | null;
+    const wrapper = document.querySelector('.destroy-page-wrapper') as HTMLElement | null;
+
+    if (!trigger || !modal || !iframe) return;
+
+    // 1. Check client-side feature toggle preferences
+    try {
+      const savedFeatures = localStorage.getItem('pomegranate_features') || localStorage.getItem('blogly_features');
+      if (savedFeatures) {
+        const parsed = JSON.parse(savedFeatures);
+        if (parsed.destroyPage === false && wrapper) {
+          wrapper.style.display = 'none';
+          return;
+        }
+      }
+    } catch {}
+
+    // 2. Synchronize badge image with active theme mode (Dark vs Light)
+    function syncBadgeTheme() {
+      const isDark =
+        document.documentElement.classList.contains('dark') ||
+        document.documentElement.getAttribute('data-theme')?.toLowerCase().includes('dark') ||
+        document.documentElement.getAttribute('data-theme')?.toLowerCase() === 'pomegranate' ||
+        document.documentElement.getAttribute('data-theme')?.toLowerCase() === 'tokyo-night' ||
+        document.documentElement.getAttribute('data-theme')?.toLowerCase() === 'dracula' ||
+        !document.documentElement.classList.contains('light');
+
+      if (darkBadge && lightBadge) {
+        if (isDark) {
+          darkBadge.classList.remove('hidden');
+          darkBadge.classList.add('block');
+          lightBadge.classList.remove('block');
+          lightBadge.classList.add('hidden');
+        } else {
+          darkBadge.classList.remove('block');
+          darkBadge.classList.add('hidden');
+          lightBadge.classList.remove('hidden');
+          lightBadge.classList.add('block');
+        }
+      }
+    }
+
+    syncBadgeTheme();
+    window.addEventListener('theme-pack-change', syncBadgeTheme);
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'theme-pack' || e.key === 'pomegranate_theme') syncBadgeTheme();
+    });
+
+    const observer = new MutationObserver(() => syncBadgeTheme());
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+
+    // 3. Configure target URLs based on the current page
+    const currentUrl = window.location.href;
+    const gameUrl = `https://destroy.spritefusion.com/?from=badge&url=${encodeURIComponent(currentUrl)}`;
+
+    trigger.href = gameUrl;
+    if (externalLink) externalLink.href = gameUrl;
+    if (targetUrlSpan) targetUrlSpan.textContent = currentUrl;
+
+    // 4. In-Page Game Sandbox Handlers
+    function openGameModal() {
+      if (!modal || !iframe) return;
+      document.body.style.overflow = 'hidden';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      if (spinner) spinner.style.display = 'flex';
+      iframe.src = gameUrl;
+      iframe.onload = () => {
+        if (spinner) spinner.style.display = 'none';
+        try {
+          iframe.focus();
+        } catch {}
+      };
+
+      window.addEventListener('keydown', handleKeyDown);
+    }
+    function closeGameModal() {
+      if (!modal || !iframe) return;
+      document.body.style.overflow = '';
+      modal.classList.remove('flex');
+      modal.classList.add('hidden');
+
+      iframe.src = 'about:blank';
+      if (spinner) spinner.style.display = 'none';
+
+      window.removeEventListener('keydown', handleKeyDown);
+    }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' || e.key === 'Esc') {
+        e.preventDefault();
+        closeGameModal();
+      }
+    }
+
+    // Intercept trigger click to run game in the very same page
+    trigger.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openGameModal();
+    });
+
+    if (closeBtn) {
+      closeBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeGameModal();
+      });
+    }
+
+    // Backdrop click outside control header closes game
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        closeGameModal();
+      }
+    });
+
+  }
+
+  // Initialize on DOM load and Astro page transitions
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initDestroyPageFeature);
+  } else {
+    initDestroyPageFeature();
+  }
+  document.addEventListener('astro:page-load', initDestroyPageFeature);
+</script>
+
+<style>
+  .destroy-badge-link:hover {
+    box-shadow: 0 0 10px rgba(var(--primary-rgb, 202, 138, 4), 0.3);
+  }
+
+  /* Support responsive badge scaling */
+  .destroy-badge-img {
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+  }
+</style>

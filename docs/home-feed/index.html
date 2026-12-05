@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pomegranate Home Feed Prototype</title>
+<style>
+:root{
+  --bg:#210F13; --panel:#320B21; --deep:#490C19; --fill:#991E34; --line:#82545D; --ink:#B59D9F; --on-fill:#ffffff;
+  --font:Consolas,"Courier New",Courier,monospace;
+  /* derived only from the tokens above, never new colors */
+  --mute:color-mix(in srgb,var(--ink) 86%,var(--bg));
+  --faint:color-mix(in srgb,var(--line) 70%,var(--bg));
+  --chip:color-mix(in srgb,var(--panel) 80%,var(--ink) 8%);
+  --r:999px; --r-card:10px; --r-chip:6px; --bd:1px solid transparent;
+  color-scheme:dark;
+}
+body[data-mode=tui]{ --r:0; --r-card:0; --r-chip:0; --bd:1px solid var(--line); }
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font);min-height:100vh;overflow-x:clip}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--panel);padding:6px 10px;z-index:9}
+
+/* ONE centered column. Header, title row, tabs and posts all live inside it. */
+.col{width:100%;max-width:36rem;margin-inline:auto;
+  padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;min-height:56px;margin-top:max(24px,env(safe-area-inset-top,0px))}
+.brand{font-weight:700;font-size:20px;letter-spacing:.02em;display:inline-flex;align-items:center;gap:8px;color:var(--ink)}
+.brand i{width:20px;height:20px;background:var(--fill);display:inline-block;border-radius:var(--r-chip)}
+.ctl{display:flex;align-items:center;gap:8px}
+.icon{width:36px;height:36px;display:inline-grid;place-items:center;border-radius:var(--r);background:transparent;border:var(--bd);color:var(--mute)}
+.icon:hover{color:var(--ink);background:var(--panel)}
+.icon svg{width:18px;height:18px}
+[hidden]{display:none!important}
+
+.titlerow{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-top:40px}
+h1{margin:0;font-size:22px;line-height:1.2;font-weight:700;color:var(--ink)}
+.stats{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:2px 11px;font-size:12px;border-radius:var(--r);background:var(--chip);color:var(--mute);border:var(--bd);white-space:nowrap}
+.pill b{color:var(--ink);font-weight:700}
+
+.bar{display:flex;align-items:center;gap:8px;margin-top:22px;overflow-x:auto;scrollbar-width:none;padding-block:2px;-webkit-overflow-scrolling:touch}
+.bar::-webkit-scrollbar{display:none}
+.tab,.filt{flex:none;min-height:36px;padding:4px 14px;font-size:13px;border-radius:var(--r);background:var(--chip);color:var(--mute);border:var(--bd);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.tab:hover,.filt:hover{color:var(--ink)}
+.tab[aria-pressed=true]{background:var(--fill);color:var(--on-fill);border-color:var(--fill);font-weight:700}
+body[data-mode=tui] .tab::before{content:"[";opacity:.7}body[data-mode=tui] .tab::after{content:"]";opacity:.7}
+.sep{flex:none;width:1px;height:22px;background:var(--faint);margin-inline:4px}
+.filt{background:transparent;border:1px solid var(--line)}
+.filt[aria-expanded=true]{background:var(--panel);color:var(--ink)}
+.filt svg{width:15px;height:15px}
+.filt .n{background:var(--fill);color:var(--on-fill);padding:0 6px;border-radius:var(--r);font-size:11px}
+.panel{margin-top:12px;padding:12px;border:1px solid var(--line);background:var(--panel);border-radius:var(--r-card);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.panel .lbl{font-size:12px;color:var(--mute);margin-right:4px}
+.tag{font:inherit;font-size:11px;min-height:24px;padding:1px 9px;border-radius:var(--r-chip);background:var(--chip);color:var(--mute);border:var(--bd)}
+button.tag[aria-pressed=true]{background:var(--fill);color:var(--on-fill)}
+.clear{margin-left:auto;background:none;border:0;font-size:12px;color:var(--mute);text-decoration:underline;min-height:28px}
+
+.list{list-style:none;margin:36px 0 0;padding:0}
+.post{position:relative;padding:14px 10px;margin-inline:-10px;border-radius:var(--r-card)}
+body[data-mode=tui] .post{border-bottom:1px dashed var(--faint);padding-inline:0;margin-inline:0;border-radius:0}
+.post:hover{background:color-mix(in srgb,var(--panel) 55%,transparent)}
+body[data-mode=tui] .post:hover{background:transparent}
+body[data-mode=tui] .post:hover h2{color:var(--fill)}
+.post h2{margin:0;font-size:15px;line-height:1.35;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.post h2 a::after{content:"";position:absolute;inset:0}
+.post:focus-within{outline:2px solid var(--ink);outline-offset:-2px}
+.post h2 a:focus-visible{outline:none}
+.ex{margin:3px 0 0;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-top:10px;font-size:12px;color:var(--mute)}
+.who{display:inline-flex;align-items:center;gap:7px;color:var(--ink);font-weight:700}
+.av{width:20px;height:20px;border-radius:50%;background:var(--fill);color:var(--on-fill);display:inline-grid;place-items:center;font-size:10px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tags .tag{min-height:20px;padding:0 7px;font-size:11px}
+.tags .ser{background:transparent;border:1px solid var(--fill);color:var(--ink)}
+.more{display:block;margin:22px auto 0;min-height:40px;padding:6px 20px;border-radius:var(--r);background:var(--chip);border:var(--bd);color:var(--ink)}
+.empty{padding:40px 0;text-align:center;color:var(--mute)}
+.foot{margin:56px auto 40px;font-size:12px;color:var(--mute);text-align:center}
+.foot p{margin:8px 0 0}.socials{justify-content:center}
+.menuwrap{position:relative}
+.menu{position:absolute;right:0;top:42px;z-index:6;min-width:190px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card);display:flex;flex-direction:column;gap:2px}
+.menu button{display:flex;justify-content:space-between;gap:10px;text-align:left;background:none;border:0;padding:8px 10px;min-height:36px;border-radius:var(--r-chip);color:var(--mute)}
+.menu button:hover{background:var(--chip);color:var(--ink)}
+.menu button[aria-checked=true]{color:var(--ink);font-weight:700}
+.menu button[aria-checked=true]::after{content:"\2713";color:var(--fill)}
+.icon[disabled]{opacity:.4;cursor:not-allowed}
+
+/* prototype-only controls, not part of the product */
+.proto{position:fixed;right:12px;bottom:12px;z-index:5;background:var(--panel);border:1px solid var(--line);padding:8px 10px;font-size:11px;display:flex;flex-direction:column;gap:6px;max-width:210px;opacity:.96}
+.proto summary{cursor:pointer;color:var(--ink)}
+.proto label{display:flex;gap:6px;align-items:center;color:var(--mute)}
+.proto select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);width:100%}
+@media (max-width:520px){.titlerow{margin-top:28px}.list{margin-top:26px}.proto{bottom:8px;right:8px}}
+@media (prefers-reduced-motion:no-preference){.tab,.filt,.post,.icon{transition:background .15s,color .15s}}
+</style>
+</head>
+<body data-mode="tui">
+<a class="skip" href="#content">Skip to content</a>
+<div class="col">
+  <header class="top">
+    <a class="brand" href="#" aria-label="Pomegranate home"><i aria-hidden="true"></i>pomegranate</a>
+    <div class="ctl" id="topright">
+      <div class="menuwrap">
+        <button class="icon" id="themebtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="thememenu" aria-label="Choose theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2a10 10 0 0 0 0 20 2 2 0 0 0 2-2v-1a2 2 0 0 1 2-2h1.500a3 3 0 0 0 3-3A10 10 0 0 0 12 2z"/></svg></button>
+        <div class="menu" id="thememenu" role="menu" hidden></div>
+      </div>
+      <button class="icon" id="modebtn" type="button" aria-label="Switch to light mode"><svg id="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg><svg id="ico-sun" hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/></svg></button>
+      <a class="icon" id="gear" href="#" aria-label="Settings (localhost only)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
+    </div>
+  </header>
+
+  <main id="content">
+    <div class="titlerow">
+      <h1>Articles</h1>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="bar" id="bar" role="group" aria-label="Sort and filter articles"></div>
+    <div class="panel" id="panel" hidden></div>
+    <ul class="list" id="list" aria-live="polite"></ul>
+    <button class="more" id="more" type="button" hidden>Load more</button>
+  </main>
+  <footer class="foot"><div class="ctl socials" id="socials"></div><p>Built with Pomegranate</p></footer>
+</div>
+
+<details class="proto" open><summary>prototype controls</summary>
+  <label><input type="checkbox" id="p-soc" checked> social icons</label>
+  <label><input type="checkbox" id="p-ser" checked> series enabled</label>
+  <label><input type="checkbox" id="p-std" checked> standalone enabled</label>
+  <label><input type="checkbox" id="p-local" checked> localhost (gear)</label>
+</details>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const THEMES={
+ 'pomegranate':{n:'Pomegranate (TUI)',m:'tui',bg:'#210F13',panel:'#320B21',deep:'#490C19',fill:'#991E34',line:'#82545D',ink:'#B59D9F',on:'#ffffff'},
+ 'catppuccin':{n:'Catppuccin',m:'standard',bg:'#1e1e2e',panel:'#181825',deep:'#313244',fill:'#cba6f7',line:'#6c7086',ink:'#cdd6f4',on:'#1e1e2e'},
+ 'gruvbox':{n:'Gruvbox',m:'standard',bg:'#282828',panel:'#1d2021',deep:'#3c3836',fill:'#d79921',line:'#7c6f64',ink:'#ebdbb2',on:'#282828'},
+ 'solarized':{n:'Solarized',m:'standard',bg:'#002b36',panel:'#073642',deep:'#0b3f4c',fill:'#268bd2',line:'#586e75',ink:'#b4c2c2',on:'#00161c'},
+ 'tokyo-night':{n:'Tokyo Night',m:'standard',bg:'#1a1b26',panel:'#222335',deep:'#24283b',fill:'#7aa2f7',line:'#565f89',ink:'#c0caf5',on:'#1a1b26'},
+ 'nord':{n:'Nord',m:'standard',bg:'#2e3440',panel:'#3b4252',deep:'#434c5e',fill:'#88c0d0',line:'#4c566a',ink:'#e5e9f0',on:'#2e3440'},
+ 'dracula':{n:'Dracula',m:'standard',bg:'#282a36',panel:'#21222c',deep:'#44475a',fill:'#bd93f9',line:'#6272a4',ink:'#f8f8f2',on:'#282a36'}
+};
+const LIGHT={
+ 'catppuccin':{bg:'#eff1f5',panel:'#e6e9ef',deep:'#ccd0da',fill:'#8839ef',line:'#9ca0b0',ink:'#4c4f69',on:'#eff1f5'},
+ 'gruvbox':{bg:'#fbf1c7',panel:'#f2e5bc',deep:'#ebdbb2',fill:'#9d5f0b',line:'#928374',ink:'#3c3836',on:'#fbf1c7'},
+ 'solarized':{bg:'#fdf6e3',panel:'#eee8d5',deep:'#e4ddc8',fill:'#1a6fa8',line:'#93a1a1',ink:'#2b444d',on:'#fdf6e3'},
+ 'tokyo-night':{bg:'#e1e2e7',panel:'#d5d6db',deep:'#c4c8da',fill:'#1f5fd0',line:'#8990b3',ink:'#2c3350',on:'#ffffff'},
+ 'nord':{bg:'#eceff4',panel:'#e5e9f0',deep:'#d8dee9',fill:'#4c6a94',line:'#81a1c1',ink:'#2e3440',on:'#eceff4'},
+ 'dracula':{bg:'#fffbeb',panel:'#f4eed6',deep:'#e8e2c6',fill:'#644ac9',line:'#9c9a8a',ink:'#1f1f1f',on:'#fffbeb'}
+};
+const SOC=[['GitHub','M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.1-1.250-.3-2.500-1-3.500.3-1.150.3-2.350 0-3.500 0 0-1 0-3 1.500-2.600-.500-5.400-.500-8 0C6 2 5 2 5 2c-.3 1.150-.3 2.350 0 3.500A5.400 5.400 0 0 0 4 9c0 3.500 3 5.500 6 5.500-.4.500-.7 1.100-.9 1.700-.2.600-.2 1.200-.1 1.800v4'],['X','M4 4l16 16M20 4L4 20']];
+const POSTS=[
+['Why the archer never misses twice','A short note on building a tiny game into an upload box, and why the physics had to be boring to feel right.','2026-11-20',['Dev','Design'],null,4],
+['Series: Rebuilding the blog, part 3','Moving the home page to a single centered column and what it did for readability on phones.','2026-11-18',['Astro','Design'],'Rebuilding the blog',6],
+['Reading terminal themes in daylight','Contrast ratios for seven themes, and the one that failed.','2026-11-15',['Themes','A11y'],null,5],
+['Series: Rebuilding the blog, part 2','Local-only settings: how the production build proves the dashboard is absent.','2026-11-10',['Astro','Security'],'Rebuilding the blog',7],
+['On-device voices without a server','Running a tiny neural model in the browser so every reader can press listen.','2026-11-05',['Audio','Dev'],null,9],
+['A very long title that keeps going to prove that wrapping works properly on narrow phone screens without breaking the layout','The excerpt on this one is also quite long, and must still collapse to a single line with an ellipsis instead of pushing the page wider than the viewport.','2026-10-28',['Edge case'],null,3],
+['Series: Rebuilding the blog, part 1','Why a fork-and-go template beats a hosted platform for a personal blog.','2026-10-21',['Astro'],'Rebuilding the blog',5],
+['Notes on Consolas as a default','Why a system font stack still wins on speed and character.','2026-10-12',['Design','Fonts'],null,2],
+['Shipping static, always','No server, no database, no excuses.','2026-10-02',['Astro','Dev'],null,4],
+['Keyboard first','Every control reachable without a mouse, including the games.','2026-09-25',['A11y'],null,3],
+['Theme carousel in WebGL','What it took to make the theme picker feel physical.','2026-09-14',['Themes','Dev'],null,8],
+['Hello, world','The first post.','2026-09-01',['Meta'],null,1]
+].map((p,i)=>({id:i,title:p[0],ex:p[1],date:p[2],tags:p[3],series:p[4],min:p[5]}));
+const PAGE=8;
+const st={sort:'latest',tags:new Set(),shown:PAGE,open:false,soc:true,ser:true,std:true,local:true};
+const fmt=d=>new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'2-digit',timeZone:'UTC'}).replace(/, (\d\d)$/,', $1');
+const visible=()=>POSTS.filter(p=>(p.series?st.ser:st.std)).sort((a,b)=>b.date.localeCompare(a.date));
+const filtered=()=>visible().filter(p=>(st.sort==='latest'||(st.sort==='series'?p.series:!p.series))&&[...st.tags].every(t=>p.tags.includes(t)));
+function el(t,c,txt){const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
+function render(){
+  const vis=visible(),nS=vis.filter(p=>p.series).length,nA=vis.length-nS;
+  const stats=$('stats');stats.textContent='';
+  const pa=el('span','pill');pa.innerHTML='<b>'+vis.length+'</b> articles';stats.append(pa);
+  if(st.ser){const ps=el('span','pill');ps.innerHTML='<b>'+new Set(vis.filter(p=>p.series).map(p=>p.series)).size+'</b> series';stats.append(ps)}
+  const bar=$('bar');bar.textContent='';
+  const tabs=[['latest','Latest']];if(st.std)tabs.push(['standalone','Standalone']);if(st.ser)tabs.push(['series','Series']);
+  if(!tabs.some(t=>t[0]===st.sort))st.sort='latest';
+  tabs.forEach(([k,l])=>{const b=el('button','tab',l);b.type='button';b.setAttribute('aria-pressed',st.sort===k);b.onclick=()=>{st.sort=k;st.shown=PAGE;render()};bar.append(b)});
+  bar.append(el('span','sep'));
+  const f=el('button','filt');f.type='button';f.setAttribute('aria-expanded',st.open);f.setAttribute('aria-controls','panel');
+  f.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Filters';
+  if(st.tags.size){const n=el('span','n',st.tags.size);f.append(n)}
+  f.onclick=()=>{st.open=!st.open;render()};bar.append(f);
+  const pn=$('panel');pn.hidden=!st.open;pn.textContent='';
+  if(st.open){pn.append(el('span','lbl','Tags'));
+    [...new Set(vis.flatMap(p=>p.tags))].sort().forEach(t=>{const b=el('button','tag',t);b.type='button';b.setAttribute('aria-pressed',st.tags.has(t));b.onclick=()=>{st.tags.has(t)?st.tags.delete(t):st.tags.add(t);st.shown=PAGE;render()};pn.append(b)});
+    if(st.tags.size){const c=el('button','clear','Clear');c.type='button';c.onclick=()=>{st.tags.clear();render()};pn.append(c)}}
+  const list=$('list');list.textContent='';const all=filtered();
+  all.slice(0,st.shown).forEach(p=>{
+    const li=el('li','post'),art=el('article'),h=el('h2'),a=el('a',null,p.title);a.href='#post-'+p.id;h.append(a);
+    const meta=el('div','meta'),who=el('span','who'),av=el('span','av','H');av.setAttribute('aria-hidden','true');who.append(av,'Harish');
+    const t=el('time',null,fmt(p.date));t.dateTime=p.date;meta.append(who,t,el('span',null,p.min+' min read'));
+    const tg=el('div','tags');if(p.series){tg.append(el('span','tag ser','Series: '+p.series))}p.tags.forEach(x=>tg.append(el('span','tag',x)));
+    art.append(h,el('p','ex',p.ex),meta,tg);li.append(art);list.append(li)});
+  if(!all.length){const e=el('li','empty','No articles match these filters.');list.append(e)}
+  $('more').hidden=all.length<=st.shown;
+  $('socials').textContent='';
+  if(st.soc)SOC.forEach(([n,d])=>{const x=el('a','icon');x.href='#';x.setAttribute('aria-label',n);x.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>';$('socials').append(x)});
+  $('gear').hidden=!st.local;
+}
+$('more').onclick=()=>{st.shown+=PAGE;render()};
+const cur={k:'pomegranate',light:false};
+const tm=$('thememenu'),tb=$('themebtn');
+Object.entries(THEMES).forEach(([k,t])=>{const b=el('button',null,t.n);b.type='button';b.setAttribute('role','menuitemradio');b.dataset.k=k;b.onclick=()=>{theme(k,cur.light&&!!LIGHT[k]);menu(false);tb.focus()};tm.append(b)});
+function menu(o){tm.hidden=!o;tb.setAttribute('aria-expanded',o);if(o)tm.querySelector('[aria-checked=true]').focus()}
+tb.onclick=()=>menu(tm.hidden);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!tm.hidden){menu(false);tb.focus()}});
+document.addEventListener('click',e=>{if(!tm.hidden&&!e.target.closest('.menuwrap'))menu(false)});
+$('modebtn').onclick=()=>theme(cur.k,!cur.light);
+function theme(k,light){const base=THEMES[k];light=!!light&&!!LIGHT[k];const t=light?Object.assign({},base,LIGHT[k]):base,s=document.documentElement.style;
+  [['--bg','bg'],['--panel','panel'],['--deep','deep'],['--fill','fill'],['--line','line'],['--ink','ink'],['--on-fill','on']].forEach(([v,x])=>s.setProperty(v,t[x]));
+  s.colorScheme=light?'light':'dark';document.body.dataset.mode=base.m;document.body.dataset.scheme=light?'light':'dark';
+  cur.k=k;cur.light=light;
+  tm.querySelectorAll('button').forEach(b=>b.setAttribute('aria-checked',b.dataset.k===k));
+  const mb=$('modebtn'),can=!!LIGHT[k];mb.disabled=!can;$('ico-moon').toggleAttribute('hidden',light);$('ico-sun').toggleAttribute('hidden',!light);
+  mb.setAttribute('aria-label',!can?'This theme has no light variant':light?'Switch to dark mode':'Switch to light mode')}
+[['p-soc','soc'],['p-ser','ser'],['p-std','std'],['p-local','local']].forEach(([id,k])=>$(id).onchange=e=>{st[k]=e.target.checked;st.shown=PAGE;render()});
+window.__feed={theme,st,render,THEMES,LIGHT};
+theme('pomegranate',false);render();
+})();
+</script>
+</body>
+</html>

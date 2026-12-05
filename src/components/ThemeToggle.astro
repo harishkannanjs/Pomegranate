@@ -5,56 +5,162 @@
 <button
   type="button"
   id="theme-toggle"
-  class="px-2 h-7 bg-surface-container-high border border-outline-variant rounded-[2px] flex items-center gap-1.5 text-primary hover:border-outline transition-colors cursor-pointer text-[11px] font-mono select-none"
-  title="Toggle Theme [Dark / Light]"
-  aria-label="Toggle Theme"
+  class="header-nav-btn group flex items-center justify-center w-7 h-7 rounded-full transition-all text-on-surface-variant hover:text-primary hover:bg-surface-container-low cursor-pointer select-none active:scale-90"
+  title="Toggle Mode [Dark / Light]"
+  aria-label="Toggle Color Mode (Dark / Light)"
 >
-  <span class="text-primary font-bold">&gt;</span>
-  <span id="theme-toggle-text" class="text-on-surface-variant">dark</span>
-  </button>
+  <!-- Sun Icon (Shown in Dark Mode to switch to Light) -->
+  <svg
+    id="theme-toggle-sun"
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width="15"
+    height="15"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    class="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110 group-hover:rotate-45 text-amber-400"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2" />
+    <path d="M12 20v2" />
+    <path d="m4.93 4.93 1.41 1.41" />
+    <path d="m17.66 17.66 1.41 1.41" />
+    <path d="M2 12h2" />
+    <path d="M20 12h2" />
+    <path d="m6.34 17.66-1.41 1.41" />
+    <path d="m19.07 4.93-1.41 1.41" />
+  </svg>
+  <!-- Moon Icon (Shown in Light Mode to switch to Dark) -->
+  <svg
+    id="theme-toggle-moon"
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    width="15"
+    height="15"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    class="w-3.5 h-3.5 transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-12 text-on-surface-variant group-hover:text-primary"
+    aria-hidden="true"
+  >
+    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+  </svg>
+  <span id="theme-toggle-text" class="sr-only">dark</span>
+</button>
 
-<script is:inline>
-  function initTheme() {
-    const themeToggleBtn = document.getElementById('theme-toggle');
-    const themeToggleText = document.getElementById('theme-toggle-text');
-    
-    // Default to dark unless explicitly light
-    const currentTheme = localStorage.getItem('theme') || 'dark';
-    document.documentElement.setAttribute('data-mode', currentTheme === 'light' ? 'light' : 'dark');
-    if (currentTheme === 'light') {
-      document.documentElement.classList.remove('dark');
-      document.documentElement.classList.add('light');
-      if (themeToggleText) themeToggleText.textContent = 'light';
-    } else {
-      document.documentElement.classList.add('dark');
-      document.documentElement.classList.remove('light');
-      if (themeToggleText) themeToggleText.textContent = 'dark';
-    }
-
-    if (themeToggleBtn) {
-      themeToggleBtn.onclick = () => {
-        const isDark = document.documentElement.classList.contains('dark');
-        const nextTheme = isDark ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-mode', nextTheme);
-        
-        if (nextTheme === 'dark') {
-          document.documentElement.classList.add('dark');
-          document.documentElement.classList.remove('light');
-          if (themeToggleText) themeToggleText.textContent = 'dark';
-        } else {
-          document.documentElement.classList.remove('dark');
-          document.documentElement.classList.add('light');
-          if (themeToggleText) themeToggleText.textContent = 'light';
-        }
-        localStorage.setItem('theme', nextTheme);
-        localStorage.setItem('mode', nextTheme);
-        
-        // Dispatch custom event for giscus or other synced components
-        window.dispatchEvent(new CustomEvent('theme-change', { detail: { theme: nextTheme } }));
-      };
-    }
+<style>
+  /* In dark mode: show Sun icon, hide Moon icon */
+  :global(html.dark) #theme-toggle-sun,
+  :global(html[data-mode="dark"]) #theme-toggle-sun {
+    display: block !important;
+  }
+  :global(html.dark) #theme-toggle-moon,
+  :global(html[data-mode="dark"]) #theme-toggle-moon {
+    display: none !important;
   }
 
-  initTheme();
-  document.addEventListener('astro:after-swap', initTheme);
+  /* In light mode: show Moon icon, hide Sun icon */
+  :global(html.light) #theme-toggle-sun,
+  :global(html[data-mode="light"]) #theme-toggle-sun,
+  :global(html:not(.dark):not([data-mode="dark"])) #theme-toggle-sun {
+    display: none !important;
+  }
+  :global(html.light) #theme-toggle-moon,
+  :global(html[data-mode="light"]) #theme-toggle-moon,
+  :global(html:not(.dark):not([data-mode="dark"])) #theme-toggle-moon {
+    display: block !important;
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    function updateToggleState(mode) {
+      const isDark = mode !== 'light';
+      const sun = document.getElementById('theme-toggle-sun');
+      const moon = document.getElementById('theme-toggle-moon');
+      const toggleBtn = document.getElementById('theme-toggle');
+      const toggleText = document.getElementById('theme-toggle-text');
+
+      if (sun) sun.style.setProperty('display', isDark ? 'block' : 'none', 'important');
+      if (moon) moon.style.setProperty('display', isDark ? 'none' : 'block', 'important');
+      if (toggleText) toggleText.textContent = isDark ? 'dark' : 'light';
+      if (toggleBtn) {
+        const label = isDark ? 'Toggle Mode [Switch to Light]' : 'Toggle Mode [Switch to Dark]';
+        toggleBtn.setAttribute('title', label);
+        toggleBtn.setAttribute('aria-label', label);
+      }
+    }
+
+    function initTheme() {
+      const themeToggleBtn = document.getElementById('theme-toggle');
+
+      const savedMode = localStorage.getItem('mode') || localStorage.getItem('theme');
+      let isDark;
+      if (savedMode === 'system') {
+        isDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      } else if (savedMode) {
+        isDark = savedMode !== 'light';
+      } else {
+        const htmlMode = document.documentElement.getAttribute('data-mode');
+        isDark = htmlMode ? htmlMode !== 'light' : !document.documentElement.classList.contains('light');
+      }
+
+      const activeMode = isDark ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-mode', activeMode);
+      if (isDark) {
+        document.documentElement.classList.add('dark');
+        document.documentElement.classList.remove('light');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.add('light');
+      }
+
+      updateToggleState(activeMode);
+
+      if (themeToggleBtn && !themeToggleBtn._themeBound) {
+        themeToggleBtn._themeBound = true;
+        themeToggleBtn.addEventListener('click', () => {
+          const isCurrentlyDark =
+            document.documentElement.classList.contains('dark') ||
+            document.documentElement.getAttribute('data-mode') === 'dark';
+          const nextTheme = isCurrentlyDark ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-mode', nextTheme);
+
+          if (nextTheme === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.classList.remove('light');
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.classList.add('light');
+          }
+          localStorage.setItem('theme', nextTheme);
+          localStorage.setItem('mode', nextTheme);
+
+          updateToggleState(nextTheme);
+
+          // Dispatch custom event for giscus, mermaid, or other synced components
+          window.dispatchEvent(
+            new CustomEvent('theme-change', {
+              detail: { theme: nextTheme, mode: nextTheme, preference: nextTheme },
+            })
+          );
+        });
+      }
+    }
+
+    initTheme();
+    document.addEventListener('astro:page-load', initTheme);
+    document.addEventListener('astro:after-swap', initTheme);
+    window.addEventListener('theme-change', (e) => {
+      if (e.detail?.mode || e.detail?.theme) {
+        updateToggleState(e.detail.mode || e.detail.theme);
+      }
+    });
+  })();
 </script>

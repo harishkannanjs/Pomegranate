@@ -1,0 +1,248 @@
+---
+// TwoPaneController.astro: In-place routing synchronization, roving keyboard navigation, and audio cleanup
+import { getRelativePath } from '@/site.config';
+const baseUrl = getRelativePath('/');
+---
+
+<!-- Screen-Reader Polite Live Region for In-Place Swaps -->
+<div
+  id="two-pane-a11y-live"
+  aria-live="polite"
+  aria-atomic="true"
+  class="sr-only"
+></div>
+
+<script is:inline define:vars={{ baseUrl }}>
+  (function () {
+    let isInitialLoad = true;
+
+    // Helper to get normalized slug from URL pathname
+    function getNormalizedSlug(pathname) {
+      const cleaned = pathname.replace(/\/+$/, '');
+      const match = cleaned.match(/\/blog\/(.+)$/);
+      return match ? match[1] : '';
+    }
+
+    // Conservative Link Prefetching
+    function prefetchUrl(url) {
+      if (!url || url === '#' || url.startsWith('javascript:')) return;
+      if (navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType))) {
+        return; // Respect Data Saver & slow network
+      }
+      if (document.querySelector(`link[rel="prefetch"][href="${url}"]`)) return;
+
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = url;
+      document.head.appendChild(link);
+    }
+
+    // Audio Preload Hook: In on-device live neural TTS, audio is synthesized dynamically in the browser.
+    function preloadAudio(slug) {
+      if (!slug) return;
+      // Dynamic on-device synthesis replaces legacy MP3 file prefetching.
+    }
+
+
+    // Sync UI elements after router in-place swap
+    function syncTwoPaneUI() {
+      const currentSlug = getNormalizedSlug(window.location.pathname);
+      const catalogueContainer = document.getElementById('two-pane-left-column') || document.getElementById('two-pane-mobile-drawer');
+      const catalogueCards = catalogueContainer ? Array.from(catalogueContainer.querySelectorAll('.post-card')) : [];
+      const totalCount = catalogueCards.length;
+
+      let activeIndex = catalogueCards.findIndex((card) => {
+        const cardSlug = card.getAttribute('data-slug') || '';
+        return (!currentSlug && card === catalogueCards[0]) || (currentSlug && cardSlug === currentSlug);
+      });
+      if (activeIndex < 0 && catalogueCards.length > 0) activeIndex = 0;
+
+      const allPostCards = document.querySelectorAll('.post-card');
+      allPostCards.forEach((card) => {
+        const cardSlug = card.getAttribute('data-slug') || '';
+        const marker = card.querySelector('.active-marker');
+        const activeCardSlug = catalogueCards[activeIndex]?.getAttribute('data-slug') || '';
+        const isMatch = cardSlug === activeCardSlug;
+
+        if (isMatch) {
+          card.setAttribute('aria-current', 'page');
+          card.classList.add('bg-surface-container', 'border-primary', 'text-primary');
+          card.classList.remove('bg-surface/50', 'border-outline-variant/60');
+          if (marker) {
+            marker.classList.remove('opacity-0');
+            marker.classList.add('opacity-100');
+          }
+        } else {
+          card.removeAttribute('aria-current');
+          card.classList.remove('bg-surface-container', 'border-primary', 'text-primary');
+          card.classList.add('bg-surface/50', 'border-outline-variant/60');
+          if (marker) {
+            marker.classList.remove('opacity-100');
+            marker.classList.add('opacity-0');
+          }
+        }
+
+        // Bind hover/focus prefetch for link and audio buffer
+        if (!card._hasPrefetch) {
+          card._hasPrefetch = true;
+          const handleCardHover = () => {
+            prefetchUrl(card.href);
+            const slug = card.getAttribute('data-slug') || getNormalizedSlug(card.getAttribute('href') || '');
+            if (slug) preloadAudio(slug);
+          };
+          card.addEventListener('mouseenter', handleCardHover);
+          card.addEventListener('focus', handleCardHover);
+        }
+      });
+
+      // Update Bottom Toolbar title and pager
+      const titleEl = document.getElementById('bottom-bar-selected-title');
+      const articleHeading = document.querySelector('#main-reader-panel h1');
+      let pageTitle = '';
+      if (articleHeading) {
+        const clone = articleHeading.cloneNode(true);
+        clone.querySelectorAll('.speech-line-controls, .part-listen-btn, .speech-skip-btn, .speech-stop-btn, button, svg').forEach((el) => el.remove());
+        pageTitle = clone.textContent.trim();
+      }
+      if (!pageTitle) {
+        pageTitle = document.title.replace(/\s*\|.*$/, '').trim();
+      }
+      if (titleEl && pageTitle) {
+        titleEl.textContent = pageTitle;
+        titleEl.title = pageTitle;
+      }
+
+      const pagerLabel = document.getElementById('bottom-bar-pager-label');
+      if (pagerLabel && totalCount > 0) {
+        const displayIndex = activeIndex >= 0 ? activeIndex + 1 : 1;
+        pagerLabel.textContent = `${displayIndex}/${totalCount}`;
+        pagerLabel.setAttribute('aria-label', `Post ${displayIndex} of ${totalCount}`);
+      }
+
+      const prevBtn = document.getElementById('bottom-bar-prev-btn');
+      const nextBtn = document.getElementById('bottom-bar-next-btn');
+
+      if (catalogueCards.length > 0) {
+        if (prevBtn) {
+          if (activeIndex > 0 && catalogueCards[activeIndex - 1]) {
+            prevBtn.href = catalogueCards[activeIndex - 1].href;
+            prevBtn.classList.remove('pointer-events-none', 'opacity-30', 'text-outline');
+          } else {
+            prevBtn.href = '#';
+            prevBtn.classList.add('pointer-events-none', 'opacity-30', 'text-outline');
+          }
+        }
+
+        if (nextBtn) {
+          if (activeIndex >= 0 && activeIndex < totalCount - 1 && catalogueCards[activeIndex + 1]) {
+            nextBtn.href = catalogueCards[activeIndex + 1].href;
+            nextBtn.classList.remove('pointer-events-none', 'opacity-30', 'text-outline');
+          } else {
+            nextBtn.href = '#';
+            nextBtn.classList.add('pointer-events-none', 'opacity-30', 'text-outline');
+          }
+        }
+      }
+      // Accessibility Announcement & Heading Focus (Only on in-place swaps, not initial load)
+      const a11yLive = document.getElementById('two-pane-a11y-live');
+      if (a11yLive && !isInitialLoad) {
+        a11yLive.textContent = `Loaded: ${pageTitle}`;
+      }
+
+      if (!isInitialLoad && articleHeading) {
+        articleHeading.setAttribute('tabindex', '-1');
+        articleHeading.focus();
+      }
+
+      // Synchronize active post slug with highlighter
+      const hlRoot = document.getElementById('highlighter-root');
+      const activeCardSlug = catalogueCards[activeIndex]?.getAttribute('data-slug') || currentSlug || '';
+      if (hlRoot && activeCardSlug) {
+        hlRoot.dataset.postSlug = activeCardSlug;
+        hlRoot.dataset.postTitle = pageTitle;
+      }
+      window.dispatchEvent(
+        new CustomEvent('pomegranate:post-swapped', {
+          detail: { slug: activeCardSlug, title: pageTitle },
+        })
+      );
+
+      isInitialLoad = false;
+    }
+
+    // Audio Cleanup Before In-Place Swap
+    function cleanupPriorAudio() {
+      if (window.liveAudioPlayer && typeof window.liveAudioPlayer.stop === 'function') {
+        try {
+          window.liveAudioPlayer.stop();
+        } catch (_) {}
+      }
+      const audio = document.getElementById('audio-player-element');
+      if (audio) {
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch (_) {}
+      }
+    }
+
+    // Keyboard Navigation: j/k to navigate between posts in catalogue
+    function handleKeyboardNav(e) {
+      const targetTag = (e.target && e.target.tagName ? e.target.tagName : '').toLowerCase();
+      if (['input', 'textarea', 'select'].includes(targetTag) || e.target.isContentEditable) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const postCards = Array.from(document.querySelectorAll('.post-card:not([hidden])'));
+      if (postCards.length === 0) {
+        if (e.key === 'j') {
+          const nextBtn = document.getElementById('bottom-bar-next-btn');
+          if (nextBtn && nextBtn.href && !nextBtn.href.endsWith('#') && !nextBtn.classList.contains('pointer-events-none')) {
+            e.preventDefault();
+            window.location.href = nextBtn.href;
+          }
+        } else if (e.key === 'k') {
+          const prevBtn = document.getElementById('bottom-bar-prev-btn');
+          if (prevBtn && prevBtn.href && !prevBtn.href.endsWith('#') && !prevBtn.classList.contains('pointer-events-none')) {
+            e.preventDefault();
+            window.location.href = prevBtn.href;
+          }
+        }
+        return;
+      }
+
+      const activeIdx = postCards.findIndex((c) => c.getAttribute('aria-current') === 'page');
+
+      if (e.key === 'j') {
+        e.preventDefault();
+        const nextIdx = activeIdx < postCards.length - 1 ? activeIdx + 1 : 0;
+        const targetCard = postCards[nextIdx];
+        if (targetCard) {
+          const slug = targetCard.getAttribute('data-slug') || getNormalizedSlug(targetCard.getAttribute('href') || '');
+          if (slug) preloadAudio(slug);
+          targetCard.click();
+        }
+      } else if (e.key === 'k') {
+        e.preventDefault();
+        const prevIdx = activeIdx > 0 ? activeIdx - 1 : postCards.length - 1;
+        const targetCard = postCards[prevIdx];
+        if (targetCard) {
+          const slug = targetCard.getAttribute('data-slug') || getNormalizedSlug(targetCard.getAttribute('href') || '');
+          if (slug) preloadAudio(slug);
+          targetCard.click();
+        }
+      }
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', syncTwoPaneUI);
+    } else {
+      syncTwoPaneUI();
+    }
+
+    document.addEventListener('astro:page-load', syncTwoPaneUI);
+    document.addEventListener('astro:after-swap', syncTwoPaneUI);
+    document.addEventListener('astro:before-swap', cleanupPriorAudio);
+    window.addEventListener('keydown', handleKeyboardNav);
+  })();
+</script>

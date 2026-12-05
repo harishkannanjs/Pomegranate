@@ -1,0 +1,265 @@
+---
+import Panel from '@/components/chrome/Panel.astro';
+import Toggle from '@/components/chrome/Toggle.astro';
+import { siteConfig, getRelativePath } from '@/site.config';
+import { readAllPosts } from '@/lib/posts';
+
+interface Props {
+  posts?: import('@/lib/posts').PostRecord[];
+}
+
+const { posts = readAllPosts() } = Astro.props;
+
+const standalonePosts = posts.filter((p) => p.track === 'standalone');
+const seriesPosts = posts.filter((p) => p.track === 'series' && Boolean(p.series));
+
+const seriesNames = new Set(seriesPosts.map((p) => p.series).filter(Boolean));
+
+const homeConfig = siteConfig.home;
+---
+
+<section class="space-y-4" id="home-visibility-settings-group">
+  <div class="flex items-center justify-between pb-2 border-b border-read-border">
+    <div class="flex items-center gap-2">
+      <span class="text-read-accent font-bold">|</span>
+      <h2 class="text-base font-bold text-read-text-primary">Home Page &amp; Visibility Controls</h2>
+    </div>
+    <a
+      href={getRelativePath('/')}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="text-[11px] text-read-accent hover:underline flex items-center gap-1 font-mono"
+    >
+      <span>Open home page</span>
+      <span>↗</span>
+    </a>
+  </div>
+
+  <div class="space-y-4 text-xs font-mono">
+    <!-- Notice Banner -->
+    <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] text-[11px] text-read-text-secondary leading-relaxed flex items-start gap-2">
+      <span class="text-read-accent font-bold select-none">&gt;</span>
+      <div>
+        <span class="text-read-text-primary font-semibold">Publication Track Matrix:</span>
+        Control which publication tracks (Standalone and Series) are rendered on your public home page.
+        Changes appear on your local dev server instantly and on your published site after you push or deploy.
+      </div>
+    </div>
+
+    <!-- 1. Content Sections Visibility -->
+    <Panel title="Sections Visibility (Standalone &amp; Series)">
+      <div class="space-y-4 p-1">
+        <p class="text-[11px] text-read-text-secondary">
+          Toggle publication tracks on or off. At least one section must remain enabled.
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Standalone Toggle Card -->
+          <div
+            class="p-3 border rounded-[2px] bg-read-bg-surface flex flex-col justify-between space-y-2 border-read-border"
+            data-section-card="standalone"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="font-bold text-[13px] text-read-text-primary block">Standalone Essays</span>
+                <span class="text-[10px] text-read-text-tertiary">Single independent articles</span>
+              </div>
+              <Toggle
+                id="toggle-section-standalone"
+                name="standalone-section"
+                checked={homeConfig.sections.standalone.enabled}
+                aria-label="Toggle Standalone Section"
+              />
+            </div>
+            <div class="pt-2 border-t border-read-border/50 flex items-center justify-between text-[11px]">
+              <span class="text-read-text-secondary">Available Posts:</span>
+              <span class="text-read-accent font-bold" id="standalone-posts-count-badge">
+                {standalonePosts.length} posts
+              </span>
+            </div>
+          </div>
+
+          <!-- Series Toggle Card -->
+          <div
+            class="p-3 border rounded-[2px] bg-read-bg-surface flex flex-col justify-between space-y-2 border-read-border"
+            data-section-card="series"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="font-bold text-[13px] text-read-text-primary block">Multi-Part Series</span>
+                <span class="text-[10px] text-read-text-tertiary">Grouped sequential episodes</span>
+              </div>
+              <Toggle
+                id="toggle-section-series"
+                name="series-section"
+                checked={homeConfig.sections.series.enabled}
+                aria-label="Toggle Series Section"
+              />
+            </div>
+            <div class="pt-2 border-t border-read-border/50 flex items-center justify-between text-[11px]">
+              <span class="text-read-text-secondary">Available Series:</span>
+              <span class="text-read-accent font-bold" id="series-posts-count-badge">
+                {seriesPosts.length} posts ({seriesNames.size} series)
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div
+          id="sections-guard-warning"
+          class="hidden p-2.5 bg-red-500/10 border border-red-500/40 text-red-400 text-[11px] rounded-[2px]"
+          role="alert"
+        >
+          <strong>Cannot disable both sections:</strong> A blog requires at least one visible section (Standalone or Series).
+        </div>
+      </div>
+    </Panel>
+  </div>
+
+  <!-- Warning & Confirmation Dialog for Disabling Sections with Existing Posts -->
+  <dialog
+    id="section-disable-confirm-modal"
+    class="p-4 bg-read-bg-surface border-2 border-amber-500 rounded-[2px] shadow-2xl font-mono text-xs max-w-md w-full backdrop:bg-black/70 text-read-text-primary m-auto"
+  >
+    <div class="space-y-3">
+      <div class="flex items-center gap-2 text-amber-400 font-bold text-sm">
+        <span>⚠</span>
+        <span id="confirm-modal-title">Confirm Disabling Section</span>
+      </div>
+
+      <p class="text-[11px] text-read-text-secondary leading-relaxed" id="confirm-modal-message">
+        Are you sure you want to disable this section?
+      </p>
+
+      <div class="max-h-36 overflow-y-auto border border-read-border p-2 bg-read-bg-base text-[10px] space-y-1" id="confirm-modal-posts-list">
+      </div>
+
+      <div class="pt-2 flex justify-end gap-2">
+        <button
+          type="button"
+          id="btn-cancel-disable-section"
+          class="px-3 py-1 bg-read-bg-base border border-read-border hover:border-read-accent text-read-text-primary rounded-[2px] cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          id="btn-confirm-disable-section"
+          class="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-black font-bold rounded-[2px] cursor-pointer"
+        >
+          Turn Off Section
+        </button>
+      </div>
+    </div>
+  </dialog>
+</section>
+
+<script is:inline define:vars={{ initialHomeConfig: homeConfig, standalonePostsData: standalonePosts.map(p => ({ title: p.title })), seriesPostsData: seriesPosts.map(p => ({ title: p.title })) }}>
+  (function () {
+    const sectionStandaloneToggle = document.getElementById('toggle-section-standalone');
+    const sectionSeriesToggle = document.getElementById('toggle-section-series');
+    const sectionsGuard = document.getElementById('sections-guard-warning');
+    const confirmModal = document.getElementById('section-disable-confirm-modal');
+    const confirmTitle = document.getElementById('confirm-modal-title');
+    const confirmMessage = document.getElementById('confirm-modal-message');
+    const confirmPostsList = document.getElementById('confirm-modal-posts-list');
+    const btnConfirmDisable = document.getElementById('btn-confirm-disable-section');
+    const btnCancelDisable = document.getElementById('btn-cancel-disable-section');
+    let pendingSectionToDisable = null;
+
+    // Guard: Standalone & Series cannot both be off
+    function checkSectionsGuard() {
+      if (!sectionStandaloneToggle || !sectionSeriesToggle || !sectionsGuard) return true;
+      const bothOff = !sectionStandaloneToggle.checked && !sectionSeriesToggle.checked;
+      if (bothOff) {
+        sectionsGuard.classList.remove('hidden');
+        return false;
+      } else {
+        sectionsGuard.classList.add('hidden');
+        return true;
+      }
+    }
+    window.checkHomeSectionsGuard = checkSectionsGuard;
+
+    // Confirm dialog flow for disabling sections with posts
+    function promptSectionDisable(sectionName, posts, toggleEl) {
+      if (!confirmModal || posts.length === 0) {
+        toggleEl.checked = false;
+        checkSectionsGuard();
+        toggleEl.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+
+      pendingSectionToDisable = { sectionName, toggleEl };
+      confirmTitle.textContent = `Turn off ${sectionName === 'standalone' ? 'Standalone' : 'Series'} section?`;
+      confirmMessage.textContent = `${posts.length} posts in this section will not be published on the public site while it is off:`;
+      confirmPostsList.innerHTML = '';
+      posts.forEach(function (p) {
+        const item = document.createElement('div');
+        item.textContent = `• ${p.title}`;
+        confirmPostsList.appendChild(item);
+      });
+
+      confirmModal.showModal();
+    }
+
+    if (btnCancelDisable) {
+      btnCancelDisable.onclick = function () {
+        if (pendingSectionToDisable) {
+          pendingSectionToDisable.toggleEl.checked = true;
+          pendingSectionToDisable = null;
+        }
+        confirmModal.close();
+      };
+    }
+
+    if (btnConfirmDisable) {
+      btnConfirmDisable.onclick = function () {
+        if (pendingSectionToDisable) {
+          pendingSectionToDisable.toggleEl.checked = false;
+          checkSectionsGuard();
+          pendingSectionToDisable.toggleEl.dispatchEvent(new Event('change', { bubbles: true }));
+          pendingSectionToDisable = null;
+        }
+        confirmModal.close();
+      };
+    }
+
+    // Section Toggle Listeners
+    if (sectionStandaloneToggle) {
+      sectionStandaloneToggle.addEventListener('change', function () {
+        if (!sectionStandaloneToggle.checked) {
+          if (!sectionSeriesToggle.checked) {
+            sectionStandaloneToggle.checked = true;
+            checkSectionsGuard();
+            return;
+          }
+          if (standalonePostsData.length > 0) {
+            sectionStandaloneToggle.checked = true; // revert until confirmed
+            promptSectionDisable('standalone', standalonePostsData, sectionStandaloneToggle);
+            return;
+          }
+        }
+        checkSectionsGuard();
+      });
+    }
+
+    if (sectionSeriesToggle) {
+      sectionSeriesToggle.addEventListener('change', function () {
+        if (!sectionSeriesToggle.checked) {
+          if (!sectionStandaloneToggle.checked) {
+            sectionSeriesToggle.checked = true;
+            checkSectionsGuard();
+            return;
+          }
+          if (seriesPostsData.length > 0) {
+            sectionSeriesToggle.checked = true; // revert until confirmed
+            promptSectionDisable('series', seriesPostsData, sectionSeriesToggle);
+            return;
+          }
+        }
+        checkSectionsGuard();
+      });
+    }
+  })();
+</script>

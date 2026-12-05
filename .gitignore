@@ -16,6 +16,9 @@ node_modules/
 .pomegranate/
 .pomegranate*.json
 
+# Local soft-delete trash buffer
+.trash/
+
 # Logs
 npm-debug.log*
 yarn-debug.log*
@@ -27,3 +30,21 @@ bun.lockb
 # OS files
 .DS_Store
 Thumbs.db
+
+# Offline tools, voice model weights & OCR model caches
+tools/
+src/lib/audio/models/*.onnx
+.tesseract-cache/
+*.traineddata
+
+# Neural Listen Spike Build Outputs & WAV artifacts
+spike/**/dist/
+spike/**/*.wav
+
+# Temporary files, test artifacts, and browser test profiles
+.tmp*
+.tmp*/**
+*.tmp
+*.temp
+.chrome*
+.cdp*

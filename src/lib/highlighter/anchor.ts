@@ -1,27 +1,43 @@
 import type { StoredHighlight } from './types';
 
 /**
- * Selectors for elements that must never be highlighted or included in selection.
+ * Selectors for block/content structures that must never be crossed by a text highlight selection.
+ * E.g. code blocks, terminal replays, mermaid diagrams, math blocks, and hidden spoilers.
  */
-export const EXCLUDED_SELECTORS = [
+export const EXCLUDED_CONTENT_SELECTORS = [
   'pre',
   '.expressive-code',
   '.astro-code',
   '.mermaid',
-  'svg',
   '.asciinema-player',
   'asciinema-player',
-  '.katex',
+  '.spoiler.is-hidden',
+];
+
+/**
+ * Selectors for UI widgets, buttons, and decorative chrome that must not have their text indexed into TextIndex.
+ */
+export const EXCLUDED_UI_SELECTORS = [
   'button',
   '.part-listen-btn',
   '.speech-skip-btn',
+  '.speech-stop-btn',
+  '.speech-line-controls',
   '.heading-anchor',
+  'svg',
   '#text-magnifier-loupe',
   '#highlighter-floating-bar',
   '#highlighter-panel',
   '#reader-mode-floating-bar',
-  '.spoiler.is-hidden',
   '[aria-hidden="true"]',
+];
+
+/**
+ * Selectors for elements that must never be highlighted or included in selection indexing.
+ */
+export const EXCLUDED_SELECTORS = [
+  ...EXCLUDED_CONTENT_SELECTORS,
+  ...EXCLUDED_UI_SELECTORS,
 ];
 
 /**
@@ -29,7 +45,30 @@ export const EXCLUDED_SELECTORS = [
  */
 export function isExcludedElement(el: Element | null): boolean {
   if (!el) return false;
+  // Screen-reader-only MathML layer in KaTeX is excluded from text indexing to prevent duplicate characters
+  if (el.closest && el.closest('.katex-mathml')) {
+    return true;
+  }
+  // Visual math layer in KaTeX (.katex-html) has aria-hidden="true" for screen readers,
+  // but MUST NOT be excluded from user selection and highlighting.
+  if (el.closest && el.closest('.katex-html')) {
+    return false;
+  }
+  // Bare .katex without mathml/html split is also permitted
+  if (el.closest && el.closest('.katex')) {
+    return false;
+  }
   for (const selector of EXCLUDED_SELECTORS) {
+    if (el.matches && el.matches(selector)) return true;
+    if (el.closest && el.closest(selector)) return true;
+  }
+  return false;
+}
+
+export function isExcludedContentElement(el: Element | null): boolean {
+  if (!el) return false;
+  if (el.closest && el.closest('.katex')) return false;
+  for (const selector of EXCLUDED_CONTENT_SELECTORS) {
     if (el.matches && el.matches(selector)) return true;
     if (el.closest && el.closest(selector)) return true;
   }
@@ -165,7 +204,7 @@ export function wrapOffsetsWithMark(
   textNodes: IndexedTextNode[],
   start: number,
   end: number,
-  highlight: Pick<StoredHighlight, 'id' | 'text'>
+  highlight: Pick<StoredHighlight, 'id' | 'text'> & { color?: string }
 ): HTMLElement[] {
   const marks: HTMLElement[] = [];
 
@@ -190,15 +229,69 @@ export function wrapOffsetsWithMark(
     if (targetNode.length > lengthToHighlight) {
       targetNode.splitText(lengthToHighlight);
     }
+    // Never wrap inter-block text nodes (e.g. direct children of prose container).
+    // Inter-block whitespace nodes create invalid markup between headings/paragraphs
+    // and cause stray vertical bar/tick artifacts in the block margin.
+    const parent = targetNode.parentNode as Element | null;
+    if (parent) {
+      const isProseRoot =
+        parent.classList?.contains('prose') ||
+        parent.tagName === 'SECTION' ||
+        parent.tagName === 'ARTICLE';
+      if (isProseRoot && (!targetNode.nodeValue || /^\s*$/.test(targetNode.nodeValue))) {
+        continue;
+      }
+    }
 
+    // Never wrap pure newline / line-break text nodes in <mark>.
+    // Wrapping a newline in an inline <mark> creates an empty inline box with
+    // line-height and border-bottom, appearing as a vertical tick or stray line.
+    if (!targetNode.nodeValue || /^[\r\n\s]*[\r\n][\r\n\s]*$/.test(targetNode.nodeValue)) {
+      continue;
+    }
+
+    // If targetNode contains newlines embedded with text, split off the newlines
+    // so only the textual characters are wrapped in <mark>.
+    if (targetNode.nodeValue.includes('\n') || targetNode.nodeValue.includes('\r')) {
+      const parts = targetNode.nodeValue.split(/([\r\n]+)/);
+      let cur = targetNode;
+      for (let pIdx = 0; pIdx < parts.length; pIdx++) {
+        const part = parts[pIdx];
+        if (!part) continue;
+        const isLast = pIdx === parts.length - 1;
+        let seg = cur;
+        if (!isLast && cur.length > part.length) {
+          cur = cur.splitText(part.length);
+        }
+        if (!/^[\r\n]+$/.test(part) && parent) {
+          const doc = parent.ownerDocument || (typeof document !== 'undefined' ? document : null);
+          if (doc) {
+            const mark = doc.createElement('mark');
+            const color = highlight.color || 'amber';
+            mark.className = `pomegranate-highlight hl-color-${color}`;
+            mark.setAttribute('data-highlight-id', highlight.id);
+            mark.setAttribute('data-highlight-color', color);
+            mark.setAttribute('tabindex', '0');
+            mark.setAttribute('role', 'mark');
+            mark.setAttribute('aria-label', `Highlight: ${highlight.text}`);
+
+            parent.replaceChild(mark, seg);
+            mark.appendChild(seg);
+            marks.push(mark as HTMLElement);
+          }
+        }
+      }
+      continue;
+    }
     // Wrap targetNode in <mark>
-    const parent = targetNode.parentNode;
     if (parent) {
       const doc = parent.ownerDocument || (typeof document !== 'undefined' ? document : null);
       if (!doc) continue;
       const mark = doc.createElement('mark');
-      mark.className = 'pomegranate-highlight';
+      const color = highlight.color || 'amber';
+      mark.className = `pomegranate-highlight hl-color-${color}`;
       mark.setAttribute('data-highlight-id', highlight.id);
+      mark.setAttribute('data-highlight-color', color);
       mark.setAttribute('tabindex', '0');
       mark.setAttribute('role', 'mark');
       mark.setAttribute('aria-label', `Highlight: ${highlight.text}`);
@@ -296,9 +389,19 @@ export function resolvePointToCharOffset(
   isStart: boolean
 ): number {
   // If pointNode is directly one of our indexed text nodes
-  for (const item of index.textNodes) {
-    if (item.node === pointNode) {
-      return item.start + Math.min(item.node.length, Math.max(0, pointOffset));
+  if (pointNode.nodeType === 3) {
+    for (const item of index.textNodes) {
+      if (item.node === pointNode) {
+        return item.start + Math.min(item.node.length, Math.max(0, pointOffset));
+      }
+    }
+    // If text node was not directly indexed (e.g. inside .katex-mathml or other unindexed element),
+    // climb to its parent element so child boundary search can locate adjacent indexed text nodes
+    if (pointNode.parentElement) {
+      const parent = pointNode.parentElement;
+      const childIdx = Array.prototype.indexOf.call(parent.childNodes, pointNode);
+      pointNode = parent;
+      pointOffset = isStart ? childIdx : childIdx + 1;
     }
   }
 
@@ -410,16 +513,22 @@ export function extractSelectionContext(
 
   // Validate start and end element parents
   const startEl =
-    range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
+    range.startContainer.nodeType === 1
+      ? (range.startContainer as Element)
+      : range.startContainer.parentElement;
   const endEl =
-    range.endContainer instanceof Element ? range.endContainer : range.endContainer.parentElement;
+    range.endContainer.nodeType === 1
+      ? (range.endContainer as Element)
+      : range.endContainer.parentElement;
+  const isStartMath = Boolean(startEl && startEl.closest && startEl.closest('.katex'));
+  const isEndMath = Boolean(endEl && endEl.closest && endEl.closest('.katex'));
 
-  if (isExcludedElement(startEl) || isExcludedElement(endEl)) {
+  if ((!isStartMath && isExcludedElement(startEl)) || (!isEndMath && isExcludedContentElement(endEl))) {
     return null;
   }
 
-  // Verify that the selection does not cross or intersect any excluded elements
-  for (const selector of EXCLUDED_SELECTORS) {
+  // Verify that the selection does not cross or intersect any excluded content elements (code blocks, diagrams)
+  for (const selector of EXCLUDED_CONTENT_SELECTORS) {
     const excludedList = container.querySelectorAll(selector);
     for (let i = 0; i < excludedList.length; i++) {
       const excluded = excludedList[i];

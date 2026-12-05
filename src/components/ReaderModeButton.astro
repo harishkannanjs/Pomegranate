@@ -6,7 +6,7 @@
   <button
     type="button"
     id="reader-mode-btn"
-    class="flex items-center justify-center w-7 h-7 bg-surface-container border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary rounded-[2px] transition-colors cursor-pointer select-none"
+    class="flex items-center justify-center w-7 h-7 rounded-full transition-colors text-on-surface-variant hover:text-primary hover:bg-surface-container cursor-pointer select-none"
     title="Toggle Reader's Mode (Eye Comfort) [Alt+R]"
     aria-label="Toggle Reader's Mode (Eye Comfort)"
     aria-pressed="false"
@@ -42,7 +42,7 @@
   <!-- Hover Tooltip -->
   <span
     id="reader-mode-tooltip"
-    class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-surface-container-highest border border-outline-variant text-[10px] text-on-surface px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
+    class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
   >
     Eye Comfort Mode [Alt+R]
   </span>
@@ -77,17 +77,33 @@
 
 <script is:inline>
   (function () {
-    const STORAGE_KEY = 'blog-reader-mode-active';
+    const STORAGE_KEY = 'pomegranate-reader-mode-active-path';
+
+    function getNormalizedPath(pathname) {
+      return (pathname || window.location.pathname || '').replace(/\/$/, '') || '/';
+    }
 
     function isReaderModeEnabled() {
-      return localStorage.getItem(STORAGE_KEY) === 'true';
+      try {
+        const activePath = sessionStorage.getItem(STORAGE_KEY);
+        return Boolean(activePath && activePath === getNormalizedPath(window.location.pathname));
+      } catch {
+        return false;
+      }
     }
 
     function setReaderMode(active) {
-      localStorage.setItem(STORAGE_KEY, active ? 'true' : 'false');
+      try {
+        if (active) {
+          sessionStorage.setItem(STORAGE_KEY, getNormalizedPath(window.location.pathname));
+        } else {
+          sessionStorage.removeItem(STORAGE_KEY);
+        }
+        // Purge legacy global key to prevent cross-page leakage
+        localStorage.removeItem('blog-reader-mode-active');
+      } catch {}
       applyReaderModeUI(active);
     }
-
     function applyReaderModeUI(active) {
       const html = document.documentElement;
       const btn = document.getElementById('reader-mode-btn');
@@ -200,6 +216,13 @@
       initReaderMode();
     }
     document.addEventListener('astro:page-load', initReaderMode);
+    document.addEventListener('astro:before-swap', (e) => {
+      const currentPath = getNormalizedPath(window.location.pathname);
+      const targetPath = e.to ? getNormalizedPath(new URL(e.to, window.location.href).pathname) : '';
+      if (currentPath !== targetPath) {
+        setReaderMode(false);
+      }
+    });
     document.addEventListener('astro:after-swap', () => {
       applyReaderModeUI(isReaderModeEnabled());
     });

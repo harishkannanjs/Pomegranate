@@ -4,6 +4,8 @@ import '@/styles/global.css';
 import Header from '@/components/Header.astro';
 import Footer from '@/components/Footer.astro';
 import CommandPalette from '@/components/CommandPalette.astro';
+import ThemeCarouselLauncher from '@/components/theme-carousel/ThemeCarouselLauncher.astro';
+import Toaster from '@/components/Toaster.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
 
 interface Props {
@@ -15,7 +17,10 @@ interface Props {
   pubDate?: Date;
   activePath?: string;
   theme?: string;
-  mode?: 'dark' | 'light';
+  mode?: 'dark' | 'light' | 'system';
+  layout?: 'wide' | 'compact';
+  maxWidth?: string;
+  onlySocialsFooter?: boolean;
 }
 
 const {
@@ -26,16 +31,22 @@ const {
   article = false,
   pubDate,
   activePath = Astro.url.pathname,
-  theme = 'catppuccin',
+  theme = 'pomegranate',
   mode = 'dark',
+  layout: _layout = 'wide',
+  maxWidth = article ? 'max-w-3xl' : 'max-w-[1440px]',
+  onlySocialsFooter = article,
 } = Astro.props;
+
+const initialResolvedDark = mode === 'light' ? false : true;
+const initialModeClass = initialResolvedDark ? 'dark' : 'light';
 
 const pageTitle = title || siteConfig.name || 'Pomegranate';
 const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.origin).href;
 ---
 
 <!doctype html>
-<html lang="en" class={mode === 'light' ? 'light' : 'dark'} data-theme={theme} data-mode={mode}>
+<html lang="en" class={initialModeClass} data-theme={theme} data-mode={initialModeClass} data-mode-preference={mode}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -65,41 +76,65 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
     <!-- Inline script to prevent FOUC (flash of unstyled theme) -->
     <script is:inline>
       (function() {
-        const savedMode = localStorage.getItem('mode') || localStorage.getItem('theme') || 'dark';
-        let savedThemePack = localStorage.getItem('theme-pack') || document.documentElement.getAttribute('data-theme') || 'catppuccin';
-        if (savedThemePack === 'blogly') {
-          savedThemePack = 'pomegranate';
-          try { localStorage.setItem('theme-pack', 'pomegranate'); } catch (_) {}
+        function resolveThemeAndMode() {
+          const savedMode = localStorage.getItem('mode') || localStorage.getItem('theme') || 'dark';
+          let savedThemePack = localStorage.getItem('theme-pack') || localStorage.getItem('pomegranate_theme') || document.documentElement.getAttribute('data-theme') || 'pomegranate';
+          if (savedThemePack === 'blogly') {
+            savedThemePack = 'pomegranate';
+          }
+          try {
+            localStorage.setItem('theme-pack', savedThemePack);
+            localStorage.setItem('pomegranate_theme', savedThemePack);
+          } catch (_) {}
+
+          let isDark;
+          if (savedMode === 'system') {
+            isDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          } else {
+            isDark = savedMode !== 'light';
+          }
+
+          document.documentElement.setAttribute('data-theme', savedThemePack);
+          document.documentElement.setAttribute('data-mode', isDark ? 'dark' : 'light');
+          document.documentElement.setAttribute('data-mode-preference', savedMode);
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+            document.documentElement.classList.remove('light');
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.classList.add('light');
+          }
+          return { isDark, savedMode, savedThemePack };
         }
-        const isDark = savedMode !== 'light';
-        document.documentElement.setAttribute('data-theme', savedThemePack);
-        document.documentElement.setAttribute('data-mode', isDark ? 'dark' : 'light');
-        if (isDark) {
-          document.documentElement.classList.add('dark');
-          document.documentElement.classList.remove('light');
-        } else {
-          document.documentElement.classList.remove('dark');
-          document.documentElement.classList.add('light');
+
+        resolveThemeAndMode();
+        document.addEventListener('astro:after-swap', resolveThemeAndMode);
+
+        if (typeof window !== 'undefined' && window.matchMedia && !window._pomegranateMediaBound) {
+          window._pomegranateMediaBound = true;
+          const mql = window.matchMedia('(prefers-color-scheme: dark)');
+          mql.addEventListener('change', (e) => {
+            const pref = localStorage.getItem('mode') || localStorage.getItem('theme');
+            if (pref === 'system') {
+              const nextIsDark = e.matches;
+              const nextMode = nextIsDark ? 'dark' : 'light';
+              document.documentElement.setAttribute('data-mode', nextMode);
+              if (nextIsDark) {
+                document.documentElement.classList.add('dark');
+                document.documentElement.classList.remove('light');
+              } else {
+                document.documentElement.classList.remove('dark');
+                document.documentElement.classList.add('light');
+              }
+              window.dispatchEvent(
+                new CustomEvent('theme-change', {
+                  detail: { theme: nextMode, mode: nextMode, preference: 'system' }
+                })
+              );
+            }
+          });
         }
       })();
-      document.addEventListener('astro:after-swap', () => {
-        const savedMode = localStorage.getItem('mode') || localStorage.getItem('theme') || 'dark';
-        let savedThemePack = localStorage.getItem('theme-pack') || 'catppuccin';
-        if (savedThemePack === 'blogly') {
-          savedThemePack = 'pomegranate';
-          try { localStorage.setItem('theme-pack', 'pomegranate'); } catch (_) {}
-        }
-        const isDark = savedMode !== 'light';
-        document.documentElement.setAttribute('data-theme', savedThemePack);
-        document.documentElement.setAttribute('data-mode', isDark ? 'dark' : 'light');
-        if (isDark) {
-          document.documentElement.classList.add('dark');
-          document.documentElement.classList.remove('light');
-        } else {
-          document.documentElement.classList.remove('dark');
-          document.documentElement.classList.add('light');
-        }
-      });
     </script>
 
     <!-- Cookie-Free Privacy Analytics (Active when opt-in enabled in profile.json or localStorage) -->
@@ -131,16 +166,254 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
       })();
     </script>
 
+    <!-- Global Author Profile & Identity Live Sync Script -->
+    <script is:inline>
+      (function() {
+        function syncProfileEverywhere() {
+          try {
+            const raw = localStorage.getItem('pomegranate_profile') || localStorage.getItem('profile_data');
+            if (!raw) return;
+            const profile = JSON.parse(raw);
+            if (!profile || typeof profile !== 'object') return;
+
+            const authorName = (profile.author || profile.handle || '').trim();
+            const handle = (profile.handle || '').trim();
+            const role = (profile.role || '').trim();
+            const bio = (profile.description || '').trim();
+            const github = (profile.githubUrl || '').trim();
+            const twitter = (profile.twitterUrl || '').trim();
+            const instagram = (profile.instagramUrl || '').trim();
+            const facebook = (profile.facebookUrl || '').trim();
+            const linkedin = (profile.linkedinUrl || '').trim();
+            const youtube = (profile.youtubeUrl || '').trim();
+            const email = (profile.email || '').trim();
+            // Author Name
+            if (authorName) {
+              document.querySelectorAll('[data-profile-author]').forEach((el) => {
+                el.textContent = authorName;
+              });
+              document.querySelectorAll('[data-status-key="AUTHOR"]').forEach((el) => {
+                el.textContent = authorName;
+              });
+            }
+
+            // Handle
+            if (handle) {
+              document.querySelectorAll('[data-profile-handle]').forEach((el) => {
+                el.textContent = handle;
+              });
+              document.querySelectorAll('[data-command-palette-prompt]').forEach((el) => {
+                el.textContent = `${handle.replace(/^@/, '')}@terminal:~$`;
+              });
+              document.querySelectorAll('[data-profile-github-text]').forEach((el) => {
+                el.textContent = handle;
+              });
+            }
+
+            // Role
+            if (profile.role !== undefined) {
+              document.querySelectorAll('[data-profile-role]').forEach((el) => {
+                el.textContent = role;
+                if (role) el.classList.remove('hidden');
+                else el.classList.add('hidden');
+              });
+            }
+
+            // Description / Bio
+            if (profile.description !== undefined) {
+              document.querySelectorAll('[data-profile-bio]').forEach((el) => {
+                el.textContent = bio || 'No description provided yet.';
+                if (!bio) {
+                  el.classList.add('italic', 'text-read-text-tertiary');
+                } else {
+                  el.classList.remove('italic', 'text-read-text-tertiary');
+                }
+              });
+            }
+
+            const isPlatformActive = (platform, val) => {
+              if (!val) return false;
+              if (profile.home && profile.home.social && profile.home.social[platform]) {
+                const s = profile.home.social[platform];
+                if (s.enabled !== undefined) return Boolean(s.enabled);
+              }
+              return true;
+            };
+
+            // Coordinates: GitHub
+            if (profile.githubUrl !== undefined || (profile.home && profile.home.social && profile.home.social.github)) {
+              const active = isPlatformActive('github', github);
+              document.querySelectorAll('[data-profile-github], [data-footer-github]').forEach((el) => {
+                if (active) {
+                  el.setAttribute('href', github);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+              const deployRepo = document.getElementById('deploy-remote-repo');
+              if (deployRepo && github) {
+                deployRepo.setAttribute('href', github);
+                deployRepo.textContent = github;
+              }
+            }
+
+            // Coordinates: Twitter
+            if (profile.twitterUrl !== undefined || (profile.home && profile.home.social && profile.home.social.twitter)) {
+              const active = isPlatformActive('twitter', twitter);
+              document.querySelectorAll('[data-profile-twitter], [data-footer-twitter]').forEach((el) => {
+                if (active) {
+                  el.setAttribute('href', twitter);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+              document.querySelectorAll('[data-profile-twitter-separator]').forEach((el) => {
+                if (active) el.classList.remove('hidden');
+                else el.classList.add('hidden');
+              });
+            }
+
+            // Coordinates: Instagram
+            if (profile.instagramUrl !== undefined || (profile.home && profile.home.social && profile.home.social.instagram)) {
+              const active = isPlatformActive('instagram', instagram);
+              document.querySelectorAll('[data-profile-instagram], [data-footer-instagram]').forEach((el) => {
+                if (active) {
+                  el.setAttribute('href', instagram);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+            }
+
+            // Coordinates: Facebook
+            if (profile.facebookUrl !== undefined || (profile.home && profile.home.social && profile.home.social.facebook)) {
+              const active = isPlatformActive('facebook', facebook);
+              document.querySelectorAll('[data-profile-facebook], [data-footer-facebook]').forEach((el) => {
+                if (active) {
+                  el.setAttribute('href', facebook);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+            }
+
+            // Coordinates: LinkedIn
+            if (profile.linkedinUrl !== undefined || (profile.home && profile.home.social && profile.home.social.linkedin)) {
+              const active = isPlatformActive('linkedin', linkedin);
+              document.querySelectorAll('[data-profile-linkedin], [data-footer-linkedin]').forEach((el) => {
+                if (active) {
+                  el.setAttribute('href', linkedin);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+            }
+
+            // Coordinates: YouTube
+            if (profile.youtubeUrl !== undefined || (profile.home && profile.home.social && profile.home.social.youtube)) {
+              const active = isPlatformActive('youtube', youtube);
+              document.querySelectorAll('[data-profile-youtube], [data-footer-youtube]').forEach((el) => {
+                if (active) {
+                  el.setAttribute('href', youtube);
+                  el.classList.remove('hidden');
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+            }
+
+            // Coordinates: Email
+            if (profile.email !== undefined || (profile.home && profile.home.social && profile.home.social.email)) {
+              const active = isPlatformActive('email', email);
+              document.querySelectorAll('[data-profile-email], [data-footer-email]').forEach((el) => {
+                if (active) {
+                  el.setAttribute('href', `mailto:${email}`);
+                  el.classList.remove('hidden');
+                  const emailText = el.querySelector('[data-profile-email-text]');
+                  if (emailText) emailText.textContent = email;
+                } else {
+                  el.classList.add('hidden');
+                }
+              });
+              document.querySelectorAll('[data-profile-email-separator]').forEach((el) => {
+                if (active) el.classList.remove('hidden');
+                else el.classList.add('hidden');
+              });
+            }
+
+            const socialRow = document.getElementById('author-box-social-row');
+            if (socialRow) {
+              const visibleLinks = socialRow.querySelectorAll('a:not(.hidden)');
+              if (visibleLinks.length === 0) {
+                socialRow.classList.add('hidden');
+              } else {
+                socialRow.classList.remove('hidden');
+              }
+            }
+          } catch (_) {}
+        }
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', syncProfileEverywhere);
+        } else {
+          syncProfileEverywhere();
+        }
+        document.addEventListener('astro:page-load', syncProfileEverywhere);
+        document.addEventListener('astro:after-swap', syncProfileEverywhere);
+        window.addEventListener('pomegranate:profile-updated', (e) => {
+          if (e.detail) {
+            try {
+              localStorage.setItem('pomegranate_profile', JSON.stringify(e.detail));
+              localStorage.setItem('profile_data', JSON.stringify(e.detail));
+            } catch (_) {}
+            syncProfileEverywhere();
+          }
+        });
+
+        // Global navigation safeguard: ensure reading mode is strictly scoped to that single blog post
+        document.addEventListener('astro:before-swap', (e) => {
+          try {
+            const currentPath = (window.location.pathname || '').replace(/\/$/, '') || '/';
+            const targetPath = e.to ? (new URL(e.to, window.location.href).pathname || '').replace(/\/$/, '') || '/' : '';
+            if (currentPath !== targetPath) {
+              document.documentElement.classList.remove('reader-mode-active');
+              sessionStorage.removeItem('pomegranate-reader-mode-active-path');
+              localStorage.removeItem('blog-reader-mode-active');
+            }
+          } catch (_) {
+            document.documentElement.classList.remove('reader-mode-active');
+          }
+        });
+
+        document.addEventListener('astro:page-load', () => {
+          if (!document.getElementById('reader-mode-btn')) {
+            document.documentElement.classList.remove('reader-mode-active');
+            try {
+              sessionStorage.removeItem('pomegranate-reader-mode-active-path');
+              localStorage.removeItem('blog-reader-mode-active');
+            } catch (_) {}
+          }
+        });
+      })();
+    </script>
+
     <ClientRouter />
   </head>
   <body class="bg-surface font-mono text-[14px] text-on-surface antialiased selection:bg-primary selection:text-on-primary min-h-screen flex flex-col justify-between transition-colors">
-    <Header activePath={activePath} />
+    <Header activePath={activePath} maxWidth={maxWidth} />
 
-    <main class="w-full pt-14 flex-1">
+    <main class="w-full flex-1">
       <slot />
     </main>
 
-    <Footer />
+    <Footer maxWidth={maxWidth} onlySocials={onlySocialsFooter} />
     <CommandPalette />
+    <ThemeCarouselLauncher />
+    <Toaster />
   </body>
 </html>

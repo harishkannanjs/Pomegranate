@@ -8,13 +8,13 @@ interface Props {
 const { postSlug, postTitle = 'Blog Post' } = Astro.props;
 ---
 
-<div id="highlighter-root" data-post-slug={postSlug} data-post-title={postTitle} class="inline-flex items-center">
+<div id="highlighter-root" data-post-slug={postSlug} data-post-title={postTitle} class="inline-flex items-center relative">
   <!-- Toolbar Button (Toggles "Your Highlights" Drawer) -->
   <div class="relative group inline-flex" id="highlighter-tool-container">
     <button
       type="button"
       id="highlighter-drawer-toggle-btn"
-      class="flex items-center justify-center gap-1 h-7 px-2 bg-surface-container border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary rounded-[2px] transition-colors cursor-pointer select-none font-mono text-[11px]"
+      class="flex items-center justify-center gap-1 h-7 px-1.5 rounded-full transition-colors text-on-surface-variant hover:text-primary hover:bg-surface-container cursor-pointer select-none font-mono text-[11px]"
       title="Your Highlights [Alt+H]"
       aria-label="View highlights on this post"
       aria-expanded="false"
@@ -35,13 +35,13 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
         <path d="m22 7-4.5-4.5a2.12 2.12 0 0 0-3 0L10.5 6.5l4.5 4.5 4-4a2.12 2.12 0 0 0 0-3Z"></path>
         <line x1="18" y1="11" x2="22" y2="15"></line>
       </svg>
-      <span id="highlighter-count-badge" class="font-bold text-[10px] px-1 bg-surface-container-high rounded-[2px] text-read-accent">0</span>
+      <span id="highlighter-count-badge" class="font-bold text-[10px] text-primary">0</span>
     </button>
 
     <!-- Tooltip -->
     <span
       id="highlighter-tooltip"
-      class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-surface-container-highest border border-outline-variant text-[10px] text-on-surface px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
+      class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
     >
       Highlights [Alt+H]
     </span>
@@ -55,35 +55,83 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     aria-label="Highlighter selection menu"
   >
     <!-- TUI Mode (Pomegranate Signature Theme) -->
-    <button
-      type="button"
-      id="hl-confirm-btn-tui"
-      class="chrome-tui-inline items-center gap-1.5 font-mono text-xs px-2.5 py-1 bg-read-bg-surface border border-read-accent text-read-accent hover:bg-read-accent-fill hover:text-[#FDF8F5] font-bold shadow-lg cursor-pointer rounded-none"
-      title="Highlight selected text [Alt+H]"
-    >
-      <span class="text-read-text-tertiary">[</span>
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3 h-3">
-        <path d="m9 11-6 6v3h3l6-6"></path>
-        <path d="m22 7-4.5-4.5a2.12 2.12 0 0 0-3 0L10.5 6.5l4.5 4.5 4-4a2.12 2.12 0 0 0 0-3Z"></path>
-      </svg>
-      <span>Highlight</span>
-      <span class="text-read-text-tertiary ml-1 text-[10px] font-normal">^H</span>
-      <span class="text-read-text-tertiary">]</span>
-    </button>
+    <div class="chrome-tui-inline items-center gap-1 font-mono text-xs p-1 bg-read-bg-surface border-2 border-read-border-strong shadow-2xl rounded-lg select-none">
+      <button
+        type="button"
+        id="hl-confirm-btn-tui"
+        class="chrome-tui-inline items-center gap-1 px-2 py-1 bg-read-bg-surface border-2 border-read-accent text-read-accent hover:bg-read-accent-fill hover:text-[#FDF8F5] font-bold cursor-pointer rounded-md"
+        title="Highlight selected text [H / Alt+H]"
+      >
+        <span class="text-read-text-tertiary">[</span>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3 h-3">
+          <path d="m9 11-6 6v3h3l6-6"></path>
+          <path d="m22 7-4.5-4.5a2.12 2.12 0 0 0-3 0L10.5 6.5l4.5 4.5 4-4a2.12 2.12 0 0 0 0-3Z"></path>
+        </svg>
+        <span>Highlight</span>
+        <span class="text-read-text-tertiary ml-0.5 text-[10px] font-normal">H</span>
+        <span class="text-read-text-tertiary">]</span>
+      </button>
+
+      <!-- Multi-Color Chips (TUI) -->
+      <div class="flex items-center gap-1 px-1 border-l border-read-border-strong" role="radiogroup" aria-label="Highlight Color">
+        <button type="button" data-color="amber" class="hl-color-btn px-1.5 py-0.5 border border-amber-400 bg-amber-500/20 text-amber-400 font-bold text-[10px] cursor-pointer hover:bg-amber-500 hover:text-black transition-colors rounded-sm" title="Accent Amber" aria-label="Amber" aria-checked="true">A</button>
+        <button type="button" data-color="emerald" class="hl-color-btn px-1.5 py-0.5 border border-emerald-400 bg-emerald-500/20 text-emerald-400 font-bold text-[10px] cursor-pointer hover:bg-emerald-500 hover:text-black transition-colors rounded-sm" title="Neon Emerald" aria-label="Emerald" aria-checked="false">E</button>
+        <button type="button" data-color="cyan" class="hl-color-btn px-1.5 py-0.5 border border-cyan-400 bg-cyan-500/20 text-cyan-400 font-bold text-[10px] cursor-pointer hover:bg-cyan-500 hover:text-black transition-colors rounded-sm" title="Electric Cyan" aria-label="Cyan" aria-checked="false">C</button>
+        <button type="button" data-color="magenta" class="hl-color-btn px-1.5 py-0.5 border border-fuchsia-400 bg-fuchsia-500/20 text-fuchsia-400 font-bold text-[10px] cursor-pointer hover:bg-fuchsia-500 hover:text-white transition-colors rounded-sm" title="Cyber Magenta" aria-label="Magenta" aria-checked="false">M</button>
+      </div>
+
+      <!-- Listen to selection button (TUI) -->
+      <button
+        type="button"
+        id="hl-listen-btn-tui"
+        class="chrome-tui-inline items-center gap-1 px-2 py-1 bg-read-bg-surface border-2 border-read-border-strong hover:border-read-accent text-read-text-primary hover:text-read-accent font-bold cursor-pointer rounded-md ml-0.5"
+        title="Listen to selected text"
+      >
+        <span class="text-read-text-tertiary">[</span>
+        <span class="text-read-accent font-bold">▶</span>
+        <span>Listen</span>
+        <span class="text-read-text-tertiary">]</span>
+      </button>
+
+    </div>
 
     <!-- Standard Mode (Community Themes) -->
-    <button
-      type="button"
-      id="hl-confirm-btn-std"
-      class="chrome-std-inline items-center gap-1.5 text-xs font-medium px-3.5 py-1.5 rounded-full bg-read-accent text-white hover:opacity-95 shadow-md hover:shadow-lg cursor-pointer transition-transform active:scale-95"
-      title="Highlight selected text [Alt+H]"
-    >
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5">
-        <path d="m9 11-6 6v3h3l6-6"></path>
-        <path d="m22 7-4.5-4.5a2.12 2.12 0 0 0-3 0L10.5 6.5l4.5 4.5 4-4a2.12 2.12 0 0 0 0-3Z"></path>
-      </svg>
-      <span>Highlight</span>
-    </button>
+    <div class="chrome-std-inline items-center gap-2 px-2.5 py-1.5 rounded-full bg-read-bg-surface-raised border border-read-border shadow-2xl select-none">
+      <button
+        type="button"
+        id="hl-confirm-btn-std"
+        class="chrome-std-inline items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-read-accent text-white hover:opacity-95 shadow-sm cursor-pointer transition-transform active:scale-95"
+        title="Highlight selected text [H / Alt+H]"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-3.5 h-3.5">
+          <path d="m9 11-6 6v3h3l6-6"></path>
+          <path d="m22 7-4.5-4.5a2.12 2.12 0 0 0-3 0L10.5 6.5l4.5 4.5 4-4a2.12 2.12 0 0 0 0-3Z"></path>
+        </svg>
+        <span>Highlight</span>
+      </button>
+
+      <!-- Multi-Color Chips (Standard) -->
+      <div class="flex items-center gap-1.5 px-1.5 border-l border-read-border" role="radiogroup" aria-label="Highlight Color">
+        <button type="button" data-color="amber" class="hl-color-btn w-4 h-4 rounded-full bg-amber-400 border border-amber-300 hover:scale-125 transition-all cursor-pointer ring-2 ring-white ring-offset-1 ring-offset-zinc-900 scale-125 z-10" title="Accent Amber" aria-label="Amber" aria-checked="true"></button>
+        <button type="button" data-color="emerald" class="hl-color-btn w-4 h-4 rounded-full bg-emerald-400 border border-emerald-300 hover:scale-125 transition-all cursor-pointer" title="Neon Emerald" aria-label="Emerald" aria-checked="false"></button>
+        <button type="button" data-color="cyan" class="hl-color-btn w-4 h-4 rounded-full bg-cyan-400 border border-cyan-300 hover:scale-125 transition-all cursor-pointer" title="Electric Cyan" aria-label="Cyan" aria-checked="false"></button>
+        <button type="button" data-color="magenta" class="hl-color-btn w-4 h-4 rounded-full bg-fuchsia-400 border border-fuchsia-300 hover:scale-125 transition-all cursor-pointer" title="Cyber Magenta" aria-label="Magenta" aria-checked="false"></button>
+      </div>
+
+      <!-- Listen to selection button (Standard) -->
+      <button
+        type="button"
+        id="hl-listen-btn-std"
+        class="chrome-std-inline items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-read-bg-surface border border-read-border hover:border-read-accent text-read-text-primary hover:text-read-accent cursor-pointer transition-transform active:scale-95"
+        title="Listen to selected text"
+      >
+        <svg class="w-3 h-3 text-read-accent fill-current" viewBox="0 0 24 24">
+          <polygon points="6 3 20 12 6 21 6 3"></polygon>
+        </svg>
+        <span>Listen</span>
+      </button>
+
+    </div>
   </div>
 
   <!-- Click-to-Remove Popover (surfaces when an existing highlight is clicked) -->
@@ -98,21 +146,23 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       <button
         type="button"
         id="hl-remove-btn-tui"
-        class="chrome-tui-inline items-center gap-1 px-2.5 py-1 bg-read-bg-surface border border-chrome-danger text-chrome-danger hover:bg-chrome-danger hover:text-white font-bold shadow-lg cursor-pointer rounded-none"
+        class="chrome-tui-inline items-center gap-1 px-2.5 py-1 bg-read-bg-surface border-2 border-chrome-danger text-chrome-danger hover:bg-chrome-danger hover:text-white font-bold shadow-lg cursor-pointer rounded-md"
       >
         <span class="text-read-text-tertiary">[</span>
         <span>Remove Highlight</span>
         <span class="text-read-text-tertiary">]</span>
       </button>
-      <a
-        id="hl-follow-link-tui"
-        href="#"
-        class="chrome-tui-inline items-center gap-1 px-2.5 py-1 bg-read-bg-surface border border-read-accent text-read-accent hover:bg-read-accent-fill hover:text-[#FDF8F5] font-bold shadow-lg cursor-pointer rounded-none hidden"
+      <button
+        type="button"
+        id="hl-listen-highlight-btn-tui"
+        class="chrome-tui-inline items-center gap-1 px-2.5 py-1 bg-read-bg-surface border-2 border-read-border-strong hover:border-read-accent text-read-text-primary hover:text-read-accent font-bold shadow-lg cursor-pointer rounded-md"
+        title="Listen to this highlight"
       >
         <span class="text-read-text-tertiary">[</span>
-        <span>Follow Link &rarr;</span>
+        <span class="text-read-accent font-bold">▶</span>
+        <span>Listen</span>
         <span class="text-read-text-tertiary">]</span>
-      </a>
+      </button>
     </div>
 
     <!-- Standard Mode -->
@@ -129,63 +179,67 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
         </svg>
         <span>Remove Highlight</span>
       </button>
-      <a
-        id="hl-follow-link-std"
-        href="#"
-        class="chrome-std-inline items-center gap-1.5 px-3 py-1.5 rounded-lg bg-read-bg-surface-raised border border-read-border hover:border-read-accent text-read-text-primary hover:text-read-accent shadow-md cursor-pointer hidden"
+      <button
+        type="button"
+        id="hl-listen-highlight-btn-std"
+        class="chrome-std-inline items-center gap-1.5 px-3 py-1.5 rounded-lg bg-read-bg-surface-raised border border-read-border hover:border-read-accent text-read-text-primary hover:text-read-accent shadow-md cursor-pointer transition-transform active:scale-95"
+        title="Listen to this highlight"
       >
-        <span>Follow Link &rarr;</span>
-      </a>
+        <svg class="w-3.5 h-3.5 text-read-accent fill-current" viewBox="0 0 24 24">
+          <polygon points="6 3 20 12 6 21 6 3"></polygon>
+        </svg>
+        <span>Listen</span>
+      </button>
     </div>
   </div>
 
   <!-- "Your Highlights" Drawer / Backdrop -->
   <div
     id="highlighter-backdrop"
-    class="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs opacity-0 pointer-events-none transition-opacity duration-200"
+    class="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs opacity-0 pointer-events-none transition-opacity duration-200"
     aria-hidden="true"
   ></div>
 
-  <!-- "Your Highlights" Side Panel -->
+  <!-- "Your Highlights" Popover Card (Matching Table of Contents Popover Overlay) -->
   <div
     id="highlighter-drawer"
-    class="fixed top-0 right-0 bottom-0 z-50 w-full sm:w-[420px] max-w-full bg-read-bg-base border-l border-read-border shadow-2xl flex flex-col transform translate-x-full transition-transform duration-200 ease-out"
+    class="hidden absolute bottom-full right-0 mb-3 w-80 sm:w-96 max-w-[calc(100vw-2rem)] max-h-80 sm:max-h-96 bg-surface-container-low/95 backdrop-blur-md border border-outline-variant p-3 shadow-2xl rounded-xl z-50 flex-col font-mono text-[12px]"
     role="dialog"
     aria-labelledby="highlighter-drawer-title"
     aria-modal="true"
   >
-    <!-- Drawer Header -->
-    <div class="p-4 border-b border-read-border flex items-center justify-between bg-read-bg-surface">
-      <div class="flex items-center gap-2">
-        <span class="text-read-accent font-bold">&gt;</span>
-        <h2 id="highlighter-drawer-title" class="font-mono text-sm font-bold text-read-text-primary">
+    <!-- Popover Header -->
+    <div class="flex items-center justify-between pb-2 mb-2 border-b border-outline-variant text-[11px] uppercase tracking-wider text-outline font-semibold shrink-0">
+      <div class="flex items-center gap-1.5">
+        <span class="text-primary font-bold">&gt;</span>
+        <h2 id="highlighter-drawer-title" class="font-mono text-[11px] font-bold text-primary inline">
           Your Highlights
         </h2>
-        <span id="drawer-count-badge" class="font-mono text-xs text-read-text-secondary">(0)</span>
+        <span id="drawer-count-badge" class="font-mono text-[10px] text-primary font-bold">(0)</span>
       </div>
 
       <button
         type="button"
         id="highlighter-drawer-close-btn"
-        class="w-7 h-7 flex items-center justify-center font-mono text-xs text-read-text-secondary hover:text-read-text-primary border border-read-border hover:border-read-border-strong rounded-[2px] cursor-pointer"
-        aria-label="Close drawer"
+        class="text-outline hover:text-primary text-[12px] cursor-pointer"
+        aria-label="Close highlights"
       >
-        ✕
+        [x]
       </button>
     </div>
 
-    <!-- Drawer Content / Highlights List -->
-    <div id="highlighter-list-container" class="flex-1 overflow-y-auto p-4 space-y-3">
+    <!-- Highlights List -->
+    <div id="highlighter-list-container" class="flex-1 overflow-y-auto terminal-scrollbar space-y-2 pr-1 min-h-[60px]">
       <!-- Injected dynamically via client script -->
     </div>
 
-    <!-- Drawer Footer Actions -->
-    <div class="p-4 border-t border-read-border bg-read-bg-surface flex items-center justify-between gap-2">
+    <!-- Popover Footer Actions -->
+    <div class="pt-2 mt-2 border-t border-outline-variant flex items-center justify-between gap-2 shrink-0 text-[11px]">
       <!-- Download Highlights as Markdown -->
       <button
         type="button"
         id="highlighter-download-btn"
-        class="inline-flex items-center gap-1.5 font-mono text-xs px-3 py-1.5 border border-read-border hover:border-read-accent text-read-text-primary hover:text-read-accent rounded-[2px] cursor-pointer transition-colors"
+        class="inline-flex items-center gap-1 text-on-surface-variant hover:text-primary cursor-pointer transition-colors"
         title="Export highlights as Markdown file"
       >
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5">
@@ -200,30 +254,30 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       <button
         type="button"
         id="highlighter-clear-all-btn"
-        class="inline-flex items-center gap-1.5 font-mono text-xs px-3 py-1.5 border border-read-border hover:border-chrome-danger text-read-text-secondary hover:text-chrome-danger rounded-[2px] cursor-pointer transition-colors"
+        class="text-outline hover:text-chrome-danger cursor-pointer transition-colors"
       >
         <span>Clear all</span>
       </button>
     </div>
   </div>
-
-  <!-- Toast Notification -->
+  <!-- Toast Notification (Maintained for accessibility & test contract, driven via Dynaura) -->
   <div
     id="highlighter-toast"
-    class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] opacity-0 pointer-events-none transition-all duration-200 px-3 py-1.5 font-mono text-xs border rounded-[2px] shadow-lg flex items-center gap-2 bg-read-bg-surface-raised border-read-border text-read-text-primary"
+    class="hidden"
     role="status"
     aria-live="polite"
+    aria-hidden="true"
   >
     <span id="highlighter-toast-msg"></span>
   </div>
 </div>
 
 <style>
-  /* Base highlight visual styling derived strictly from active theme's read.accent */
+  /* Base highlight visual styling (default: warm amber yellow) */
   :global(mark.pomegranate-highlight) {
-    background-color: color-mix(in srgb, var(--read-accent) 26%, transparent) !important;
+    background-color: rgba(245, 158, 11, 0.28) !important;
     color: inherit !important;
-    border-bottom: 2px solid color-mix(in srgb, var(--read-accent) 65%, transparent) !important;
+    border-bottom: 2px solid #f59e0b !important;
     padding: 0.08em 0.12em !important;
     border-radius: 2px !important;
     cursor: pointer !important;
@@ -232,16 +286,86 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     transition: background-color 0.15s ease, border-color 0.15s ease !important;
   }
 
+  :global(mark.pomegranate-highlight:empty) {
+    display: none !important;
+  }
+
   :global(mark.pomegranate-highlight:hover),
   :global(mark.pomegranate-highlight:focus-visible) {
-    background-color: color-mix(in srgb, var(--read-accent) 42%, transparent) !important;
-    border-bottom-color: var(--read-accent) !important;
+    background-color: rgba(245, 158, 11, 0.44) !important;
+    border-bottom-color: #fbbf24 !important;
     outline: none !important;
   }
 
-  /* Sharp corners in Pomegranate theme (TUI mode) */
+  /* 1. Amber / Gold (Yellow Dot) */
+  :global(mark.pomegranate-highlight.hl-color-amber),
+  :global(mark.pomegranate-highlight[data-highlight-color="amber"]),
+  :global(mark.pomegranate-highlight.hl-color-default),
+  :global(mark.pomegranate-highlight[data-highlight-color="default"]) {
+    background-color: rgba(245, 158, 11, 0.28) !important;
+    border-bottom: 2px solid #f59e0b !important;
+  }
+  :global(mark.pomegranate-highlight.hl-color-amber:hover),
+  :global(mark.pomegranate-highlight[data-highlight-color="amber"]:hover),
+  :global(mark.pomegranate-highlight.hl-color-default:hover),
+  :global(mark.pomegranate-highlight[data-highlight-color="default"]:hover),
+  :global(mark.pomegranate-highlight.hl-color-amber:focus-visible),
+  :global(mark.pomegranate-highlight[data-highlight-color="amber"]:focus-visible),
+  :global(mark.pomegranate-highlight.hl-color-default:focus-visible),
+  :global(mark.pomegranate-highlight[data-highlight-color="default"]:focus-visible) {
+    background-color: rgba(245, 158, 11, 0.44) !important;
+    border-bottom-color: #fbbf24 !important;
+    outline: none !important;
+  }
+
+  /* 2. Neon Emerald (Green Dot) */
+  :global(mark.pomegranate-highlight.hl-color-emerald),
+  :global(mark.pomegranate-highlight[data-highlight-color="emerald"]) {
+    background-color: rgba(16, 185, 129, 0.28) !important;
+    border-bottom: 2px solid #10b981 !important;
+  }
+  :global(mark.pomegranate-highlight.hl-color-emerald:hover),
+  :global(mark.pomegranate-highlight[data-highlight-color="emerald"]:hover),
+  :global(mark.pomegranate-highlight.hl-color-emerald:focus-visible),
+  :global(mark.pomegranate-highlight[data-highlight-color="emerald"]:focus-visible) {
+    background-color: rgba(16, 185, 129, 0.44) !important;
+    border-bottom-color: #34d399 !important;
+    outline: none !important;
+  }
+
+  /* 3. Electric Cyan (Cyan / Sky Blue Dot) */
+  :global(mark.pomegranate-highlight.hl-color-cyan),
+  :global(mark.pomegranate-highlight[data-highlight-color="cyan"]) {
+    background-color: rgba(6, 182, 212, 0.28) !important;
+    border-bottom: 2px solid #06b6d4 !important;
+  }
+  :global(mark.pomegranate-highlight.hl-color-cyan:hover),
+  :global(mark.pomegranate-highlight[data-highlight-color="cyan"]:hover),
+  :global(mark.pomegranate-highlight.hl-color-cyan:focus-visible),
+  :global(mark.pomegranate-highlight[data-highlight-color="cyan"]:focus-visible) {
+    background-color: rgba(6, 182, 212, 0.44) !important;
+    border-bottom-color: #22d3ee !important;
+    outline: none !important;
+  }
+
+  /* 4. Cyber Magenta (Pink / Fuchsia Dot) */
+  :global(mark.pomegranate-highlight.hl-color-magenta),
+  :global(mark.pomegranate-highlight[data-highlight-color="magenta"]) {
+    background-color: rgba(217, 70, 239, 0.28) !important;
+    border-bottom: 2px solid #d946ef !important;
+  }
+  :global(mark.pomegranate-highlight.hl-color-magenta:hover),
+  :global(mark.pomegranate-highlight[data-highlight-color="magenta"]:hover),
+  :global(mark.pomegranate-highlight.hl-color-magenta:focus-visible),
+  :global(mark.pomegranate-highlight[data-highlight-color="magenta"]:focus-visible) {
+    background-color: rgba(217, 70, 239, 0.44) !important;
+    border-bottom-color: #e879f9 !important;
+    outline: none !important;
+  }
+
+  /* Rounded corners in Pomegranate theme */
   :global(html[data-theme="pomegranate"] mark.pomegranate-highlight) {
-    border-radius: 0 !important;
+    border-radius: 0.25rem !important;
     border-bottom-width: 1px !important;
   }
 
@@ -252,11 +376,11 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
 
   @keyframes hlPulse {
     0% {
-      background-color: color-mix(in srgb, var(--read-accent) 70%, transparent);
-      box-shadow: 0 0 8px var(--read-accent);
+      filter: brightness(1.5);
+      box-shadow: 0 0 10px currentColor;
     }
     100% {
-      background-color: color-mix(in srgb, var(--read-accent) 26%, transparent);
+      filter: brightness(1);
       box-shadow: none;
     }
   }
@@ -279,9 +403,27 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     generateHighlightsMarkdown,
     triggerMarkdownDownload,
   } from '@/lib/highlighter/export';
+  import { highlighterTTS, type TTSPlayState } from '@/lib/highlighter/tts';
   import type { StoredHighlight } from '@/lib/highlighter/types';
+  import { dynaura, ensureToaster } from '@/lib/toast';
 
   let cleanupHighlighter: (() => void) | null = null;
+
+  function getActiveSlug(): string {
+    const path = window.location.pathname;
+    const match = path.match(/\/blog\/(standalone\/[^\/]+|series\/[^\/]+\/[^\/]+|[^\/]+)/);
+    if (match) {
+      let s = match[1];
+      s = s.replace(/\.(md|mdx)$/, '');
+      return s;
+    }
+    const activeCard = document.querySelector('.post-card[aria-current="page"]');
+    const cardSlug = activeCard?.getAttribute('data-slug');
+    if (cardSlug) return cardSlug;
+
+    const root = document.getElementById('highlighter-root');
+    return root?.dataset.postSlug || '';
+  }
 
   function initHighlighter() {
     if (cleanupHighlighter) {
@@ -289,28 +431,32 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       cleanupHighlighter = null;
     }
 
+    const postSlug = getActiveSlug();
     const root = document.getElementById('highlighter-root');
-    if (!root) return;
-
-    const postSlug = root.dataset.postSlug || '';
-    const postTitle = root.dataset.postTitle || document.title;
+    if (root && postSlug) {
+      root.dataset.postSlug = postSlug;
+    }
     if (!postSlug) return;
 
     const proseEl = (
+      document.querySelector('#blog-post-article section.prose') ||
       document.querySelector('article[data-pagefind-body] section.prose') ||
-      document.querySelector('article section.prose')
+      document.querySelector('article section.prose') ||
+      document.querySelector('#main-reader-panel section.prose') ||
+      document.querySelector('#blog-post-article') ||
+      document.querySelector('article')
     ) as HTMLElement | null;
     if (!proseEl) return;
     const prose: HTMLElement = proseEl;
 
+    const articleHeading = document.querySelector('#main-reader-panel h1');
+    const postTitle = articleHeading ? articleHeading.textContent?.trim() || document.title : document.title;
     const abortController = new AbortController();
     const { signal } = abortController;
 
     // Elements
     const floatingBar = document.getElementById('highlighter-floating-bar');
     const removePopover = document.getElementById('highlighter-remove-popover');
-    const hlFollowLinkTui = document.getElementById('hl-follow-link-tui') as HTMLAnchorElement | null;
-    const hlFollowLinkStd = document.getElementById('hl-follow-link-std') as HTMLAnchorElement | null;
     const drawer = document.getElementById('highlighter-drawer');
     const backdrop = document.getElementById('highlighter-backdrop');
     const drawerToggleBtn = document.getElementById('highlighter-drawer-toggle-btn');
@@ -323,6 +469,17 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     const toast = document.getElementById('highlighter-toast');
     const toastMsg = document.getElementById('highlighter-toast-msg');
 
+    // Teleport floating overlays to document.body so they escape any CSS transform containing block
+    if (floatingBar && floatingBar.parentElement !== document.body) {
+      document.body.appendChild(floatingBar);
+    }
+    if (removePopover && removePopover.parentElement !== document.body) {
+      document.body.appendChild(removePopover);
+    }
+    if (toast && toast.parentElement !== document.body) {
+      document.body.appendChild(toast);
+    }
+    let isTouchInteraction = false;
     let activeSelectionContext: { text: string; contextBefore: string; contextAfter: string } | null = null;
     let activeHighlightIdForRemoval: string | null = null;
     let toastTimeout: number | null = null;
@@ -331,24 +488,22 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     let isReanchoring = false;
     let lastRenderedIds = new Set<string>();
 
+    function triggerHapticFeedback(duration = 10) {
+      try {
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(duration);
+        }
+      } catch {}
+    }
     function showToast(message: string, isError = false) {
-      if (!toast || !toastMsg) return;
-      if (toastTimeout) clearTimeout(toastTimeout);
+      if (toastMsg) toastMsg.textContent = message;
 
-      toastMsg.textContent = message;
-      toast.classList.remove('opacity-0', 'pointer-events-none', '-translate-y-2');
-      toast.classList.add('opacity-100', 'pointer-events-auto', 'translate-y-0');
-
+      ensureToaster();
       if (isError) {
-        toast.classList.add('border-chrome-danger', 'text-chrome-danger');
+        dynaura.error(message);
       } else {
-        toast.classList.remove('border-chrome-danger', 'text-chrome-danger');
+        dynaura.success(message);
       }
-
-      toastTimeout = window.setTimeout(() => {
-        toast.classList.remove('opacity-100', 'pointer-events-auto', 'translate-y-0');
-        toast.classList.add('opacity-0', 'pointer-events-none', '-translate-y-2');
-      }, 2500);
     }
 
     function updateBadge(count: number) {
@@ -372,13 +527,21 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
 
       listContainer.innerHTML = '';
       highlights.forEach((h) => {
+        const colorName = h.color || 'amber';
         const card = document.createElement('div');
         card.className =
           'p-3 border border-read-border rounded-[2px] bg-read-bg-surface hover:border-read-accent transition-colors space-y-2';
 
         const quote = document.createElement('blockquote');
-        quote.className =
-          'text-xs text-read-text-primary italic border-l-2 border-read-accent pl-2.5 my-1 line-clamp-4 leading-relaxed font-sans';
+        const colorBorder =
+          colorName === 'emerald'
+            ? 'border-emerald-500'
+            : colorName === 'cyan'
+              ? 'border-cyan-500'
+              : colorName === 'magenta'
+                ? 'border-fuchsia-500'
+                : 'border-amber-500';
+        quote.className = `text-xs text-read-text-primary italic border-l-2 ${colorBorder} pl-2.5 my-1 line-clamp-4 leading-relaxed font-sans`;
         quote.textContent = `“${h.text}”`;
         card.appendChild(quote);
 
@@ -393,10 +556,35 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
           hour: '2-digit',
           minute: '2-digit',
         });
+        const colorPill = document.createElement('span');
+        colorPill.className = `px-1.5 py-0.5 text-[9px] uppercase font-bold rounded-[2px] ml-2 ${
+          colorName === 'emerald'
+            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+            : colorName === 'cyan'
+              ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
+              : colorName === 'magenta'
+                ? 'bg-fuchsia-500/20 text-fuchsia-400 border border-fuchsia-500/40'
+                : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+        }`;
+        colorPill.textContent = colorName;
+        dateSpan.appendChild(colorPill);
         metaRow.appendChild(dateSpan);
 
         const actions = document.createElement('div');
         actions.className = 'flex items-center gap-2';
+
+        const listenBtn = document.createElement('button');
+        listenBtn.type = 'button';
+        listenBtn.className =
+          'hover:text-read-accent text-read-text-primary transition-colors cursor-pointer font-bold flex items-center gap-0.5 hl-card-listen-btn';
+        listenBtn.dataset.ttsId = h.id;
+        listenBtn.textContent = '▶ Listen';
+        listenBtn.title = 'Listen to this highlight';
+        listenBtn.onclick = (e) => {
+          e.stopPropagation();
+          highlighterTTS.speak(h.text, h.id);
+        };
+        actions.appendChild(listenBtn);
 
         const jumpBtn = document.createElement('button');
         jumpBtn.type = 'button';
@@ -423,6 +611,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
         card.appendChild(metaRow);
         listContainer.appendChild(card);
       });
+      updateTTSButtonsUI(highlighterTTS.getState());
     }
 
     function jumpToHighlight(id: string) {
@@ -440,27 +629,37 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     }
 
     function openDrawer() {
-      if (!drawer || !backdrop) return;
+      if (!drawer) return;
       const highlights = loadHighlights(postSlug);
       renderDrawerList(highlights);
       updateBadge(highlights.length);
 
-      drawer.classList.remove('translate-x-full');
-      drawer.classList.add('translate-x-0');
-      backdrop.classList.remove('opacity-0', 'pointer-events-none');
-      backdrop.classList.add('opacity-100', 'pointer-events-auto');
+      drawer.classList.remove('hidden');
+      drawer.classList.add('flex');
+      if (backdrop) {
+        backdrop.classList.remove('opacity-0', 'pointer-events-none');
+        backdrop.classList.add('opacity-100', 'pointer-events-auto');
+      }
       drawerToggleBtn?.setAttribute('aria-expanded', 'true');
+
+      // Close TOC popover if open
+      const tocPopover = document.getElementById('toolbar-toc-popover');
+      if (tocPopover && !tocPopover.classList.contains('hidden')) {
+        const tocClose = document.getElementById('toolbar-toc-close-btn');
+        tocClose?.click();
+      }
     }
 
     function closeDrawer() {
-      if (!drawer || !backdrop) return;
-      drawer.classList.remove('translate-x-0');
-      drawer.classList.add('translate-x-full');
-      backdrop.classList.remove('opacity-100', 'pointer-events-auto');
-      backdrop.classList.add('opacity-0', 'pointer-events-none');
+      if (!drawer) return;
+      drawer.classList.add('hidden');
+      drawer.classList.remove('flex');
+      if (backdrop) {
+        backdrop.classList.remove('opacity-100', 'pointer-events-auto');
+        backdrop.classList.add('opacity-0', 'pointer-events-none');
+      }
       drawerToggleBtn?.setAttribute('aria-expanded', 'false');
     }
-
     function hideFloatingBar() {
       if (!floatingBar) return;
       floatingBar.classList.remove('opacity-100', 'pointer-events-auto');
@@ -473,8 +672,6 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       removePopover.classList.remove('opacity-100', 'pointer-events-auto');
       removePopover.classList.add('opacity-0', 'pointer-events-none');
       activeHighlightIdForRemoval = null;
-      if (hlFollowLinkTui) hlFollowLinkTui.classList.add('hidden');
-      if (hlFollowLinkStd) hlFollowLinkStd.classList.add('hidden');
     }
 
     function handleSelectionChange() {
@@ -502,21 +699,113 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
 
       // Position floating bar
       if (floatingBar) {
-        const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-        let top = rect.top - 46;
-        if (top < 50 || (isTouch && rect.bottom + 50 < window.innerHeight)) {
-          top = rect.bottom + 12;
+        const isTouch = isTouchInteraction || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        if (isTouch) {
+          triggerHapticFeedback(10);
+        }
+        const rects = range.getClientRects();
+        const anchorRect = rects.length > 0 && rect.height > 60 ? rects[rects.length - 1] : rect;
+        let top = anchorRect.top - 46;
+        if (top < 50 || (isTouch && anchorRect.bottom + 50 < window.innerHeight)) {
+          top = anchorRect.bottom + 12;
         }
 
-        const left = Math.max(80, Math.min(window.innerWidth - 80, rect.left + rect.width / 2));
+        const barWidth = floatingBar.offsetWidth || 240;
+        const halfBar = barWidth / 2;
+        const padding = 12;
+        const minLeft = halfBar + padding;
+        const maxLeft = Math.max(minLeft, window.innerWidth - halfBar - padding);
+        const center = anchorRect.left + anchorRect.width / 2;
+        const left = Math.max(minLeft, Math.min(maxLeft, center));
+
         floatingBar.style.top = `${top}px`;
         floatingBar.style.left = `${left}px`;
         floatingBar.classList.remove('opacity-0', 'pointer-events-none');
         floatingBar.classList.add('opacity-100', 'pointer-events-auto');
+        updateColorButtonsUI(selectedHighlightColor);
       }
     }
 
-    function createHighlightFromSelection() {
+    let selectedHighlightColor = 'amber';
+    try {
+      const stored = localStorage.getItem('pomegranate:highlighter:active-color');
+      if (stored && ['amber', 'emerald', 'cyan', 'magenta'].includes(stored)) {
+        selectedHighlightColor = stored;
+      }
+    } catch {}
+
+    function updateColorButtonsUI(activeColor: string) {
+      document.querySelectorAll('.hl-color-btn').forEach((btn) => {
+        const color = (btn as HTMLElement).dataset.color;
+        const isActive = color === activeColor;
+        btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+        if (btn.classList.contains('rounded-full')) {
+          if (isActive) {
+            btn.classList.add('ring-2', 'ring-white', 'ring-offset-1', 'ring-offset-zinc-900', 'scale-125', 'z-10');
+          } else {
+            btn.classList.remove('ring-2', 'ring-white', 'ring-offset-1', 'ring-offset-zinc-900', 'scale-125', 'z-10');
+          }
+        } else {
+          if (isActive) {
+            btn.classList.add('ring-1', 'ring-white', 'font-extrabold', 'shadow-sm');
+          } else {
+            btn.classList.remove('ring-1', 'ring-white', 'font-extrabold', 'shadow-sm');
+          }
+        }
+      });
+
+      if (stdConfirm) {
+        stdConfirm.classList.remove(
+          'bg-amber-500',
+          'bg-emerald-600',
+          'bg-cyan-600',
+          'bg-fuchsia-600',
+          'hover:bg-amber-400',
+          'hover:bg-emerald-500',
+          'hover:bg-cyan-500',
+          'hover:bg-fuchsia-500',
+          'bg-read-accent',
+          'text-black',
+          'text-white'
+        );
+        if (activeColor === 'emerald') {
+          stdConfirm.classList.add('bg-emerald-600', 'hover:bg-emerald-500', 'text-white');
+        } else if (activeColor === 'cyan') {
+          stdConfirm.classList.add('bg-cyan-600', 'hover:bg-cyan-500', 'text-white');
+        } else if (activeColor === 'magenta') {
+          stdConfirm.classList.add('bg-fuchsia-600', 'hover:bg-fuchsia-500', 'text-white');
+        } else {
+          stdConfirm.classList.add('bg-amber-500', 'hover:bg-amber-400', 'text-black');
+        }
+      }
+
+      if (tuiConfirm) {
+        tuiConfirm.classList.remove(
+          'border-amber-400',
+          'text-amber-400',
+          'border-emerald-400',
+          'text-emerald-400',
+          'border-cyan-400',
+          'text-cyan-400',
+          'border-fuchsia-400',
+          'text-fuchsia-400',
+          'border-read-accent',
+          'text-read-accent'
+        );
+        if (activeColor === 'emerald') {
+          tuiConfirm.classList.add('border-emerald-400', 'text-emerald-400');
+        } else if (activeColor === 'cyan') {
+          tuiConfirm.classList.add('border-cyan-400', 'text-cyan-400');
+        } else if (activeColor === 'magenta') {
+          tuiConfirm.classList.add('border-fuchsia-400', 'text-fuchsia-400');
+        } else {
+          tuiConfirm.classList.add('border-amber-400', 'text-amber-400');
+        }
+      }
+    }
+
+
+    function createHighlightFromSelection(color = selectedHighlightColor || 'amber') {
       if (!activeSelectionContext) return;
       const { text, contextBefore, contextAfter } = activeSelectionContext;
 
@@ -524,7 +813,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
         text,
         contextBefore,
         contextAfter,
-        color: 'default',
+        color: color || 'amber',
       });
 
       if (!res.success || !res.data) {
@@ -538,12 +827,21 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       const updated = loadHighlights(postSlug);
       updateBadge(updated.length);
 
+      // Trigger subtle 10ms haptic feedback on touch devices
+      if (isTouchInteraction || 'ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) {
+        triggerHapticFeedback(10);
+      }
+
       hideFloatingBar();
       window.getSelection()?.removeAllRanges();
       showToast('Highlight saved');
     }
 
     function handleRemoveHighlight(id: string) {
+      if (highlighterTTS.getState().activeId === id) {
+        highlighterTTS.stop();
+      }
+
       const res = removeHighlight(postSlug, id);
       if (!res.success) {
         showToast(res.error || 'Failed to remove highlight from storage', true);
@@ -560,13 +858,23 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     }
 
     // Attach listeners with AbortSignal for lifecycle cleanup
-    document.addEventListener(
-      'selectionchange',
+    const onSelectionTrigger = () => {
+      if (selectionTimer) clearTimeout(selectionTimer);
+      selectionTimer = window.setTimeout(handleSelectionChange, 10);
+    };
+    document.addEventListener('touchstart', () => { isTouchInteraction = true; }, { signal, passive: true });
+    document.addEventListener('mousedown', () => { isTouchInteraction = false; }, { signal, passive: true });
+    document.addEventListener('selectionchange', onSelectionTrigger, { signal });
+    document.addEventListener('mouseup', onSelectionTrigger, { signal });
+    document.addEventListener('touchend', onSelectionTrigger, { signal });
+    window.addEventListener(
+      'scroll',
       () => {
-        if (selectionTimer) clearTimeout(selectionTimer);
-        selectionTimer = window.setTimeout(handleSelectionChange, 10);
+        if (floatingBar && !floatingBar.classList.contains('opacity-0')) {
+          handleSelectionChange();
+        }
       },
-      { signal }
+      { signal, passive: true }
     );
 
     // Floating bar confirm buttons
@@ -577,7 +885,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       (e) => {
         e.preventDefault();
         e.stopPropagation();
-        createHighlightFromSelection();
+        createHighlightFromSelection(selectedHighlightColor);
       },
       { signal }
     );
@@ -586,10 +894,167 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       (e) => {
         e.preventDefault();
         e.stopPropagation();
-        createHighlightFromSelection();
+        createHighlightFromSelection(selectedHighlightColor);
       },
       { signal }
     );
+
+    // Color picker chip clicks
+    document.querySelectorAll('.hl-color-btn').forEach((btn) => {
+      btn.addEventListener(
+        'click',
+        (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const target = e.currentTarget as HTMLElement | null;
+          const chosenColor = target?.dataset?.color || 'amber';
+          selectedHighlightColor = chosenColor;
+          try {
+            localStorage.setItem('pomegranate:highlighter:active-color', chosenColor);
+          } catch {}
+          updateColorButtonsUI(chosenColor);
+          createHighlightFromSelection(chosenColor);
+        },
+        { signal }
+      );
+    });
+
+    function updateTTSButtonsUI(state: TTSPlayState) {
+      // 1. Selection floating bar buttons
+      const tuiSelectBtn = document.getElementById('hl-listen-btn-tui');
+      const stdSelectBtn = document.getElementById('hl-listen-btn-std');
+      const isSelectionSpeaking = state.isSpeaking && state.activeId === 'selection';
+
+      if (tuiSelectBtn) {
+        if (isSelectionSpeaking) {
+          tuiSelectBtn.innerHTML = `
+            <span class="text-read-text-tertiary">[</span>
+            <span class="text-chrome-danger font-bold">■</span>
+            <span class="text-chrome-danger">Stop</span>
+            <span class="text-read-text-tertiary">]</span>
+          `;
+          tuiSelectBtn.title = 'Stop listening';
+        } else {
+          tuiSelectBtn.innerHTML = `
+            <span class="text-read-text-tertiary">[</span>
+            <span class="text-read-accent font-bold">▶</span>
+            <span>Listen</span>
+            <span class="text-read-text-tertiary">]</span>
+          `;
+          tuiSelectBtn.title = 'Listen to selected text';
+        }
+      }
+
+      if (stdSelectBtn) {
+        if (isSelectionSpeaking) {
+          stdSelectBtn.innerHTML = `
+            <svg class="w-3 h-3 text-chrome-danger fill-current" viewBox="0 0 24 24">
+              <rect x="6" y="6" width="12" height="12"></rect>
+            </svg>
+            <span class="text-chrome-danger">Stop</span>
+          `;
+          stdSelectBtn.title = 'Stop listening';
+        } else {
+          stdSelectBtn.innerHTML = `
+            <svg class="w-3 h-3 text-read-accent fill-current" viewBox="0 0 24 24">
+              <polygon points="6 3 20 12 6 21 6 3"></polygon>
+            </svg>
+            <span>Listen</span>
+          `;
+          stdSelectBtn.title = 'Listen to selected text';
+        }
+      }
+
+      // 2. Remove popover buttons
+      const tuiHlBtn = document.getElementById('hl-listen-highlight-btn-tui');
+      const stdHlBtn = document.getElementById('hl-listen-highlight-btn-std');
+      const isHighlightSpeaking =
+        state.isSpeaking && Boolean(activeHighlightIdForRemoval) && state.activeId === activeHighlightIdForRemoval;
+
+      if (tuiHlBtn) {
+        if (isHighlightSpeaking) {
+          tuiHlBtn.innerHTML = `
+            <span class="text-read-text-tertiary">[</span>
+            <span class="text-chrome-danger font-bold">■</span>
+            <span class="text-chrome-danger">Stop</span>
+            <span class="text-read-text-tertiary">]</span>
+          `;
+          tuiHlBtn.title = 'Stop listening';
+        } else {
+          tuiHlBtn.innerHTML = `
+            <span class="text-read-text-tertiary">[</span>
+            <span class="text-read-accent font-bold">▶</span>
+            <span>Listen</span>
+            <span class="text-read-text-tertiary">]</span>
+          `;
+          tuiHlBtn.title = 'Listen to this highlight';
+        }
+      }
+
+      if (stdHlBtn) {
+        if (isHighlightSpeaking) {
+          stdHlBtn.innerHTML = `
+            <svg class="w-3.5 h-3.5 text-chrome-danger fill-current" viewBox="0 0 24 24">
+              <rect x="6" y="6" width="12" height="12"></rect>
+            </svg>
+            <span class="text-chrome-danger">Stop</span>
+          `;
+          stdHlBtn.title = 'Stop listening';
+        } else {
+          stdHlBtn.innerHTML = `
+            <svg class="w-3.5 h-3.5 text-read-accent fill-current" viewBox="0 0 24 24">
+              <polygon points="6 3 20 12 6 21 6 3"></polygon>
+            </svg>
+            <span>Listen</span>
+          `;
+          stdHlBtn.title = 'Listen to this highlight';
+        }
+      }
+
+      // 3. Drawer card buttons
+      const cardButtons = document.querySelectorAll<HTMLButtonElement>('.hl-card-listen-btn');
+      cardButtons.forEach((btn) => {
+        const cardId = btn.dataset.ttsId;
+        const isThisCardSpeaking = state.isSpeaking && Boolean(cardId) && state.activeId === cardId;
+        if (isThisCardSpeaking) {
+          btn.textContent = '■ Stop';
+          btn.title = 'Stop listening';
+          btn.classList.add('text-chrome-danger');
+          btn.classList.remove('text-read-text-primary');
+        } else {
+          btn.textContent = '▶ Listen';
+          btn.title = 'Listen to this highlight';
+          btn.classList.remove('text-chrome-danger');
+          btn.classList.add('text-read-text-primary');
+        }
+      });
+    }
+
+    // Listen to selection in floating toolbar
+    const handleListenSelection = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (activeSelectionContext && activeSelectionContext.text) {
+        highlighterTTS.speak(activeSelectionContext.text, 'selection');
+      }
+    };
+    document.getElementById('hl-listen-btn-tui')?.addEventListener('click', handleListenSelection, { signal });
+    document.getElementById('hl-listen-btn-std')?.addEventListener('click', handleListenSelection, { signal });
+
+    // Listen to highlight in remove popover
+    const handleListenHighlight = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (activeHighlightIdForRemoval) {
+        const highlights = loadHighlights(postSlug);
+        const targetHl = highlights.find((h) => h.id === activeHighlightIdForRemoval);
+        if (targetHl && targetHl.text) {
+          highlighterTTS.speak(targetHl.text, targetHl.id);
+        }
+      }
+    };
+    document.getElementById('hl-listen-highlight-btn-tui')?.addEventListener('click', handleListenHighlight, { signal });
+    document.getElementById('hl-listen-highlight-btn-std')?.addEventListener('click', handleListenHighlight, { signal });
 
     // Remove popover buttons
     const tuiRemove = document.getElementById('hl-remove-btn-tui');
@@ -613,9 +1078,35 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       { signal }
     );
 
-    // Follow link buttons in popover
-    hlFollowLinkTui?.addEventListener('click', () => hideRemovePopover(), { signal });
-    hlFollowLinkStd?.addEventListener('click', () => hideRemovePopover(), { signal });
+    // Dismiss remove popover when clicking anywhere else on the screen
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (!removePopover || removePopover.classList.contains('opacity-0')) {
+          return;
+        }
+
+        const target = e.target as Node | null;
+        const targetEl = target instanceof Element ? target : target?.parentElement;
+        if (!targetEl) {
+          hideRemovePopover();
+          return;
+        }
+
+        // If clicked inside the remove popover itself, keep it open
+        if (removePopover.contains(targetEl)) {
+          return;
+        }
+
+        // If clicked on an existing highlight mark, let the prose click handler manage it
+        if (targetEl.closest('mark.pomegranate-highlight')) {
+          return;
+        }
+
+        hideRemovePopover();
+      },
+      { signal, capture: true }
+    );
 
     // Clicking an existing highlight in the article
     prose.addEventListener(
@@ -636,43 +1127,23 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
         const hlId = mark.dataset.highlightId;
         if (!hlId || !removePopover) return;
 
-        // Check if the mark is inside an anchor link or contains one
-        const linkEl = (mark.closest('a') || mark.querySelector('a')) as HTMLAnchorElement | null;
-
         e.preventDefault();
         e.stopPropagation();
 
         activeHighlightIdForRemoval = hlId;
         hideFloatingBar();
-
-        if (linkEl && linkEl.href) {
-          if (hlFollowLinkTui) {
-            hlFollowLinkTui.href = linkEl.href;
-            hlFollowLinkTui.target = linkEl.target || '';
-            hlFollowLinkTui.rel = linkEl.rel || '';
-            hlFollowLinkTui.classList.remove('hidden');
-          }
-          if (hlFollowLinkStd) {
-            hlFollowLinkStd.href = linkEl.href;
-            hlFollowLinkStd.target = linkEl.target || '';
-            hlFollowLinkStd.rel = linkEl.rel || '';
-            hlFollowLinkStd.classList.remove('hidden');
-          }
-        } else {
-          if (hlFollowLinkTui) {
-            hlFollowLinkTui.classList.add('hidden');
-            hlFollowLinkTui.href = '#';
-          }
-          if (hlFollowLinkStd) {
-            hlFollowLinkStd.classList.add('hidden');
-            hlFollowLinkStd.href = '#';
-          }
-        }
+        updateTTSButtonsUI(highlighterTTS.getState());
 
         const rect = mark.getBoundingClientRect();
         let top = rect.top - 42;
         if (top < 50) top = rect.bottom + 10;
-        const left = Math.max(80, Math.min(window.innerWidth - 80, rect.left + rect.width / 2));
+        const popoverWidth = removePopover.offsetWidth || 180;
+        const halfPopover = popoverWidth / 2;
+        const padding = 12;
+        const minLeft = halfPopover + padding;
+        const maxLeft = Math.max(minLeft, window.innerWidth - halfPopover - padding);
+        const center = rect.left + rect.width / 2;
+        const left = Math.max(minLeft, Math.min(maxLeft, center));
 
         removePopover.style.top = `${top}px`;
         removePopover.style.left = `${left}px`;
@@ -687,13 +1158,43 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
       'click',
       (e) => {
         e.stopPropagation();
-        openDrawer();
+        const isOpen = drawer && !drawer.classList.contains('hidden');
+        if (isOpen) {
+          closeDrawer();
+        } else {
+          openDrawer();
+        }
       },
       { signal }
     );
-    drawerCloseBtn?.addEventListener('click', closeDrawer, { signal });
+    drawerCloseBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeDrawer();
+    }, { signal });
     backdrop?.addEventListener('click', closeDrawer, { signal });
 
+    // Close when clicking outside or pressing Escape
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (drawer && !drawer.classList.contains('hidden')) {
+          const target = e.target as HTMLElement;
+          if (!drawer.contains(target) && !drawerToggleBtn?.contains(target)) {
+            closeDrawer();
+          }
+        }
+      },
+      { signal }
+    );
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Escape' && drawer && !drawer.classList.contains('hidden')) {
+          closeDrawer();
+        }
+      },
+      { signal }
+    );
     // Download Markdown action
     downloadBtn?.addEventListener(
       'click',
@@ -729,6 +1230,10 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
           return;
         }
 
+        if (highlighterTTS.getState().isSpeaking && highlighterTTS.getState().activeId !== 'selection') {
+          highlighterTTS.stop();
+        }
+
         const res = clearHighlights(postSlug);
         if (!res.success) {
           showToast(res.error || 'Failed to clear highlights from storage', true);
@@ -748,7 +1253,15 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     document.addEventListener(
       'keydown',
       (e) => {
+        const targetTag = (e.target && (e.target as HTMLElement).tagName ? (e.target as HTMLElement).tagName : '').toLowerCase();
+        if (['input', 'textarea', 'select'].includes(targetTag) || (e.target as HTMLElement)?.isContentEditable) {
+          return;
+        }
+
         if (e.key === 'Escape') {
+          if (highlighterTTS.getState().isSpeaking) {
+            highlighterTTS.stop();
+          }
           if (drawer?.classList.contains('translate-x-0')) {
             closeDrawer();
             return;
@@ -763,12 +1276,28 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
           }
         }
 
-        // Alt+H: Highlight active selection or toggle drawer
-        if (e.altKey && (e.key === 'h' || e.key === 'H')) {
-          e.preventDefault();
+        // 'H' / 'h' keyboard shortcut: If text is selected, immediately apply active highlight color
+        // Also supports Alt+H to highlight selection or toggle drawer if nothing is selected
+        if (!e.ctrlKey && !e.metaKey && (e.key === 'h' || e.key === 'H')) {
+          if (!activeSelectionContext) {
+            const sel = window.getSelection();
+            if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+              const ctx = extractSelectionContext(prose, sel);
+              if (ctx && ctx.text) {
+                activeSelectionContext = ctx;
+              }
+            }
+          }
+
           if (activeSelectionContext) {
-            createHighlightFromSelection();
-          } else {
+            e.preventDefault();
+            createHighlightFromSelection(selectedHighlightColor);
+            return;
+          }
+
+          // If no selection is active and user pressed Alt+H, toggle the highlights drawer
+          if (e.altKey) {
+            e.preventDefault();
             if (drawer?.classList.contains('translate-x-0')) {
               closeDrawer();
             } else {
@@ -834,8 +1363,13 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     // Run initial anchor
     runReanchor();
 
+    // Subscribe to live TTS state changes
+    const unsubscribeTTS = highlighterTTS.subscribe(updateTTSButtonsUI);
+
     // Register teardown callback
     cleanupHighlighter = () => {
+      unsubscribeTTS();
+      highlighterTTS.stop();
       abortController.abort();
       observer.disconnect();
       if (mutationTimer) clearTimeout(mutationTimer);
@@ -854,6 +1388,8 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
   }
 
   document.addEventListener('astro:page-load', initHighlighter);
+  document.addEventListener('astro:after-swap', initHighlighter);
+  window.addEventListener('pomegranate:post-swapped', initHighlighter);
   document.addEventListener('astro:before-swap', () => {
     if (cleanupHighlighter) {
       cleanupHighlighter();

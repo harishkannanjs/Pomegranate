@@ -16,7 +16,7 @@ const { prevPost, nextPost } = Astro.props;
     {prevPost ? (
       <a
         href={getRelativePath(`/blog/${prevPost.id.replace(/\.(md|mdx)$/, '')}`)}
-        class="min-w-0 overflow-hidden group p-3 bg-surface-container-low border border-outline-variant hover:border-primary rounded-[2px] transition-colors flex flex-col justify-between"
+        class="relative min-w-0 group p-3 bg-surface-container-low border border-outline-variant hover:border-primary rounded-xl transition-colors flex flex-col justify-between"
       >
         <div class="flex items-center gap-1 text-[11px] text-outline group-hover:text-primary transition-colors shrink-0">
           <span>←</span>
@@ -34,7 +34,7 @@ const { prevPost, nextPost } = Astro.props;
     {nextPost ? (
       <a
         href={getRelativePath(`/blog/${nextPost.id.replace(/\.(md|mdx)$/, '')}`)}
-        class="min-w-0 overflow-hidden group p-3 bg-surface-container-low border border-outline-variant hover:border-primary rounded-[2px] transition-colors flex flex-col justify-between sm:text-right"
+        class="relative min-w-0 group p-3 bg-surface-container-low border border-outline-variant hover:border-primary rounded-xl transition-colors flex flex-col justify-between sm:text-right"
       >
         <div class="flex items-center justify-end gap-1 text-[11px] text-outline group-hover:text-primary transition-colors shrink-0">
           <span>NEXT ENTRY</span>

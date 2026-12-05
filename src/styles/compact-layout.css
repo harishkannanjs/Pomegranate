@@ -1,0 +1,213 @@
+:root {
+  --bg: var(--read-bg-base, #160307);
+  --panel: var(--read-bg-surface, #17060A);
+  --deep: var(--read-bg-surface-raised, #260B14);
+  --fill: var(--read-accent-fill, var(--read-accent, #A3162C));
+  --line: var(--read-border, #541928);
+  --ink: var(--read-text-primary, #F5E6E8);
+  --on-fill: #ffffff;
+  --font: var(--font-theme, Consolas, "Courier New", Courier, monospace);
+
+  /* derived only from the tokens above, never new colors */
+  --mute: color-mix(in srgb, var(--ink) 95%, var(--bg));
+  --faint: color-mix(in srgb, var(--line) 70%, var(--bg));
+  --chip: color-mix(in srgb, var(--panel) 80%, var(--ink) 8%);
+  --r: 999px;
+  --r-card: 10px;
+  --r-chip: 6px;
+  --bd: 1px solid transparent;
+}
+
+/* Themes with bright accent fills in dark mode use their dark background */
+html[data-theme="catppuccin"]:not(.light):not([data-mode="light"]),
+html[data-theme="gruvbox"]:not(.light):not([data-mode="light"]),
+html[data-theme="solarized"]:not(.light):not([data-mode="light"]),
+html[data-theme="tokyo-night"]:not(.light):not([data-mode="light"]),
+html[data-theme="nord"]:not(.light):not([data-mode="light"]),
+html[data-theme="dracula"]:not(.light):not([data-mode="light"]) {
+  --on-fill: var(--read-bg-base);
+}
+
+html.light:root,
+html[data-mode="light"]:root {
+  --on-fill: #ffffff;
+}
+
+html[data-theme="tokyo-night"].light,
+html[data-theme="tokyo-night"][data-mode="light"] {
+  --mute: var(--ink);
+}
+
+body[data-mode="tui"] {
+  --r: 999px;
+  --r-card: 10px;
+  --r-chip: 6px;
+  --bd: 1px solid color-mix(in srgb, var(--line) 40%, transparent);
+}
+
+.compact-body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg) !important;
+  background-color: var(--bg) !important;
+  color: var(--ink);
+  font: 14px/1.5 var(--font);
+  min-height: 100vh;
+  overflow-x: clip;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ONE centered column. Header, title row, and content all live inside it. */
+.col {
+  width: 100%;
+  max-width: 36rem;
+  margin-inline: auto;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  padding-top: max(16px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 0;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: .02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+
+.ctl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon,
+.ctl #theme-toggle,
+.ctl .header-nav-btn {
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--r) !important;
+  background: transparent !important;
+  border: none !important;
+  color: var(--mute) !important;
+  transition: background .15s, color .15s, transform .15s;
+  cursor: pointer;
+  padding: 0;
+}
+
+.icon:hover,
+.ctl #theme-toggle:hover,
+.ctl .header-nav-btn:hover {
+  color: var(--ink) !important;
+  background: var(--panel) !important;
+}
+
+body[data-mode="tui"] .icon,
+body[data-mode="tui"] .ctl #theme-toggle,
+body[data-mode="tui"] .ctl .header-nav-btn {
+  border: none !important;
+}
+
+.icon svg,
+.ctl #theme-toggle svg,
+.ctl .header-nav-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.titlerow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 28px;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--mute);
+}
+
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.av {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--on-fill);
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+}
+
+body[data-mode="tui"] .av {
+  border-radius: 50%;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tags .tag {
+  min-height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+  border-radius: var(--r-chip);
+  background: var(--chip);
+  color: var(--mute);
+  border: var(--bd);
+}
+
+.tags .ser {
+  background: transparent;
+  border: 1px solid var(--fill);
+  color: var(--ink);
+}
+
+.foot {
+  margin: 32px auto 0;
+  font-size: 12px;
+  color: var(--mute);
+  text-align: center;
+}
+
+.foot p {
+  margin: 8px 0 0;
+}
+
+.socials {
+  justify-content: center;
+}

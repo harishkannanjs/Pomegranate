@@ -63,6 +63,8 @@ before assuming current behavior is the target behavior.
   `Spoiler`, `Sidenote`/`Footnotes`, `ChangelogPopover`, `SeriesStrip`,
   `RelatedPosts`, `PrevNextNav`, `TableOfContents`, `ReadingProgressBar`,
   `GiscusComments`.
+- **Theme Switcher & FlexCarousel (WebGL2)** (`src/components/theme-carousel/`, `src/lib/themes/`):
+  On-demand lazy island theme switcher. React and `ogl` mount into a dedicated modal dialog only when opened via navbar trigger `#theme-toggle-btn` (palette icon, shortcut `T`), and unmount completely on close to free the WebGL2 context (zero residual canvases). Renders 16:10 WebP previews generated via `bun run theme-previews` (`scripts/generate-theme-previews.mjs`). Features mode-adaptive TUI/Standard chrome, light/dark variant switching, and accessible List view fallback. Adding a new theme requires: (1) registering theme in `src/lib/themes/packs.ts` & `switcher.ts`, (2) adding CSS token blocks in `src/styles/theme-tokens.css`, and (3) generating 16:10 WebP previews via `bun run theme-previews` (validated by `tests/theme-previews-stale.test.ts`).
 - **Highlighter** (`src/components/Highlighter.astro`, `src/lib/highlighter/`):
   Client-side passage highlighting persisted in `localStorage` under
   `pomegranate:highlights:<postSlug>` with schema `{ id, text, contextBefore, contextAfter, color, createdAt }`.
@@ -72,6 +74,14 @@ before assuming current behavior is the target behavior.
   ambiguity or removal). Wrapped per text-node segment with `<mark>` to safely
   span inline formatting (bold, links, inline code). Accepted limitation:
   changing a published post's slug orphans its highlights in visitors' browsers.
+- **Listen: On-Device Live Neural Speech Engine** (`src/components/AudioReader.astro`, `src/lib/tts/`):
+  Zero build-time audio generation and zero pre-rendered audio files. Audio is synthesized live on the
+  visitor's own device using a lightweight neural speech engine (Kitten-TTS Nano, Apache-2.0) running
+  inside a dedicated Web Worker via ONNX Runtime Web. The engine is downloaded quietly during browser idle,
+  SHA-256 integrity-verified, and cached in Cache Storage. Synchronized word-by-word subtitle highlighting
+  is driven in real-time via the CSS Custom Highlight API (`CSS.highlights`) without mutating the DOM,
+  ensuring zero interference with Highlighter, Pagefind search, Magnifier, or text selection. A basic system
+  voice fallback (`window.speechSynthesis`) is provided for constrained devices or when WebAssembly is unavailable.
 - **Local dashboard & Dev-Only Route Boundary**: The authoring dashboard
   lives in `src/dashboard/profile.astro` (outside `src/pages/`) alongside
   `src/components/dashboard/FileUploadTab.astro` and

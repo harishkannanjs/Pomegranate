@@ -4,8 +4,9 @@ import type { ThemeId, ThemePack } from './types';
 export * from './types';
 export * from './schema';
 export * from './packs';
+export * from './switcher';
 
-export const DEFAULT_THEME_ID: ThemeId = 'catppuccin';
+export const DEFAULT_THEME_ID: ThemeId = 'pomegranate';
 
 export function getTheme(id?: string | null): ThemePack {
   if (id === 'blogly') {

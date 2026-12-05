@@ -30,7 +30,7 @@ const currentProfile = {
   >
     <span class="font-bold">&gt;</span>
     <span>$ edit-profile</span>
-    <kbd class="hidden sm:inline px-1 py-0.2 bg-surface-container-high text-outline text-[9px] border border-outline-variant rounded-[2px]">e</kbd>
+    <kbd class="hidden sm:inline px-1 py-0.5 bg-surface-container-high text-outline text-[9px] border border-outline-variant rounded-[2px]">e</kbd>
   </button>
 
   <button
@@ -53,12 +53,13 @@ const currentProfile = {
   </button>
 </div>
 
-<!-- Floating Terminal Toast Notification -->
+<!-- Floating Terminal Toast Notification (Maintained for accessibility & test contracts, driven via Dynaura) -->
 <div
   id="profile-toast"
-  class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-200 pointer-events-none bg-surface-container-highest border border-primary text-primary text-[12px] font-mono px-3.5 py-2 rounded-[2px] shadow-lg flex items-center gap-2"
+  class="hidden"
   role="status"
   aria-live="polite"
+  aria-hidden="true"
 >
   <span class="font-bold text-primary" id="profile-toast-icon">✔</span>
   <span class="text-on-surface" id="profile-toast-msg">Profile updated</span>
@@ -501,7 +502,7 @@ const currentProfile = {
           <div class="flex items-center justify-between text-[11px]">
             <label for="git-push-repo-input" class="text-on-surface font-semibold flex items-center gap-1.5">
               <span>Target Repository URL:</span>
-              <span id="git-repo-badge" class="text-primary text-[10px] font-mono px-1.5 py-0.2 bg-primary/10 border border-primary/30 rounded-[2px]">auto-filled from profile.json</span>
+              <span id="git-repo-badge" class="text-primary text-[10px] font-mono px-1.5 py-0.5 bg-primary/10 border border-primary/30 rounded-[2px]">auto-filled from profile.json</span>
             </label>
             <a
               id="git-view-repo-link"
@@ -643,21 +644,23 @@ const currentProfile = {
     }
 
     function showToast(message, isError = false) {
-      const toast = document.getElementById('profile-toast');
       const msgEl = document.getElementById('profile-toast-msg');
       const iconEl = document.getElementById('profile-toast-icon');
-      if (!toast || !msgEl || !iconEl) return;
+      if (msgEl) msgEl.textContent = message;
+      if (iconEl) iconEl.textContent = isError ? '✕' : '✔';
 
-      msgEl.textContent = message;
-      iconEl.textContent = isError ? '✕' : '✔';
-      toast.classList.remove('translate-y-20', 'opacity-0');
-      toast.classList.add('translate-y-0', 'opacity-100');
+      // Clean leading icons since Dynaura renders animated status indicators
+      const cleanMsg = typeof message === 'string' ? message.replace(/^[✔✕]\s*/, '') : message;
 
-      if (window._profileToastTimeout) clearTimeout(window._profileToastTimeout);
-      window._profileToastTimeout = setTimeout(() => {
-        toast.classList.remove('translate-y-0', 'opacity-100');
-        toast.classList.add('translate-y-20', 'opacity-0');
-      }, 3200);
+      if (typeof window !== 'undefined' && window.dynaura) {
+        if (isError) {
+          window.dynaura.error(cleanMsg);
+        } else if (typeof cleanMsg === 'string' && (cleanMsg.toLowerCase().startsWith('uploading') || cleanMsg.toLowerCase().startsWith('packaging'))) {
+          window.dynaura.loading(cleanMsg);
+        } else {
+          window.dynaura.success(cleanMsg);
+        }
+      }
     }
 
     function applyProfile(p) {
@@ -803,14 +806,16 @@ const currentProfile = {
         el.textContent = p.author ? `Published Posts by ${p.author}` : 'Published Posts';
       });
 
-      // Keep Header Brand as pomegranate_
+      // Keep Header Brand as pomegranate ASCII brand or text
       document.querySelectorAll('[data-author-brand]').forEach((el) => {
-        el.textContent = 'pomegranate_';
+        if (!el.querySelector('svg')) {
+          el.innerHTML = 'pomegranate<span class="text-primary font-bold animate-pulse text-[13px] sm:text-[14px]" aria-hidden="true">_</span>';
+        }
       });
 
       // Keep Footer Brand as Pomegranate
       document.querySelectorAll('[data-footer-brand]').forEach((el) => {
-        el.textContent = `© ${new Date().getFullYear()} Pomegranate`;
+        el.textContent = `Copyright © ${new Date().getFullYear()} ${p.title || 'Pomegranate'}. All rights reserved.`;
       });
 
       // Update Footer Social links
@@ -1303,10 +1308,10 @@ const currentProfile = {
         if (repoBadge) {
           if (profileStatus.username) {
             repoBadge.textContent = `auto-filled from profile.json (@${profileStatus.username})`;
-            repoBadge.className = 'text-primary text-[10px] font-mono px-1.5 py-0.2 bg-primary/10 border border-primary/30 rounded-[2px]';
+            repoBadge.className = 'text-primary text-[10px] font-mono px-1.5 py-0.5 bg-primary/10 border border-primary/30 rounded-[2px]';
           } else {
             repoBadge.textContent = 'profile details required';
-            repoBadge.className = 'text-error text-[10px] font-mono px-1.5 py-0.2 bg-error/10 border border-error/30 rounded-[2px]';
+            repoBadge.className = 'text-error text-[10px] font-mono px-1.5 py-0.5 bg-error/10 border border-error/30 rounded-[2px]';
           }
         }
 

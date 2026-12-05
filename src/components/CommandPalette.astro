@@ -1,8 +1,18 @@
 ---
 import { getCollection } from 'astro:content';
 import { siteConfig, getRelativePath } from '@/site.config';
+import { isSectionEnabled } from '@/lib/config';
 
-const posts = await getCollection('blog', ({ data }) => !data.draft);
+const rawPosts = await getCollection('blog', ({ data }) => !data.draft);
+const standaloneOn = isSectionEnabled(siteConfig, 'standalone');
+const seriesOn = isSectionEnabled(siteConfig, 'series');
+
+const posts = rawPosts.filter((p) => {
+  const isSeries = Boolean(p.data.series);
+  if (isSeries && !seriesOn) return false;
+  if (!isSeries && !standaloneOn) return false;
+  return true;
+});
 const searchData = posts.map((post) => ({
   id: post.id.replace(/\.(md|mdx)$/, ''),
   title: post.data.title,
@@ -32,7 +42,7 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
 >
   <div
     id="command-palette-box"
-    class="w-full max-w-[620px] bg-surface-container-low border border-outline-variant rounded-[2px] overflow-hidden shadow-none flex flex-col font-mono"
+    class="relative w-full max-w-[620px] bg-surface-container-low border border-outline-variant rounded-xl shadow-none flex flex-col font-mono"
   >
     <!-- Prompt & Input Bar -->
     <div class="flex items-center gap-2 px-4 py-2.5 border-b border-outline-variant bg-surface-container">

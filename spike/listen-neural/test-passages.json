@@ -1,0 +1,102 @@
+[
+  {
+    "id": "p01-acronyms-numbers",
+    "category": "technical",
+    "text": "The ALPC IPC channel communicates with PID 1024 at 100 Mbps over IPv4."
+  },
+  {
+    "id": "p02-currency-dates",
+    "category": "normalizer",
+    "text": "On October 24, 2026, the license fee was reduced from $55.00 to $12.50 per seat."
+  },
+  {
+    "id": "p03-math-formula",
+    "category": "math",
+    "text": "The energy equivalence theorem is expressed as E = mc^2, where c is approximately 3 * 10^8 m/s."
+  },
+  {
+    "id": "p04-code-inline",
+    "category": "code",
+    "text": "Execute `bun run build` followed by `npm test` to verify the new fastifyPlugin handler."
+  },
+  {
+    "id": "p05-dialogue-quotes",
+    "category": "prosody",
+    "text": "She paused, turned toward the team, and whispered: \"Are you certain the cache won't evict?\""
+  },
+  {
+    "id": "p06-long-clause-punctuation",
+    "category": "chunking",
+    "text": "When the compiler parses the abstract syntax tree; however, it must resolve each token, verify type invariants, and emit optimized bytecode."
+  },
+  {
+    "id": "p07-versioning-ranges",
+    "category": "normalizer",
+    "text": "Pomegranate v2.1.0 supports 10–20 concurrent connections with 99.9% uptime."
+  },
+  {
+    "id": "p08-abbreviations",
+    "category": "normalizer",
+    "text": "Dr. Smith noted that e.g. memory leaks and i.e. thread contention degrade performance."
+  },
+  {
+    "id": "p09-url-email",
+    "category": "technical",
+    "text": "Visit https://pomegranate.dev or contact security@pomegranate.dev for disclosures."
+  },
+  {
+    "id": "p10-parenthetical-em-dash",
+    "category": "prosody",
+    "text": "The static site generator — despite minimal configuration (under five options) — rendered instantly."
+  },
+  {
+    "id": "p11-dimensions-multipliers",
+    "category": "normalizer",
+    "text": "The 1920x1080 display achieved a 4x reduction in rendering latency."
+  },
+  {
+    "id": "p12-headings-and-lists",
+    "category": "structure",
+    "text": "Phase 1 Acceptance Criteria: First, verify WASM SIMD. Second, measure memory growth."
+  },
+  {
+    "id": "p13-scientific-units",
+    "category": "normalizer",
+    "text": "Operating at -40 deg C with 500 kHz frequency and 3.3V bias voltage."
+  },
+  {
+    "id": "p14-ellipses-pauses",
+    "category": "prosody",
+    "text": "System boot initiating... Loading kernel modules... All diagnostics green."
+  },
+  {
+    "id": "p15-ordinals-fractions",
+    "category": "normalizer",
+    "text": "In the 3rd quarter, 1/2 of all server clusters were migrated to the 1st tier."
+  },
+  {
+    "id": "p16-technical-dictionary",
+    "category": "technical",
+    "text": "Astro, Tailwind, Pagefind, Shiki, KaTeX, and Zod power the blog engine."
+  },
+  {
+    "id": "p17-table-summary",
+    "category": "structure",
+    "text": "Table, 3 rows, 2 columns. Engine: Kitten-TTS. Runtime: ONNX Web. Latency: 42 milliseconds."
+  },
+  {
+    "id": "p18-hyphenated-compounds",
+    "category": "normalizer",
+    "text": "This client-side, zero-lag, self-hosted implementation eliminates third-party dependencies."
+  },
+  {
+    "id": "p19-roman-numerals",
+    "category": "normalizer",
+    "text": "Section IV: King Henry VIII and the Tudor dynasty in XVI century England."
+  },
+  {
+    "id": "p20-sustained-passage",
+    "category": "sustained",
+    "text": "In modern distributed systems, data durability relies on write-ahead logging and consensus algorithms. When a primary replica receives a mutation, it serializes the transaction into sequential WAL segments. Once a quorum acknowledges the entry, the commit is sealed and asynchronous replication proceeds without blocking the client."
+  }
+]

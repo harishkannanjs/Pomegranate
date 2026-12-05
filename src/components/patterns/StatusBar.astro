@@ -1,0 +1,70 @@
+---
+interface StatusPill {
+  key: string;
+  value: string;
+  accent?: boolean;
+}
+
+interface Props {
+  title?: string;
+  badge?: string;
+  pills?: StatusPill[];
+  class?: string;
+}
+
+const {
+  title = 'Pomegranate Control',
+  badge = 'DEV // LOCALHOST',
+  pills = [
+    { key: 'SYSTEM', value: 'ONLINE', accent: true },
+    { key: 'ENCRYPTION', value: 'ACTIVE', accent: true },
+    { key: 'STORAGE', value: 'LOCAL_STORAGE' },
+  ],
+  class: className = '',
+} = Astro.props;
+---
+
+<header
+  class:list={[
+    'w-full py-2.5 px-4 bg-read-bg-surface-raised/60 border border-read-border/60 rounded-[2px] font-mono text-xs flex flex-wrap items-center justify-between gap-3 select-none',
+    className,
+  ]}
+>
+  <!-- Left: Icon, Title, Badge -->
+  <div class="flex items-center gap-2.5 min-w-0">
+    <span class="text-read-accent font-bold text-sm leading-none">&gt;_</span>
+    <span
+      class="font-bold text-read-text-primary uppercase tracking-tight truncate"
+      >{title}</span
+    >
+    {
+      badge && (
+        <span class="text-[10px] font-bold px-1.5 py-0.5 border border-read-accent/40 bg-read-bg-base text-read-accent rounded-[2px]">
+          {badge}
+        </span>
+      )
+    }
+  </div>
+
+  <!-- Right: Status Pills -->
+  <div class="flex items-center gap-2 flex-wrap">
+    {
+      pills.map((p) => (
+        <div class="inline-flex items-center gap-1.5 px-2 py-0.5 bg-read-bg-base border border-read-border rounded-[2px] text-[10px] uppercase font-mono">
+          <span class="text-read-text-tertiary">{p.key}:</span>
+          <span
+            data-status-key={p.key}
+            class={
+              p.accent
+                ? 'text-read-accent font-bold'
+                : 'text-read-text-secondary font-medium'
+            }
+          >
+            {p.value}
+          </span>
+        </div>
+      ))
+    }
+    <slot name="extra" />
+  </div>
+</header>

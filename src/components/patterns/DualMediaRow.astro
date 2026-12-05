@@ -1,0 +1,124 @@
+---
+interface Props {
+  leftTitle?: string;
+  leftBadge?: string;
+  leftActionText?: string;
+  rightTitle?: string;
+  rightBadge?: string;
+  class?: string;
+}
+
+const {
+  leftTitle = 'LIVE PREVIEW // REPOSITORY BUFFER',
+  leftBadge = 'BUFFER: CLEAN',
+  leftActionText = 'Switch View ▾',
+  rightTitle = 'CONTENT TOPOLOGY & SEARCH MESH',
+  rightBadge = 'STATUS: ACTIVE',
+  class: className = '',
+} = Astro.props;
+---
+
+<div class:list={['grid grid-cols-1 lg:grid-cols-2 gap-4 font-mono select-none', className]}>
+  <!-- Left Panel: Live Preview / Viewport (Pattern #8 Left) -->
+  <div class="relative p-4 sm:p-5 bg-read-bg-surface border border-read-border/50 rounded-[2px] space-y-3">
+    <!-- HUD Corner Tick Accents (Pattern #1) -->
+    <span class="absolute top-0 left-0 text-[10px] leading-none text-read-accent font-mono -translate-x-[2px] -translate-y-[2px]" aria-hidden="true">┌</span>
+    <span class="absolute top-0 right-0 text-[10px] leading-none text-read-accent font-mono translate-x-[2px] -translate-y-[2px]" aria-hidden="true">┐</span>
+    <span class="absolute bottom-0 left-0 text-[10px] leading-none text-read-accent font-mono -translate-x-[2px] translate-y-[2px]" aria-hidden="true">└</span>
+    <span class="absolute bottom-0 right-0 text-[10px] leading-none text-read-accent font-mono translate-x-[2px] translate-y-[2px]" aria-hidden="true">┘</span>
+
+    <!-- Header Row (Pattern #2) -->
+    <div class="flex items-center justify-between pb-2 border-b border-read-border/50 gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-pulse shrink-0" aria-hidden="true"></span>
+        <span class="w-1 h-3.5 bg-read-accent rounded-[1px] inline-block shrink-0" aria-hidden="true"></span>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-read-text-primary truncate">
+          {leftTitle}
+        </h3>
+      </div>
+      {leftActionText && (
+        <span class="text-[10px] px-2 py-0.5 border border-read-border/70 rounded-[2px] text-read-text-secondary bg-read-bg-base shrink-0">
+          {leftActionText}
+        </span>
+      )}
+    </div>
+
+    <!-- Visual Container with Corner Overlay Badges -->
+    <div class="relative bg-read-bg-base/80 border border-read-border/60 rounded-[2px] h-48 sm:h-56 p-4 flex flex-col justify-between overflow-hidden">
+      <!-- Top-right corner overlay badge -->
+      <div class="absolute top-2.5 right-2.5 px-2 py-0.5 bg-read-bg-surface border border-read-border/80 text-[10px] uppercase font-bold text-read-accent rounded-[2px] shadow-sm">
+        {leftBadge}
+      </div>
+
+      <!-- Center HUD Reticle / Floating Target Marker -->
+      <div class="m-auto text-center space-y-2 border border-read-accent/30 p-4 rounded-[2px] bg-read-bg-surface/50 max-w-xs w-full relative">
+        <span class="absolute -top-1.5 -left-1.5 text-[8px] text-read-accent">┌</span>
+        <span class="absolute -top-1.5 -right-1.5 text-[8px] text-read-accent">┐</span>
+        <span class="absolute -bottom-1.5 -left-1.5 text-[8px] text-read-accent">└</span>
+        <span class="absolute -bottom-1.5 -right-1.5 text-[8px] text-read-accent">┘</span>
+        <div class="text-[10px] uppercase tracking-widest text-read-text-tertiary">Live Render Port</div>
+        <div class="text-xs font-bold text-read-text-primary">localhost:4321 / __dashboard</div>
+        <div class="text-[10px] text-read-accent font-medium">Astro Static Server Active</div>
+      </div>
+
+      <!-- Bottom Status Readout -->
+      <div class="flex items-center justify-between text-[10px] text-read-text-tertiary pt-2 border-t border-read-border/30">
+        <span>VIEWPORT: 1440x900</span>
+        <span class="text-read-accent">FPS: 60 // 0 LATENCY</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Panel: Topology & Mesh (Pattern #8 Right) -->
+  <div class="relative p-4 sm:p-5 bg-read-bg-surface border border-read-border/50 rounded-[2px] space-y-3">
+    <!-- HUD Corner Tick Accents (Pattern #1) -->
+    <span class="absolute top-0 left-0 text-[10px] leading-none text-read-accent font-mono -translate-x-[2px] -translate-y-[2px]" aria-hidden="true">┌</span>
+    <span class="absolute top-0 right-0 text-[10px] leading-none text-read-accent font-mono translate-x-[2px] -translate-y-[2px]" aria-hidden="true">┐</span>
+    <span class="absolute bottom-0 left-0 text-[10px] leading-none text-read-accent font-mono -translate-x-[2px] translate-y-[2px]" aria-hidden="true">└</span>
+    <span class="absolute bottom-0 right-0 text-[10px] leading-none text-read-accent font-mono translate-x-[2px] translate-y-[2px]" aria-hidden="true">┘</span>
+
+    <!-- Header Row (Pattern #2) -->
+    <div class="flex items-center justify-between pb-2 border-b border-read-border/50 gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-1 h-3.5 bg-read-accent rounded-[1px] inline-block shrink-0" aria-hidden="true"></span>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-read-text-primary truncate">
+          {rightTitle}
+        </h3>
+      </div>
+      <span class="text-[10px] px-2 py-0.5 border border-read-accent/40 bg-read-bg-base text-read-accent rounded-[2px] font-bold shrink-0">
+        {rightBadge}
+      </span>
+    </div>
+
+    <!-- Visual Mesh / Grid Container with Floating Markers -->
+    <div class="relative bg-read-bg-base/80 border border-read-border/60 rounded-[2px] h-48 sm:h-56 p-4 flex flex-col justify-between overflow-hidden">
+      <!-- Simulated Topology Graph Nodes -->
+      <div class="relative w-full h-full">
+        <!-- Floating Node 1 -->
+        <div class="absolute top-2 left-6 px-2 py-0.5 bg-read-bg-surface border border-read-accent/60 rounded-[2px] text-[10px] text-read-text-primary font-bold shadow-sm">
+          <span class="text-read-accent">●</span> STANDALONE
+        </div>
+
+        <!-- Floating Node 2 -->
+        <div class="absolute top-10 right-10 px-2 py-0.5 bg-read-bg-surface border border-read-border-strong rounded-[2px] text-[10px] text-read-text-primary font-bold shadow-sm">
+          <span class="text-read-accent">●</span> SERIES
+        </div>
+
+        <!-- Floating Node 3 (Hub) -->
+        <div class="absolute bottom-8 left-1/3 -translate-x-1/2 px-2.5 py-1 bg-read-bg-surface-raised border border-read-accent rounded-[2px] text-[10px] text-read-accent font-bold shadow-md">
+          <span class="text-emerald-400">⊕</span> PAGEFIND INDEX
+        </div>
+
+        <!-- Floating Node 4 -->
+        <div class="absolute bottom-8 right-6 px-2 py-0.5 bg-read-bg-surface border border-read-border-strong rounded-[2px] text-[10px] text-read-text-primary font-bold shadow-sm">
+          <span class="text-read-accent">●</span> HIGHLIGHTS
+        </div>
+      </div>
+
+      <!-- Bottom Monitoring Summary Strip -->
+      <div class="text-[10px] uppercase tracking-wider text-read-text-tertiary pt-2 border-t border-read-border/30 text-center font-bold">
+        CONTENT RUNTIME MESH — MONITORING ALL LOCAL COLLECTIONS
+      </div>
+    </div>
+  </div>
+</div>

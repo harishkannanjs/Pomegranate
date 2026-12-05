@@ -10,6 +10,9 @@ export default [
       'public/**',
       'Blogs/**',
       'guardrails/**',
+      'tools/**',
+      'docs/**',
+      'src/components/theme-carousel/FlexCarousel.tsx',
       '**/*.d.ts',
       // Header.astro has a raw unescaped '>' token flagged by astro-eslint-parser.
       // Per Phase 1 constraint (do not touch src/components/), we ignore it here

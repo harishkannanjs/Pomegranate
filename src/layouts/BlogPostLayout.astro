@@ -2,48 +2,49 @@
 import type { CollectionEntry } from 'astro:content';
 import BaseLayout from './BaseLayout.astro';
 import ReadingProgressBar from '@/components/ReadingProgressBar.astro';
-import TableOfContents from '@/components/TableOfContents.astro';
-import TagBadge from '@/components/TagBadge.astro';
 import SeriesStrip from '@/components/SeriesStrip.astro';
 import ChangelogPopover from '@/components/ChangelogPopover.astro';
-import CopyMarkdownButton from '@/components/CopyMarkdownButton.astro';
-import CopyLinkButton from '@/components/CopyLinkButton.astro';
-import AudioReader from '@/components/AudioReader.astro';
-import ReaderModeButton from '@/components/ReaderModeButton.astro';
-import TextMagnifier from '@/components/TextMagnifier.astro';
 import RelatedPosts from '@/components/RelatedPosts.astro';
 import PrevNextNav from '@/components/PrevNextNav.astro';
 import GiscusComments from '@/components/GiscusComments.astro';
 import CodeBlockEnhancer from '@/components/CodeBlockEnhancer.astro';
-import Highlighter from '@/components/Highlighter.astro';
+import BottomReaderToolbar from '@/components/two-pane/BottomReaderToolbar.astro';
+import TwoPaneController from '@/components/two-pane/TwoPaneController.astro';
 import { getReadingTime } from '@/lib/reading-time';
 import { getSeriesInfo } from '@/lib/series';
 import { siteConfig, getRelativePath } from '@/site.config';
-
+import { isSectionEnabled } from '@/lib/config';
 interface Props {
-  post: CollectionEntry<'blog'>;
+  post?: CollectionEntry<'blog'> | null;
   allPosts: CollectionEntry<'blog'>[];
-  headings: { depth: number; slug: string; text: string }[];
+  headings?: { depth: number; slug: string; text: string }[];
   prevPost?: CollectionEntry<'blog'> | null;
   nextPost?: CollectionEntry<'blog'> | null;
   theme?: import('@/lib/themes').ThemeId;
   mode?: import('@/lib/themes').ColorMode;
 }
 
-const { post, allPosts, headings, prevPost, nextPost, theme, mode } = Astro.props;
-const slug = post.id.replace(/\.(md|mdx)$/, '');
-const reading = getReadingTime(post.body || '');
-const seriesInfo = getSeriesInfo(post, allPosts);
+const { post = null, allPosts = [], headings = [], prevPost = null, nextPost = null, theme, mode } = Astro.props;
 
-const pubDateStr = new Date(post.data.pubDate).toISOString().split('T')[0];
-const updatedDateStr = post.data.updatedDate
+const slug = post ? post.id.replace(/\.(md|mdx)$/, '') : '';
+const reading = post ? getReadingTime(post.body || '') : { text: '1 min read', minutes: 1, words: 0 };
+const isSeriesOn = isSectionEnabled(siteConfig, 'series');
+const seriesInfo = post && isSeriesOn ? getSeriesInfo(post, allPosts) : null;
+const pubDateStr = post?.data.pubDate ? new Date(post.data.pubDate).toISOString().split('T')[0] : '';
+const updatedDateStr = post?.data.updatedDate
   ? new Date(post.data.updatedDate).toISOString().split('T')[0]
   : null;
+const postAudioSrc = '';
+const postAudioDuration = 0;
+const postBlocksTiming: unknown[] = [];
+const postTimingsUnits: unknown[] = [];
 
-// Repository directory segments for breadcrumb
-const normalizedId = post.id.replace(/\\/g, '/');
-const dirSegments = normalizedId.split('/');
-const rootUrl = getRelativePath('/');
+// Pager indices for BottomReaderToolbar
+const currentIndex = allPosts.findIndex((p) => p.id.replace(/\.(md|mdx)$/, '') === slug);
+const prevPostEntry = prevPost || (currentIndex > 0 ? allPosts[currentIndex - 1] : null);
+const nextPostEntry = nextPost || (currentIndex >= 0 && currentIndex < allPosts.length - 1 ? allPosts[currentIndex + 1] : null);
+const prevSlug = prevPostEntry ? prevPostEntry.id.replace(/\.(md|mdx)$/, '') : null;
+const nextSlug = nextPostEntry ? nextPostEntry.id.replace(/\.(md|mdx)$/, '') : null;
 
 const features = {
   audioReader: true,
@@ -55,148 +56,162 @@ const features = {
   readingProgressBar: true,
   relatedPosts: true,
   highlighter: true,
+  destroyBlog: true,
   ...(siteConfig.features || {}),
 };
+
+const pageTitle = post?.data.title || 'Home';
+const pageDescription = post?.data.description || siteConfig.description;
+const pageImage = post ? getRelativePath(`/og/${slug}.png`) : undefined;
+
+const authorName = siteConfig.author || siteConfig.name || 'Author';
+const authorInitial = authorName.charAt(0).toUpperCase();
+
+function formatDate(d: Date | string): string {
+  const dateObj = typeof d === 'string' ? new Date(d.includes('T') ? d : `${d}T00:00:00Z`) : d;
+  return dateObj
+    .toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: '2-digit',
+      timeZone: 'UTC',
+    })
+    .replace(/, (\d\d)$/, ', $1');
+}
 ---
 
 <BaseLayout
-  title={post.data.title}
-  description={post.data.description}
-  image={getRelativePath(`/og/${slug}.png`)}
-  article={true}
-  pubDate={post.data.pubDate}
-  activePath="/blog"
+  title={pageTitle}
+  description={pageDescription}
+  image={pageImage}
+  article={Boolean(post)}
+  pubDate={post?.data.pubDate}
+  activePath={slug ? '/blog' : '/'}
   theme={theme}
   mode={mode}
+  maxWidth="max-w-3xl"
+  onlySocialsFooter={true}
 >
-  {features.readingProgressBar && (
+  <!-- Top Reading Progress Bar -->
+  {features.readingProgressBar !== false && (
     <div data-feature="readingProgressBar">
       <ReadingProgressBar />
     </div>
   )}
 
-  <div class="max-w-[1040px] mx-auto px-4 md:px-8 py-8">
-    <!-- Directory of the blog -->
-    <div class="flex items-center gap-1.5 text-[11px] text-outline mb-4 font-mono overflow-x-auto whitespace-nowrap">
-      <span class="text-primary font-bold">&gt;</span>
-      <a href={rootUrl} class="hover:text-primary transition-colors font-medium">ROOT</a>
-      <span class="text-outline-variant">/</span>
-      <a href={rootUrl} class="hover:text-primary transition-colors font-medium">Blogs</a>
-      {dirSegments.map((segment, idx) => (
-        <>
-          <span class="text-outline-variant">/</span>
-          {idx === dirSegments.length - 1 ? (
-            <span class="text-primary font-semibold">{segment}</span>
-          ) : (
-            <span class="text-on-surface-variant">{segment}</span>
-          )}
-        </>
-      ))}
-    </div>
-
-    <!-- Main layout (content + sticky TOC) -->
-    <div
-      id="blog-post-grid"
-      class={`relative grid grid-cols-1 ${features.tableOfContents ? 'lg:grid-cols-[1fr_240px]' : 'max-w-[760px] mx-auto'} gap-10`}
+  {post ? (
+    <article
+      id="blog-post-article"
+      class="w-full min-w-0 px-4 sm:px-6 pt-6 sm:pt-8"
+      data-pagefind-body
     >
-      <!-- Article Column -->
-      <article
-        id="blog-post-article"
-        class={features.tableOfContents ? 'max-w-[680px] w-full min-w-0' : 'max-w-[760px] w-full min-w-0 mx-auto'}
-        data-pagefind-body
-      >
-        <!-- Header -->
-        <header class="mb-8 font-mono">
-          <h1
-            class="text-[26px] sm:text-[28px] text-on-surface mb-3 font-semibold tracking-tight leading-snug font-mono break-words"
-            transition:name={`post-title-${slug}`}
-            data-pagefind-meta="title"
-          >
-            {post.data.title}
-          </h1>
+      <!-- Article Header: Match Home Screen titlerow, font sizes and spacing -->
+      <header class="titlerow mb-8">
+        <h1
+          id="article-header-title"
+          class="text-[22px] sm:text-[24px] text-ink font-bold tracking-tight leading-snug break-words speech-part-block m-0"
+          transition:name={`post-title-${slug}`}
+          data-pagefind-meta="title"
+          data-terminal-heading
+          tabindex="-1"
+        >
+          {post.data.title}
+        </h1>
 
-          <!-- Meta bar -->
-          <div class="relative text-[13px] text-on-surface-variant flex flex-wrap items-center gap-x-3 gap-y-1 py-1 mb-4">
-            <span># Published {pubDateStr}</span>
-            {updatedDateStr && (
-              <>
-                <span class="text-outline-variant">·</span>
-                <span>Updated {updatedDateStr}</span>
-              </>
-            )}
-            <span class="text-outline-variant">·</span>
-            <span>{reading.text}</span>
-            {post.data.changelog && post.data.changelog.length > 0 && (
-              <>
-                <span class="text-outline-variant">·</span>
-                <ChangelogPopover changelog={post.data.changelog} />
-              </>
-            )}
-          </div>
-
-          <!-- Top Bar Section: Tags -> Play Audio -> Copy Link -> Copy as Markdown -->
-          <div class="flex items-center justify-between flex-wrap gap-3 py-2 bg-surface-container-low px-3 rounded-[2px] border border-outline-variant">
-            <!-- Left: Tags -->
-            <div class="flex items-center gap-1.5 flex-wrap">
-              {post.data.tags.map((tag) => (
-                <TagBadge tag={tag} />
-              ))}
-            </div>
-
-            <!-- Right: Play Audio -> Reader's Mode (Eye Comfort) -> Text Magnifier -> Highlighter -> Copy Link -> Copy as Markdown -->
-            <div class="flex items-center gap-2">
-              {features.audioReader && <div data-feature="audioReader"><AudioReader /></div>}
-              {features.readerMode && <div data-feature="readerMode"><ReaderModeButton /></div>}
-              {features.textMagnifier && <div data-feature="textMagnifier"><TextMagnifier /></div>}
-              {features.highlighter && <div data-feature="highlighter"><Highlighter postSlug={slug} postTitle={post.data.title} /></div>}
-              {features.copyLink && <div data-feature="copyLink"><CopyLinkButton /></div>}
-              {features.copyMarkdown && <div data-feature="copyMarkdown"><CopyMarkdownButton rawContent={post.body || ''} /></div>}
-            </div>
-          </div>
-
-          <!-- Series Strip if applicable -->
-          {seriesInfo && <SeriesStrip seriesInfo={seriesInfo} />}
-        </header>
-
-        <!-- Inline Table of Contents for viewports <1280px -->
-        {features.tableOfContents && (
-          <div data-feature="tableOfContents">
-            <TableOfContents headings={headings} mode="inline" />
-          </div>
+        {post.data.description && (
+          <p class="ex text-[13px] text-mute m-0 mt-1">{post.data.description}</p>
         )}
 
-        <!-- Prose Article Body -->
-        <section class="prose prose-invert max-w-none text-on-surface leading-relaxed text-[14px]">
-          <slot />
-        </section>
-
-        <!-- Previous + next entry -->
-        <div class="reader-mode-hide">
-          <PrevNextNav prevPost={prevPost} nextPost={nextPost} />
+        <!-- Meta Line: Exact same structure and styling as Home screen -->
+        <div class="meta">
+          <span class="who">
+            <span class="av" aria-hidden="true" data-author-initial>{authorInitial}</span>
+            <span data-profile-author>{authorName}</span>
+          </span>
+          <time datetime={pubDateStr}>{formatDate(post.data.pubDate || new Date())}</time>
+          <span>{reading.text}</span>
+          {updatedDateStr && (
+            <span class="text-outline-variant">· Updated {updatedDateStr}</span>
+          )}
+          {post.data.changelog && post.data.changelog.length > 0 && (
+            <ChangelogPopover changelog={post.data.changelog} />
+          )}
         </div>
 
-        <!-- Related Teardowns & Research -->
-        {features.relatedPosts && (
-          <div class="reader-mode-hide" data-feature="relatedPosts">
-            <RelatedPosts currentPost={post} allPosts={allPosts} />
-          </div>
-        )}
-
-        <!-- Comments Section (Powered by Giscus, Zero Server) -->
-        <div class="reader-mode-hide">
-          <GiscusComments postTitle={post.data.title} postSlug={post.id} />
+        <!-- Tags: Exact same structure and styling as Home screen -->
+        <div class="tags">
+          {seriesInfo && (
+            <span class="tag ser">
+              Series: {seriesInfo.name} [Part {seriesInfo.currentPart} of {seriesInfo.totalParts}]
+            </span>
+          )}
+          {post.data.tags && post.data.tags.map((tag: string) => (
+            <span class="tag">{tag}</span>
+          ))}
         </div>
-      </article>
 
-      <!-- Sticky Rail Table of Contents for viewports >=1280px -->
-      {features.tableOfContents && (
-        <div data-feature="tableOfContents">
-          <TableOfContents headings={headings} mode="rail" />
+        {seriesInfo && <SeriesStrip seriesInfo={seriesInfo} />}
+      </header>
+
+      <!-- Prose Article Body -->
+      <section class="prose prose-invert max-w-none text-ink leading-relaxed text-[14px]">
+        <slot />
+      </section>
+
+      <!-- Previous + Next Entry -->
+      <div class="reader-mode-hide mt-10">
+        <PrevNextNav prevPost={prevPostEntry} nextPost={nextPostEntry} />
+      </div>
+
+      <!-- Related Teardowns & Research -->
+      {features.relatedPosts !== false && (
+        <div class="reader-mode-hide" data-feature="relatedPosts">
+          <RelatedPosts currentPost={post} allPosts={allPosts} />
         </div>
       )}
+
+      <!-- Comments Section (Giscus) -->
+      <div class="reader-mode-hide">
+        <GiscusComments postTitle={post.data.title} postSlug={post.id} />
+      </div>
+
+      <!-- Embedded Audio Payload for Two-Pane Dynamic Router Synchronization -->
+      <div
+        id="article-audio-payload"
+        class="hidden"
+        data-slug={slug}
+        data-audio-src={postAudioSrc}
+        data-duration={postAudioDuration}
+        aria-hidden="true"
+      >
+        <script is:inline type="application/json" id="article-payload-blocks" set:html={JSON.stringify(postBlocksTiming)} />
+        <script is:inline type="application/json" id="article-payload-units" set:html={JSON.stringify(postTimingsUnits)} />
+      </div>
+    </article>
+  ) : (
+    <div class="py-16 px-4 text-center font-mono space-y-2">
+      <div class="text-primary font-bold text-lg">[BUFFER EMPTY]</div>
+      <div class="text-outline text-xs">No posts published in this buffer yet.</div>
     </div>
+  )}
+
+  <!-- Bottom Reader Toolbar (Persisted across in-place swaps) -->
+  <div transition:persist="two-pane-bottom-bar">
+    <BottomReaderToolbar
+      allPosts={allPosts}
+      activeSlug={slug || (post ? post.id.replace(/\.(md|mdx)$/, '') : (allPosts[0] ? allPosts[0].id.replace(/\.(md|mdx)$/, '') : ''))}
+      activeTitle={post?.data.title || (allPosts[0]?.data.title) || 'Pomegranate Buffer'}
+      rawContent={post?.body || (allPosts[0]?.body) || ''}
+      headings={headings}
+      features={features}
+      currentIndex={currentIndex >= 0 ? currentIndex : 0}
+      totalCount={allPosts.length}
+      prevSlug={prevSlug}
+      nextSlug={nextSlug}
+    />
   </div>
 
+  <TwoPaneController />
   <CodeBlockEnhancer />
 
   <!-- Heading Anchors Client Script -->
@@ -227,9 +242,7 @@ const features = {
               anchor.innerHTML = '#';
               anchor.classList.remove('text-primary');
             }, 1800);
-          } catch (err) {
-            // fallback
-          }
+          } catch (err) {}
 
           const isReader = document.documentElement.classList.contains('reader-mode-active');
           const headerOffset = isReader ? 28 : 80;
@@ -259,7 +272,12 @@ const features = {
         if (raw) {
           const map = JSON.parse(raw);
           for (const [key, enabled] of Object.entries(map)) {
-            const els = document.querySelectorAll(`[data-feature="${key}"]`);
+            const selector = key === 'destroyBlog'
+              ? '[data-feature="destroyBlog"], [data-feature="destroyPage"]'
+              : key === 'destroyPage'
+                ? '[data-feature="destroyPage"], [data-feature="destroyBlog"]'
+                : `[data-feature="${key}"]`;
+            const els = document.querySelectorAll(selector);
             els.forEach((el) => {
               if (!enabled) {
                 el.setAttribute('style', 'display: none !important');
@@ -267,24 +285,58 @@ const features = {
                 el.style.removeProperty('display');
               }
             });
+          }
+        }
+      } catch {}
+    }
+    function applyLiveSections() {
+      try {
+        const raw = localStorage.getItem('pomegranate_home_sections');
+        if (!raw) return;
+        const { standalone, series } = JSON.parse(raw);
+        const seriesBtn = document.getElementById('tab-btn-series');
+        const seriesPanel = document.getElementById('panel-series');
+        const standaloneBtn = document.getElementById('tab-btn-standalone');
+        const standalonePanel = document.getElementById('panel-standalone');
+        const seriesCountEl = document.getElementById('author-box-series-count');
+        const articlesCountEl = document.getElementById('author-box-articles-count');
+        const countSeparator = document.getElementById('author-box-count-separator');
 
-            if (key === 'tableOfContents') {
-              const grid = document.getElementById('blog-post-grid');
-              const article = document.getElementById('blog-post-article');
-              if (grid && article) {
-                if (enabled) {
-                  grid.classList.add('lg:grid-cols-[1fr_240px]');
-                  grid.classList.remove('max-w-[760px]', 'mx-auto');
-                  article.classList.add('max-w-[680px]');
-                  article.classList.remove('max-w-[760px]', 'mx-auto');
-                } else {
-                  grid.classList.remove('lg:grid-cols-[1fr_240px]');
-                  grid.classList.add('max-w-[760px]', 'mx-auto');
-                  article.classList.remove('max-w-[680px]');
-                  article.classList.add('max-w-[760px]', 'mx-auto');
-                }
-              }
-            }
+        if (series === false) {
+          if (seriesBtn) seriesBtn.style.setProperty('display', 'none', 'important');
+          if (seriesPanel) seriesPanel.style.setProperty('display', 'none', 'important');
+          if (seriesCountEl) seriesCountEl.style.setProperty('display', 'none', 'important');
+          if (countSeparator) countSeparator.style.setProperty('display', 'none', 'important');
+          if (standaloneBtn) {
+            standaloneBtn.setAttribute('aria-selected', 'true');
+            standaloneBtn.classList.remove('bg-transparent', 'border-transparent');
+            standaloneBtn.classList.add('bg-surface-container', 'border-outline-variant');
+          }
+          if (standalonePanel) standalonePanel.classList.remove('hidden');
+        } else if (series === true) {
+          if (seriesBtn) seriesBtn.style.removeProperty('display');
+          if (seriesCountEl) seriesCountEl.style.removeProperty('display');
+          if (countSeparator && articlesCountEl && articlesCountEl.style.display !== 'none') {
+            countSeparator.style.removeProperty('display');
+          }
+        }
+
+        if (standalone === false) {
+          if (standaloneBtn) standaloneBtn.style.setProperty('display', 'none', 'important');
+          if (standalonePanel) standalonePanel.style.setProperty('display', 'none', 'important');
+          if (articlesCountEl) articlesCountEl.style.setProperty('display', 'none', 'important');
+          if (countSeparator) countSeparator.style.setProperty('display', 'none', 'important');
+          if (seriesBtn) {
+            seriesBtn.setAttribute('aria-selected', 'true');
+            seriesBtn.classList.remove('bg-transparent', 'border-transparent');
+            seriesBtn.classList.add('bg-surface-container', 'border-outline-variant');
+          }
+          if (seriesPanel) seriesPanel.classList.remove('hidden');
+        } else if (standalone === true) {
+          if (standaloneBtn) standaloneBtn.style.removeProperty('display');
+          if (articlesCountEl) articlesCountEl.style.removeProperty('display');
+          if (countSeparator && seriesCountEl && seriesCountEl.style.display !== 'none') {
+            countSeparator.style.removeProperty('display');
           }
         }
       } catch {}
@@ -294,19 +346,28 @@ const features = {
       document.addEventListener('DOMContentLoaded', () => {
         initHeadingAnchors();
         applyLiveFeatureToggles();
+        applyLiveSections();
       });
     } else {
       initHeadingAnchors();
       applyLiveFeatureToggles();
+      applyLiveSections();
     }
     document.addEventListener('astro:page-load', () => {
       initHeadingAnchors();
       applyLiveFeatureToggles();
+      applyLiveSections();
     });
     document.addEventListener('astro:after-swap', () => {
       initHeadingAnchors();
       applyLiveFeatureToggles();
+      applyLiveSections();
     });
-    window.addEventListener('storage', applyLiveFeatureToggles);
+    window.addEventListener('storage', () => {
+      applyLiveFeatureToggles();
+      applyLiveSections();
+    });
+    window.addEventListener('pomegranate:sections-updated', applyLiveSections);
+    window.addEventListener('pomegranate:features-updated', applyLiveFeatureToggles);
   </script>
 </BaseLayout>

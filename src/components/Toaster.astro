@@ -1,0 +1,24 @@
+---
+// Toaster.astro: Dynamic Island toast container powered by dynaura
+import 'dynaura/styles-no-font.css';
+---
+
+<script>
+  import { dynaura, ensureToaster } from '@/lib/toast';
+
+  if (typeof window !== 'undefined') {
+    window.dynaura = dynaura;
+  }
+
+  function mountToaster() {
+    ensureToaster();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountToaster);
+  } else {
+    mountToaster();
+  }
+
+  document.addEventListener('astro:page-load', mountToaster);
+</script>

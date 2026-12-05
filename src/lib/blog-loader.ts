@@ -1,6 +1,7 @@
 import { glob } from 'astro/loaders';
 import fs from 'node:fs';
 import path from 'node:path';
+import { parsePostFile } from './posts/reader';
 
 /**
  * Formats a slug, folder name, or filename into a human-readable title.
@@ -89,10 +90,35 @@ export function enhanceBlogData(
   rawFrontmatter: Record<string, any>,
   filePath: string
 ): Record<string, any> {
+  if (filePath && fs.existsSync(filePath)) {
+    try {
+      const record = parsePostFile(filePath);
+      return {
+        ...rawFrontmatter,
+        title: record.title,
+        description: record.description,
+        pubDate: record.pubDate,
+        ...(record.updatedDate ? { updatedDate: record.updatedDate } : {}),
+        tags: record.tags,
+        draft: record.draft,
+        ...(record.heroImage ? { heroImage: record.heroImage } : {}),
+        ...(record.series ? {
+          series: record.series,
+          seriesPart: record.seriesPart,
+          seriesTotal: record.seriesTotal,
+        } : {}),
+        words: record.wordCount,
+        ...(record.changelog ? { changelog: record.changelog } : {}),
+        ...(record.canonicalUrl ? { canonicalUrl: record.canonicalUrl } : {}),
+        ...(record.importedFrom ? { importedFrom: record.importedFrom } : {}),
+        ...(record.importId ? { importId: record.importId } : {}),
+      };
+    } catch {}
+  }
+
   const data = { ...rawFrontmatter };
   const normalizedPath = filePath.replace(/\\/g, '/');
   const normalizedId = id.replace(/\\/g, '/');
-
   const isSeries = normalizedId.toLowerCase().startsWith('series/') || /\/blogs\/series\//i.test(normalizedPath);
   const isStandalone = normalizedId.toLowerCase().startsWith('standalone/') || /\/blogs\/standalone\//i.test(normalizedPath);
 
@@ -293,6 +319,7 @@ export function createBlogLoader() {
     blogsBase = './blogs';
   }
   const baseLoader = glob({ pattern: '**/*.{md,mdx}', base: blogsBase });
+  let watcherAttached = false;
 
   return {
     name: 'dynamic-blogs-root-loader',
@@ -313,13 +340,59 @@ export function createBlogLoader() {
       if (context.store) {
         for (const key of Array.from(context.store.keys())) {
           const entry = context.store.get(key);
-          if (entry?.filePath) {
-            const absPath = path.resolve(process.cwd(), entry.filePath);
-            if (!fs.existsSync(absPath)) {
-              context.store.delete(key);
-            }
+          const id = entry?.id || key;
+          const candidate1 = path.resolve(process.cwd(), 'Blogs', `${id}.md`);
+          const candidate2 = path.resolve(process.cwd(), 'Blogs', `${id}.mdx`);
+          const candidate3 = entry?.filePath ? path.resolve(process.cwd(), entry.filePath) : null;
+          const fileExists = (candidate3 && fs.existsSync(candidate3)) || fs.existsSync(candidate1) || fs.existsSync(candidate2);
+          if (!fileExists) {
+            context.store.delete(key);
           }
         }
+      }
+
+      // Safeguard against Astro 5's glob loader early exit when base directory starts with 0 files
+      if (context.watcher && !watcherAttached) {
+        watcherAttached = true;
+        const absBlogsDir = path.resolve(process.cwd(), 'Blogs');
+        if (fs.existsSync(absBlogsDir)) {
+          context.watcher.add(absBlogsDir);
+        }
+        let debounceTimer: any = null;
+        const touchRoutes = () => {
+          try {
+            const routes = [
+              path.resolve(process.cwd(), 'src', 'pages', 'blog', '[...slug].astro'),
+              path.resolve(process.cwd(), 'src', 'pages', 'index.astro'),
+              path.resolve(process.cwd(), 'src', 'pages', 'about.astro'),
+            ];
+            const now = new Date();
+            for (const r of routes) {
+              if (fs.existsSync(r)) {
+                try { fs.utimesSync(r, now, now); } catch {}
+              }
+            }
+          } catch {}
+        };
+
+        const handleBlogChange = (changedPath: string) => {
+          const norm = String(changedPath || '').replace(/\\/g, '/');
+          if (norm.toLowerCase().includes('/blogs/') && /\.(md|mdx)$/i.test(norm)) {
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(async () => {
+              try {
+                await baseLoader.load(context);
+              } catch (err: any) {
+                context.logger?.error(`[dynamic-blogs-root-loader] Error reloading blog entries: ${err.message}`);
+              }
+              touchRoutes();
+            }, 300);
+          }
+        };
+
+        context.watcher.on('add', handleBlogChange);
+        context.watcher.on('change', handleBlogChange);
+        context.watcher.on('unlink', handleBlogChange);
       }
 
       return result;

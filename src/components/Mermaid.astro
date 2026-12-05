@@ -7,7 +7,7 @@ interface Props {
 const { code, caption } = Astro.props;
 ---
 
-<figure class="my-8 border border-outline-variant bg-surface-container-low rounded-[2px] p-4 font-mono text-[12px] mermaid-wrapper">
+<figure class="relative my-8 border border-outline-variant bg-surface-container-low rounded-xl p-4 font-mono text-[12px] mermaid-wrapper">
   {caption && (
     <figcaption class="flex items-center justify-between pb-3 mb-3 border-b border-outline-variant text-[11px] text-outline select-none">
       <div class="flex items-center gap-1.5">

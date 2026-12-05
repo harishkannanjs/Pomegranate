@@ -47,26 +47,40 @@ const {
     class="chrome-input-field w-full text-read-text-primary placeholder:text-read-text-tertiary focus:outline-none bg-transparent"
     {...rest}
   />
-  <span class="chrome-tui-inline text-read-accent animate-pulse font-bold select-none font-mono text-xs ml-1">_</span>
+  <span class="chrome-tui-inline text-read-accent terminal-cursor-blink font-bold select-none font-mono text-xs ml-1" aria-hidden="true">_</span>
 </div>
 
 <style>
-  /* TUI Mode Input styling: under html[data-theme="pomegranate"] */
-  html[data-theme="pomegranate"] .chrome-input-container {
-    border: 1px solid var(--read-border-strong);
+  /* TUI Mode Input styling: under html[data-theme="pomegranate"] and default */
+  html[data-theme="pomegranate"] .chrome-input-container,
+  html[data-theme="blogly"] .chrome-input-container,
+  html:not([data-theme]) .chrome-input-container {
+    border: 2px solid var(--read-border-strong);
     background-color: var(--read-bg-base);
     padding: 0.5rem 0.75rem;
     font-family: var(--font-theme, monospace);
     font-size: 0.75rem;
-    border-radius: 0;
+    border-radius: 0.5rem;
+    transition: box-shadow 200ms ease, border-color 200ms ease;
   }
-  html[data-theme="pomegranate"] .chrome-input-container:focus-within {
+  html[data-theme="pomegranate"] .chrome-input-container:hover,
+  html[data-theme="blogly"] .chrome-input-container:hover,
+  html:not([data-theme]) .chrome-input-container:hover {
     border-color: var(--read-accent);
-    outline: 1px solid var(--read-accent);
+    box-shadow: 0 0 12px rgba(230, 57, 86, 0.25) !important;
   }
-  html[data-theme="pomegranate"] .chrome-input-field {
+  html[data-theme="pomegranate"] .chrome-input-container:focus-within,
+  html[data-theme="blogly"] .chrome-input-container:focus-within,
+  html:not([data-theme]) .chrome-input-container:focus-within {
+    border-color: var(--read-accent);
+    box-shadow: 0 0 12px rgba(230, 57, 86, 0.25) !important;
+  }
+  html[data-theme="pomegranate"] .chrome-input-field,
+  html[data-theme="blogly"] .chrome-input-field,
+  html:not([data-theme]) .chrome-input-field {
     font-family: var(--font-theme, monospace);
     font-size: 0.75rem;
+    caret-color: #E63956 !important;
   }
 
   /* Standard Mode Input styling: under all community themes */
