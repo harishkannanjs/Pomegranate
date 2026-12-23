@@ -7,6 +7,8 @@ import Toggle from '@/components/chrome/Toggle.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
 import CornerPanel from '@/components/patterns/CornerPanel.astro';
 import HomeSettingsGroup from './HomeSettingsGroup.astro';
+import SettingsCategoryBar from './SettingsCategoryBar.astro';
+import CodespacesPublishPanel from './CodespacesPublishPanel.astro';
 import { isSocialEnabled } from '@/lib/config';
 
 const themes = getAllThemes();
@@ -33,118 +35,179 @@ const privacyConfig = siteConfig.privacy || {
 const deployTargets = siteConfig.deployTargets || {};
 ---
 
-<div class="settings-tab-container space-y-8 font-mono">
+<div class="settings-tab-container space-y-6 pb-24 font-mono">
   <!-- Legacy Status Banner (Kept hidden for compatibility; notifications routed exclusively via Dynaura) -->
   <div id="settings-status-banner" class="hidden" aria-hidden="true">
     <span id="settings-status-text"></span>
     <button type="button" id="close-settings-banner-btn" class="hidden" aria-hidden="true">✕</button>
   </div>
 
-  <!-- Responsive Two-Column Grid (Image 1 & Image 2 Pattern) -->
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
-    <!-- Left Column: Authoring & Buffer Controls -->
-    <div class="space-y-8">
+  <!-- Browser-Style Category Tabs + Right-End Dedicated Search -->
+  <SettingsCategoryBar />
+
+  <!-- Tabbed Settings Panels (all remain mounted so state, listeners, and SSR checks stay intact) -->
+  <div id="settings-category-panels" class="space-y-6 pt-1">
+    <!-- TAB 1: Profile -->
+    <div
+      id="settings-cat-panel-profile"
+      role="tabpanel"
+      aria-labelledby="settings-cat-tab-profile"
+      data-settings-tab-panel="profile"
+      class="space-y-6"
+    >
       <!-- Author Profile Details Section -->
-      <section class="space-y-4">
+      <section class="space-y-4" data-setting-section="profile">
+        <div
+          data-search-category-label
+          class="hidden inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-read-accent bg-read-accent/10 border border-read-accent/30 px-2 py-0.5 rounded-[3px]"
+        >
+          <span>Profile</span>
+        </div>
         <div class="flex items-center gap-2 pb-2 border-b border-read-border">
           <span class="text-read-accent font-bold">|</span>
           <h2 class="text-base font-bold text-read-text-primary">Author Profile Details</h2>
         </div>
 
+        <div data-setting-panel="author-bio">
         <Panel title="Author Bio &amp; Coordinates">
-          <div class="space-y-4 text-xs">
-            <!-- Avatar / Logo Drag & Drop Seam with Live Preview -->
-            <div class="flex flex-col sm:flex-row items-center gap-4 p-3 bg-read-bg-base border border-read-border rounded-[2px]">
-              <div class="relative w-16 h-16 rounded-[2px] border border-read-border overflow-hidden bg-read-bg-surface shrink-0 flex items-center justify-center">
-                <img
-                  id="author-avatar-preview"
-                  src={siteConfig.avatar || siteConfig.logo ? getRelativePath(siteConfig.avatar || siteConfig.logo) : ''}
-                  alt="Author Avatar"
-                  class={`w-full h-full object-cover ${siteConfig.avatar || siteConfig.logo ? '' : 'hidden'}`}
-                  data-profile-logo-img
-                />
-                <div
-                  id="author-avatar-fallback"
-                  class={`w-full h-full flex items-center justify-center text-read-accent font-bold text-xl select-none ${siteConfig.avatar || siteConfig.logo ? 'hidden' : ''}`}
-                >
-                  &gt;_
-                </div>
-              </div>
-
+          <div class="space-y-6 text-xs">
+            <!-- Top Split: Large Profile Preview + Upload (Left) | Stacked Identity Fields (Right) -->
+            <div class="grid grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] gap-6 items-stretch">
+              <!-- Left: Profile Preview & Drag/Drop Upload Card -->
               <div
                 id="avatar-dropzone"
-                class="flex-1 w-full border-2 border-dashed border-read-border hover:border-read-accent transition-colors p-3 text-center cursor-pointer rounded-[2px] bg-read-bg-surface/40 hover:bg-read-bg-surface/70 group"
+                data-setting-item="profile-avatar"
+                data-setting-category="profile"
+                data-search-title="Avatar / Logo Upload"
+                data-search-keywords="avatar logo image picture photo crop dropzone upload png jpg webp svg gif preview"
+                class="flex flex-col items-center justify-between gap-3.5 p-4 bg-read-bg-base border border-read-border hover:border-read-accent rounded-xl cursor-pointer transition-colors group"
               >
                 <input type="file" id="avatar-file-input" class="hidden" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" />
-                <div class="text-[11px] text-read-text-primary font-semibold group-hover:text-read-accent transition-colors pointer-events-none">
-                  <span>Drag &amp; drop custom avatar here, or </span>
-                  <span class="underline text-read-accent">browse</span>
-                </div>
-                <div class="text-[10px] text-read-text-tertiary mt-0.5 pointer-events-none">
-                  Automatic 1:1 square crop lock · PNG, JPG, WebP, SVG, GIF (max 8MB). Saves to repository.
-                </div>
-              </div>
-            </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div class="space-y-1">
-                <label for="prof-author-name" class="text-[11px] text-read-text-secondary">Author Name:</label>
-                <Input id="prof-author-name" value={siteConfig.author} />
-              </div>
-              <div class="space-y-1">
-                <label for="prof-author-handle" class="text-[11px] text-read-text-secondary">Handle (@username):</label>
-                <Input id="prof-author-handle" value={siteConfig.handle} />
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div class="space-y-1">
-                <label for="prof-author-role" class="text-[11px] text-read-text-secondary">Role / Tagline:</label>
-                <Input id="prof-author-role" value={siteConfig.role} />
-              </div>
-              <div class="space-y-1">
-                <div class="flex items-center justify-between gap-2">
-                  <label for="prof-author-email" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Email:</label>
-                  <Toggle
-                    id="toggle-social-email"
-                    name="social-email"
-                    checked={isSocialEnabled(siteConfig, 'email')}
-                    aria-label="Toggle Email on public site"
-                    data-social-toggle="email"
+                <div class="relative w-full aspect-square max-w-[320px] md:max-w-none flex-1 min-h-[220px] rounded-lg border border-read-border overflow-hidden bg-read-bg-surface flex items-center justify-center pointer-events-none">
+                  <img
+                    id="author-avatar-preview"
+                    src={siteConfig.avatar || siteConfig.logo ? getRelativePath(siteConfig.avatar || siteConfig.logo) : ''}
+                    alt="Author Avatar"
+                    class={`w-full h-full object-cover ${siteConfig.avatar || siteConfig.logo ? '' : 'hidden'}`}
+                    data-profile-logo-img
                   />
+                  <div
+                    id="author-avatar-fallback"
+                    class={`w-full h-full flex items-center justify-center text-read-accent font-bold text-4xl select-none ${siteConfig.avatar || siteConfig.logo ? 'hidden' : ''}`}
+                  >
+                    &gt;_
+                  </div>
                 </div>
-                <Input
-                  id="prof-author-email"
-                  data-social-input="email"
-                  placeholder="author@example.com"
-                  value={siteConfig.home?.social?.email?.value || siteConfig.email || ''}
-                />
+
+                <div class="w-full flex flex-col items-center gap-1.5 pointer-events-none">
+                  <span class="px-4 py-2 rounded-lg border border-read-border group-hover:border-read-accent bg-read-bg-surface group-hover:bg-read-bg-surface-raised text-[11px] font-semibold text-read-text-primary group-hover:text-read-accent transition-colors text-center">
+                    Drag files here or click to upload
+                  </span>
+                  <span class="text-[10px] text-read-text-tertiary text-center">
+                    1:1 square crop &middot; PNG, JPG, WebP, SVG, GIF (max 8MB)
+                  </span>
+                </div>
+              </div>
+
+              <!-- Right: Stacked Author Fields (Name, Handle, Email, Role, Bio) -->
+              <div class="flex flex-col justify-between gap-3.5 min-w-0">
                 <div
-                  id="error-social-email"
-                  class="text-[10px] text-red-400 font-mono hidden"
-                  aria-live="polite"
-                  data-social-error="email"
-                ></div>
+                  data-setting-item="profile-author-name"
+                  data-setting-category="profile"
+                  data-search-title="Author Name"
+                  data-search-keywords="author name identity profile byline"
+                  class="space-y-1"
+                >
+                  <label for="prof-author-name" class="text-[11px] text-read-text-secondary">Author Name:</label>
+                  <Input id="prof-author-name" value={siteConfig.author} />
+                </div>
+
+                <div
+                  data-setting-item="profile-author-handle"
+                  data-setting-category="profile"
+                  data-search-title="Handle (@username)"
+                  data-search-keywords="handle username identity profile mention"
+                  class="space-y-1"
+                >
+                  <label for="prof-author-handle" class="text-[11px] text-read-text-secondary">Handle (@username):</label>
+                  <Input id="prof-author-handle" value={siteConfig.handle} />
+                </div>
+
+                <div
+                  data-setting-item="social-email"
+                  data-setting-category="profile"
+                  data-search-title="Email Address"
+                  data-search-keywords="email mail contact address social footer toggle"
+                  class="space-y-1"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <label for="prof-author-email" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Email:</label>
+                    <Toggle
+                      id="toggle-social-email"
+                      name="social-email"
+                      checked={isSocialEnabled(siteConfig, 'email')}
+                      aria-label="Toggle Email on public site"
+                      data-social-toggle="email"
+                    />
+                  </div>
+                  <Input
+                    id="prof-author-email"
+                    data-social-input="email"
+                    placeholder="author@example.com"
+                    value={siteConfig.home?.social?.email?.value || siteConfig.email || ''}
+                  />
+                  <div
+                    id="error-social-email"
+                    class="text-[10px] text-red-400 font-mono hidden"
+                    aria-live="polite"
+                    data-social-error="email"
+                  ></div>
+                </div>
+
+                <div
+                  data-setting-item="profile-role"
+                  data-setting-category="profile"
+                  data-search-title="Role / Tagline"
+                  data-search-keywords="role tagline subtitle title occupation bio"
+                  class="space-y-1"
+                >
+                  <label for="prof-author-role" class="text-[11px] text-read-text-secondary">Role / Tagline:</label>
+                  <Input id="prof-author-role" value={siteConfig.role} />
+                </div>
+
+                <div
+                  data-setting-item="profile-bio"
+                  data-setting-category="profile"
+                  data-search-title="Bio / Description"
+                  data-search-keywords="bio description about summary author profile metadata"
+                  class="space-y-1"
+                >
+                  <label for="prof-author-bio" class="text-[11px] text-read-text-secondary">Bio / Description:</label>
+                  <textarea
+                    id="prof-author-bio"
+                    class="w-full h-20 min-h-[4.5rem] p-2.5 bg-read-bg-base border border-read-border text-xs text-read-text-primary rounded-lg focus:border-read-accent focus:outline-none resize-y"
+                  >{siteConfig.description}</textarea>
+                </div>
               </div>
             </div>
 
-            <div class="space-y-1">
-              <label for="prof-author-bio" class="text-[11px] text-read-text-secondary">Bio / Description:</label>
-              <textarea
-                id="prof-author-bio"
-                class="w-full h-20 p-2.5 bg-read-bg-base border border-read-border text-xs text-read-text-primary rounded-[2px] focus:border-read-accent focus:outline-none"
-              >{siteConfig.description}</textarea>
-            </div>
-
-            <div class="pt-2 border-t border-read-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-              <span class="text-[11px] font-semibold text-read-text-primary">Social Channels &amp; Coordinates</span>
+            <!-- Bottom Section: Social Channels & Coordinates -->
+            <div class="pt-5 border-t border-read-border flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <span class="text-xs font-semibold text-read-text-primary">Social Channels &amp; Coordinates</span>
               <span class="text-[10px] text-read-text-tertiary">Toggle on/off to display links on public site &amp; footer</span>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="author-social-toggles-grid">
-              <div class="space-y-1">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" id="author-social-toggles-grid">
+              <div
+                data-setting-item="social-github"
+                data-setting-category="profile"
+                data-search-title="GitHub Profile URL"
+                data-search-keywords="github social link url profile coordinates footer"
+                class="space-y-1"
+              >
                 <div class="flex items-center justify-between gap-2">
-                  <label for="prof-author-github" class="text-[11px] text-read-text-secondary cursor-pointer select-none">GitHub Profile URL:</label>
+                  <label for="prof-author-github" class="text-[11px] text-read-text-secondary cursor-pointer select-none">GitHub</label>
                   <Toggle
                     id="toggle-social-github"
                     name="social-github"
@@ -167,9 +230,15 @@ const deployTargets = siteConfig.deployTargets || {};
                 ></div>
               </div>
 
-              <div class="space-y-1">
+              <div
+                data-setting-item="social-twitter"
+                data-setting-category="profile"
+                data-search-title="Twitter / X URL"
+                data-search-keywords="twitter x social link url handle footer"
+                class="space-y-1"
+              >
                 <div class="flex items-center justify-between gap-2">
-                  <label for="prof-author-twitter" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Twitter / X URL:</label>
+                  <label for="prof-author-twitter" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Twitter / X</label>
                   <Toggle
                     id="toggle-social-twitter"
                     name="social-twitter"
@@ -192,9 +261,15 @@ const deployTargets = siteConfig.deployTargets || {};
                 ></div>
               </div>
 
-              <div class="space-y-1">
+              <div
+                data-setting-item="social-instagram"
+                data-setting-category="profile"
+                data-search-title="Instagram URL"
+                data-search-keywords="instagram ig social link url handle footer"
+                class="space-y-1"
+              >
                 <div class="flex items-center justify-between gap-2">
-                  <label for="prof-author-instagram" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Instagram URL:</label>
+                  <label for="prof-author-instagram" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Instagram</label>
                   <Toggle
                     id="toggle-social-instagram"
                     name="social-instagram"
@@ -217,9 +292,15 @@ const deployTargets = siteConfig.deployTargets || {};
                 ></div>
               </div>
 
-              <div class="space-y-1">
+              <div
+                data-setting-item="social-facebook"
+                data-setting-category="profile"
+                data-search-title="Facebook URL"
+                data-search-keywords="facebook fb social link url footer"
+                class="space-y-1"
+              >
                 <div class="flex items-center justify-between gap-2">
-                  <label for="prof-author-facebook" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Facebook URL:</label>
+                  <label for="prof-author-facebook" class="text-[11px] text-read-text-secondary cursor-pointer select-none">Facebook</label>
                   <Toggle
                     id="toggle-social-facebook"
                     name="social-facebook"
@@ -242,9 +323,15 @@ const deployTargets = siteConfig.deployTargets || {};
                 ></div>
               </div>
 
-              <div class="space-y-1">
+              <div
+                data-setting-item="social-linkedin"
+                data-setting-category="profile"
+                data-search-title="LinkedIn URL"
+                data-search-keywords="linkedin social link url profile career footer"
+                class="space-y-1"
+              >
                 <div class="flex items-center justify-between gap-2">
-                  <label for="prof-author-linkedin" class="text-[11px] text-read-text-secondary cursor-pointer select-none">LinkedIn URL:</label>
+                  <label for="prof-author-linkedin" class="text-[11px] text-read-text-secondary cursor-pointer select-none">LinkedIn</label>
                   <Toggle
                     id="toggle-social-linkedin"
                     name="social-linkedin"
@@ -267,9 +354,15 @@ const deployTargets = siteConfig.deployTargets || {};
                 ></div>
               </div>
 
-              <div class="space-y-1">
+              <div
+                data-setting-item="social-youtube"
+                data-setting-category="profile"
+                data-search-title="YouTube Channel URL"
+                data-search-keywords="youtube video channel social link url footer"
+                class="space-y-1"
+              >
                 <div class="flex items-center justify-between gap-2">
-                  <label for="prof-author-youtube" class="text-[11px] text-read-text-secondary cursor-pointer select-none">YouTube Channel URL:</label>
+                  <label for="prof-author-youtube" class="text-[11px] text-read-text-secondary cursor-pointer select-none">YouTube</label>
                   <Toggle
                     id="toggle-social-youtube"
                     name="social-youtube"
@@ -294,20 +387,38 @@ const deployTargets = siteConfig.deployTargets || {};
             </div>
           </div>
         </Panel>
+        </div>
       </section>
+    </div>
 
-      <!-- Home Page Visibility & Sections Controls -->
-      <HomeSettingsGroup />
-
-
+    <!-- TAB 2: Appearance -->
+    <div
+      id="settings-cat-panel-appearance"
+      role="tabpanel"
+      aria-labelledby="settings-cat-tab-appearance"
+      data-settings-tab-panel="appearance"
+      class="hidden space-y-6"
+    >
       <!-- 1. Appearance Section -->
-      <section class="space-y-4">
-        <div class="flex items-center justify-between pb-2 border-b border-read-border">
+      <section class="space-y-4" data-setting-section="appearance">
+        <div
+          data-search-category-label
+          class="hidden inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-read-accent bg-read-accent/10 border border-read-accent/30 px-2 py-0.5 rounded-[3px]"
+        >
+          <span>Appearance</span>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
           <div class="flex items-center gap-2">
             <span class="text-read-accent font-bold">|</span>
             <h2 class="text-base font-bold text-read-text-primary">Appearance &amp; Theming</h2>
           </div>
-      <div class="flex items-center gap-2">
+      <div
+        data-setting-item="appearance-actions"
+        data-setting-category="appearance"
+        data-search-title="Setup Wizard & Reset Appearance"
+        data-search-keywords="setup wizard onboarding reset defaults appearance theme font"
+        class="flex items-center gap-2"
+      >
         <Button variant="secondary" data-action="rerun-wizard" shortcut="Wizard">
           Setup Wizard
         </Button>
@@ -317,6 +428,13 @@ const deployTargets = siteConfig.deployTargets || {};
       </div>
     </div>
 
+    <div
+      data-setting-panel="theme-picker"
+      data-setting-item="appearance-theme-picker"
+      data-setting-category="appearance"
+      data-search-title="Active Theme Picker"
+      data-search-keywords="theme palette skin style pomegranate catppuccin gruvbox solarized tokyo night nord dracula tui standard font"
+    >
     <Panel title="Active Theme Picker">
       <p class="text-xs text-read-text-secondary mb-4">
         Select a theme-pack to restyle the entire reading experience and dashboard simultaneously.
@@ -370,7 +488,15 @@ const deployTargets = siteConfig.deployTargets || {};
         })}
       </div>
     </Panel>
+    </div>
 
+    <div
+      data-setting-panel="color-mode"
+      data-setting-item="appearance-color-mode"
+      data-setting-category="appearance"
+      data-search-title="Color Mode & System Preference"
+      data-search-keywords="color mode dark light system auto os schedule night day appearance"
+    >
     <Panel title="Color Mode & System Preference">
       <p class="text-xs text-read-text-secondary mb-4">
         Choose your interface color mode or enable automatic synchronization with your operating system's light/dark schedule.
@@ -438,10 +564,26 @@ const deployTargets = siteConfig.deployTargets || {};
         </button>
       </div>
     </Panel>
+    </div>
   </section>
+    </div>
 
+    <!-- TAB 3: Reader -->
+    <div
+      id="settings-cat-panel-reader"
+      role="tabpanel"
+      aria-labelledby="settings-cat-tab-reader"
+      data-settings-tab-panel="reader"
+      class="hidden space-y-6"
+    >
   <!-- 2. Reader Features Toggles List -->
-  <section class="space-y-4">
+  <section class="space-y-4" data-setting-section="reader">
+    <div
+      data-search-category-label
+      class="hidden inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-read-accent bg-read-accent/10 border border-read-accent/30 px-2 py-0.5 rounded-[3px]"
+    >
+      <span>Reader</span>
+    </div>
     <div class="flex items-center justify-between pb-2 border-b border-read-border">
       <div class="flex items-center gap-2">
         <span class="text-read-accent font-bold">|</span>
@@ -450,6 +592,7 @@ const deployTargets = siteConfig.deployTargets || {};
       <span class="text-xs text-read-text-tertiary">Real-time live preview enabled</span>
     </div>
 
+    <div data-setting-panel="reader-tools">
     <Panel title="Reader Tool Configuration">
       <p class="text-xs text-read-text-secondary mb-4">
         Individually enable or disable reader tools shown on published articles. Changes take effect on live preview immediately.
@@ -457,7 +600,13 @@ const deployTargets = siteConfig.deployTargets || {};
 
       <div class="space-y-3 divide-y divide-read-border/60">
         <!-- 1. AudioReader -->
-        <div class="pt-3 first:pt-0 flex items-center justify-between gap-4">
+        <div
+          data-setting-item="feature-audioReader"
+          data-setting-category="reader"
+          data-search-title="Listen (Audio Reader)"
+          data-search-keywords="listen audio reader tts speech voice narration neural kitten"
+          class="pt-3 first:pt-0 flex items-center justify-between gap-4"
+        >
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Listen (Audio Reader)</div>
             <div class="text-[11px] text-read-text-secondary">Narrates blog article content live with on-device neural speech.</div>
@@ -466,7 +615,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <!-- 2. Eye Comfort / Reader Mode -->
-        <div class="pt-3 flex items-center justify-between gap-4">
+        <div
+          data-setting-item="feature-readerMode"
+          data-setting-category="reader"
+          data-search-title="Eye Comfort (Reader Mode)"
+          data-search-keywords="eye comfort reader mode blue light warm distraction free alt+r focus"
+          class="pt-3 flex items-center justify-between gap-4"
+        >
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Eye Comfort (Reader Mode)</div>
             <div class="text-[11px] text-read-text-secondary">Distraction-free reading view with reduced blue light palette (Alt+R).</div>
@@ -475,7 +630,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <!-- 3. Text Magnifier -->
-        <div class="pt-3 flex items-center justify-between gap-4">
+        <div
+          data-setting-item="feature-textMagnifier"
+          data-setting-category="reader"
+          data-search-title="Text Magnifier"
+          data-search-keywords="text magnifier zoom lens inspect code diagrams hover"
+          class="pt-3 flex items-center justify-between gap-4"
+        >
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Text Magnifier</div>
             <div class="text-[11px] text-read-text-secondary">Hover magnifying glass inspect tool for intricate code blocks and diagrams.</div>
@@ -484,7 +645,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <!-- 4. Copy Page Link -->
-        <div class="pt-3 flex items-center justify-between gap-4">
+        <div
+          data-setting-item="feature-copyLink"
+          data-setting-category="reader"
+          data-search-title="Copy Page Link"
+          data-search-keywords="copy page link url share clipboard button"
+          class="pt-3 flex items-center justify-between gap-4"
+        >
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Copy Page Link</div>
             <div class="text-[11px] text-read-text-secondary">Quick button to copy the direct URL with confirmation feedback.</div>
@@ -493,7 +660,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <!-- 5. Copy as Markdown -->
-        <div class="pt-3 flex items-center justify-between gap-4">
+        <div
+          data-setting-item="feature-copyMarkdown"
+          data-setting-category="reader"
+          data-search-title="Copy as Markdown"
+          data-search-keywords="copy markdown raw md source export clipboard"
+          class="pt-3 flex items-center justify-between gap-4"
+        >
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Copy as Markdown</div>
             <div class="text-[11px] text-read-text-secondary">One-click copy of the raw Markdown source code for offline reference.</div>
@@ -502,7 +675,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <!-- 6. Table of Contents -->
-        <div class="pt-3 flex items-center justify-between gap-4">
+        <div
+          data-setting-item="feature-tableOfContents"
+          data-setting-category="reader"
+          data-search-title="Table of Contents"
+          data-search-keywords="table of contents toc outline headings side rail navigation"
+          class="pt-3 flex items-center justify-between gap-4"
+        >
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Table of Contents</div>
             <div class="text-[11px] text-read-text-secondary">Sticky side rail and inline outline for navigating long-form articles.</div>
@@ -511,7 +690,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <!-- 7. Reading Progress Bar -->
-        <div class="pt-3 flex items-center justify-between gap-4">
+        <div
+          data-setting-item="feature-readingProgressBar"
+          data-setting-category="reader"
+          data-search-title="Reading Progress Bar"
+          data-search-keywords="reading progress bar scroll indicator top line"
+          class="pt-3 flex items-center justify-between gap-4"
+        >
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Reading Progress Bar</div>
             <div class="text-[11px] text-read-text-secondary">Top viewport progression line indicating how far the visitor has read.</div>
@@ -520,7 +705,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <!-- 8. Related Posts -->
-        <div class="pt-3 flex items-center justify-between gap-4">
+        <div
+          data-setting-item="feature-relatedPosts"
+          data-setting-category="reader"
+          data-search-title="Related Posts"
+          data-search-keywords="related posts recommendations next read topic matched"
+          class="pt-3 flex items-center justify-between gap-4"
+        >
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Related Posts</div>
             <div class="text-[11px] text-read-text-secondary">Automated topic-matched related teardowns and series next reads.</div>
@@ -529,7 +720,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <!-- 9. Highlighter -->
-        <div class="pt-3 flex items-center justify-between gap-4">
+        <div
+          data-setting-item="feature-highlighter"
+          data-setting-category="reader"
+          data-search-title="Highlighter"
+          data-search-keywords="highlighter mark annotations passage localstorage notes"
+          class="pt-3 flex items-center justify-between gap-4"
+        >
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Highlighter</div>
             <div class="text-[11px] text-read-text-secondary">Visitor passage highlighter with client-side localStorage persistence.</div>
@@ -538,7 +735,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
 
         <!-- 10. Destroy Blog (Sprite Fusion) -->
-        <div class="pt-3 flex items-center justify-between gap-4">
+        <div
+          data-setting-item="feature-destroyBlog"
+          data-setting-category="reader"
+          data-search-title="Destroy This Blog"
+          data-search-keywords="destroy blog game arcade spritefusion easter egg fun"
+          class="pt-3 flex items-center justify-between gap-4"
+        >
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-read-text-primary">Destroy This Blog</div>
             <div class="text-[11px] text-read-text-secondary">Interactive arcade destruction game button on articles powered by Spritefusion.</div>
@@ -547,10 +750,29 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
       </div>
     </Panel>
+    </div>
   </section>
+    </div>
+
+    <!-- TAB 4: Content (Home Visibility + Post Management + Trash) -->
+    <div
+      id="settings-cat-panel-content"
+      role="tabpanel"
+      aria-labelledby="settings-cat-tab-content"
+      data-settings-tab-panel="content"
+      class="hidden space-y-6"
+    >
+      <!-- Home Page Visibility & Sections Controls -->
+      <HomeSettingsGroup />
 
   <!-- 3. Post Management Section -->
-  <section class="space-y-4">
+  <section class="space-y-4" data-setting-section="content">
+    <div
+      data-search-category-label
+      class="hidden inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-read-accent bg-read-accent/10 border border-read-accent/30 px-2 py-0.5 rounded-[3px]"
+    >
+      <span>Content</span>
+    </div>
     <div class="flex items-center justify-between pb-2 border-b border-read-border">
       <div class="flex items-center gap-2">
         <span class="text-read-accent font-bold">|</span>
@@ -561,6 +783,13 @@ const deployTargets = siteConfig.deployTargets || {};
       </Button>
     </div>
 
+    <div
+      data-setting-panel="repository-articles"
+      data-setting-item="content-posts-list"
+      data-setting-category="content"
+      data-search-title="Repository Articles (Blogs/)"
+      data-search-keywords="post management articles blogs standalone series writeups edit delete reorder list"
+    >
     <Panel title="Repository Articles (Blogs/)">
       <!-- Sub-tabs: Standalone vs Series -->
       <div class="flex items-center gap-2 mb-4 pb-2 border-b border-read-border text-xs">
@@ -590,8 +819,16 @@ const deployTargets = siteConfig.deployTargets || {};
         <div class="text-xs text-read-text-tertiary italic p-3">Loading series from repository...</div>
       </div>
     </Panel>
+    </div>
 
     <!-- Trash Bin & Soft-Deletion Recovery Panel -->
+    <div
+      data-setting-panel="trash-bin"
+      data-setting-item="content-trash-bin"
+      data-setting-category="content"
+      data-search-title="Trash Bin & Soft-Deletion Recovery"
+      data-search-keywords="trash bin delete soft delete restore purge recover empty 7 days audio archive"
+    >
     <Panel title="Trash Bin &amp; Soft-Deletion Recovery (.trash/)">
       <div class="space-y-3">
         <!-- Trash Header Toolbar -->
@@ -634,13 +871,26 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
       </div>
     </Panel>
+    </div>
   </section>
     </div>
 
-    <!-- Right Column: Operations, Platform, Identity & Privacy (Image 1 & Image 2) -->
-    <div class="space-y-8">
+    <!-- TAB 5: Deploy -->
+    <div
+      id="settings-cat-panel-deploy"
+      role="tabpanel"
+      aria-labelledby="settings-cat-tab-deploy"
+      data-settings-tab-panel="deploy"
+      class="hidden space-y-6"
+    >
   <!-- 4. Deployment & GitHub Authentication Section -->
-  <section class="space-y-6">
+  <section class="space-y-6" data-setting-section="deploy">
+    <div
+      data-search-category-label
+      class="hidden inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-read-accent bg-read-accent/10 border border-read-accent/30 px-2 py-0.5 rounded-[3px]"
+    >
+      <span>Deploy</span>
+    </div>
     <div class="flex items-center justify-between pb-2 border-b border-read-border">
       <div class="flex items-center gap-2">
         <span class="text-read-accent font-bold">|</span>
@@ -652,6 +902,13 @@ const deployTargets = siteConfig.deployTargets || {};
     </div>
 
     <!-- Operational Status & Security Card (Pattern #1 CornerPanel) -->
+    <div
+      data-setting-panel="deploy-security"
+      data-setting-item="deploy-verification"
+      data-setting-category="deploy"
+      data-search-title="Deploy Verification & Security"
+      data-search-keywords="deploy verification security pipeline github pages oauth static dist cdn"
+    >
     <CornerPanel title="Deploy Verification & Security" badge="PIPELINE: ACTIVE">
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-[11px] font-mono pt-1">
         <div>
@@ -689,8 +946,19 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
       </div>
     </CornerPanel>
+    </div>
+
+    <!-- Codespaces One-Button Publish, First-Run Checklist & Resume Link -->
+    <CodespacesPublishPanel />
 
     <!-- GitHub Device Flow Connection Panel -->
+    <div
+      data-setting-panel="github-auth"
+      data-setting-item="deploy-github-auth"
+      data-setting-category="deploy"
+      data-search-title="GitHub Account Connection (Device Flow)"
+      data-search-keywords="github auth login connect disconnect logout oauth revoke token device flow scope"
+    >
     <Panel title="GitHub Account Connection (Device Flow)">
       <div class="space-y-4 text-xs">
         <div id="gh-auth-disconnected-view" class="space-y-3">
@@ -729,15 +997,20 @@ const deployTargets = siteConfig.deployTargets || {};
                 </div>
               </div>
             </div>
-            <Button variant="secondary" data-action="disconnect-github">
-              Disconnect
+            <Button variant="danger" data-action="disconnect-github">
+              Disconnect GitHub
             </Button>
+          </div>
+          <div class="px-1 text-[11px] text-read-text-tertiary">
+            Removes the locally stored token. To revoke remote OAuth access, visit <a href="https://github.com/settings/connections/applications" target="_blank" rel="noopener" class="text-read-accent hover:underline">GitHub Authorized Applications ↗</a>.
           </div>
         </div>
       </div>
     </Panel>
+    </div>
 
     <!-- Multi-Target Deploy Panels -->
+    <div data-setting-panel="deploy-targets">
     <Panel title="Multi-Target Deployment (4 Targets)">
       <div class="space-y-6 text-xs">
         <p class="text-read-text-secondary leading-relaxed">
@@ -745,7 +1018,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </p>
 
         <!-- 1. GitHub Pages (Emphasized Target) -->
-        <div class="relative p-4 border-2 border-read-accent/80 bg-read-bg-surface-raised/40 rounded-xl flex flex-col gap-3 shadow-lg shadow-read-accent/5">
+        <div
+          data-setting-item="deploy-github-pages"
+          data-setting-category="deploy"
+          data-search-title="GitHub Pages"
+          data-search-keywords="github pages deploy publish hosting default workflow actions deploy.yml"
+          class="relative p-4 border-2 border-read-accent/80 bg-read-bg-surface-raised/40 rounded-xl flex flex-col gap-3 shadow-lg shadow-read-accent/5"
+        >
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
             <div class="flex items-center gap-2">
               <span class="font-bold text-sm text-read-text-primary">1. GitHub Pages</span>
@@ -797,7 +1076,13 @@ const deployTargets = siteConfig.deployTargets || {};
         <!-- 3 External Target Cards Grid: Vercel, Netlify, Cloudflare Pages -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
           <!-- 2. Vercel -->
-          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3">
+          <div
+            data-setting-item="deploy-vercel"
+            data-setting-category="deploy"
+            data-search-title="Vercel Deployment"
+            data-search-keywords="vercel deploy publish hosting live url vercel.json edge"
+            class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
+          >
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-xs text-read-text-primary">2. Vercel</span>
@@ -827,7 +1112,13 @@ const deployTargets = siteConfig.deployTargets || {};
           </div>
 
           <!-- 3. Netlify -->
-          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3">
+          <div
+            data-setting-item="deploy-netlify"
+            data-setting-category="deploy"
+            data-search-title="Netlify Deployment"
+            data-search-keywords="netlify deploy publish hosting live url netlify.toml cdn"
+            class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
+          >
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-xs text-read-text-primary">3. Netlify</span>
@@ -857,7 +1148,13 @@ const deployTargets = siteConfig.deployTargets || {};
           </div>
 
           <!-- 4. Cloudflare Pages -->
-          <div class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3">
+          <div
+            data-setting-item="deploy-cloudflare"
+            data-setting-category="deploy"
+            data-search-title="Cloudflare Pages Deployment"
+            data-search-keywords="cloudflare pages deploy publish hosting live url wrangler.toml edge"
+            class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
+          >
             <div class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="font-bold text-xs text-read-text-primary">4. Cloudflare Pages</span>
@@ -888,15 +1185,32 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
       </div>
     </Panel>
+    </div>
   </section>
+    </div>
 
+    <!-- TAB 6: Privacy & Advanced -->
+    <div
+      id="settings-cat-panel-system"
+      role="tabpanel"
+      aria-labelledby="settings-cat-tab-system"
+      data-settings-tab-panel="system"
+      class="hidden space-y-6"
+    >
   <!-- 5. Privacy Section -->
-  <section class="space-y-4">
+  <section class="space-y-4" data-setting-section="system">
+    <div
+      data-search-category-label
+      class="hidden inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-read-accent bg-read-accent/10 border border-read-accent/30 px-2 py-0.5 rounded-[3px]"
+    >
+      <span>Privacy &amp; Advanced</span>
+    </div>
     <div class="flex items-center gap-2 pb-2 border-b border-read-border">
       <span class="text-read-accent font-bold">|</span>
       <h2 class="text-base font-bold text-read-text-primary">Privacy &amp; Data Storage</h2>
     </div>
 
+    <div data-setting-panel="privacy-explainer">
     <Panel title="Visitor Data Explainer">
       <div class="space-y-4 text-xs">
         <p class="text-read-text-secondary leading-relaxed">
@@ -909,7 +1223,13 @@ const deployTargets = siteConfig.deployTargets || {};
         </ul>
 
         <div class="pt-3 border-t border-read-border space-y-3">
-          <div class="flex items-center justify-between gap-4">
+          <div
+            data-setting-item="privacy-analytics"
+            data-setting-category="system"
+            data-search-title="Opt-in Cookie-Free Analytics"
+            data-search-keywords="privacy analytics cookies telemetry tracking aggregate visits"
+            class="flex items-center justify-between gap-4"
+          >
             <div class="space-y-0.5">
               <div class="text-xs font-bold text-read-text-primary">Opt-in Cookie-Free Analytics</div>
               <div class="text-[11px] text-read-text-secondary">Allow aggregate, privacy-preserving visits without tracking individual identities.</div>
@@ -917,7 +1237,13 @@ const deployTargets = siteConfig.deployTargets || {};
             <Toggle id="privacy-analytics" checked={privacyConfig.analytics} data-privacy-key="analytics" />
           </div>
 
-          <div class="flex items-center justify-between gap-4">
+          <div
+            data-setting-item="privacy-footerNote"
+            data-setting-category="system"
+            data-search-title="Footer Privacy Notice"
+            data-search-keywords="privacy footer notice badge no cookies trackers"
+            class="flex items-center justify-between gap-4"
+          >
             <div class="space-y-0.5">
               <div class="text-xs font-bold text-read-text-primary">Footer Privacy Notice</div>
               <div class="text-[11px] text-read-text-secondary">Display a badge in the blog footer: "Privacy-first blog · No cookies or trackers".</div>
@@ -927,26 +1253,46 @@ const deployTargets = siteConfig.deployTargets || {};
         </div>
       </div>
     </Panel>
+    </div>
   </section>
 
   <!-- 6. Advanced Section -->
-  <section class="space-y-4">
+  <section class="space-y-4" data-setting-section="system">
+    <div
+      data-search-category-label
+      class="hidden inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-read-accent bg-read-accent/10 border border-read-accent/30 px-2 py-0.5 rounded-[3px]"
+    >
+      <span>Privacy &amp; Advanced</span>
+    </div>
     <div class="flex items-center gap-2 pb-2 border-b border-read-border">
       <span class="text-read-accent font-bold">|</span>
       <h2 class="text-base font-bold text-read-text-primary">Advanced Operations</h2>
     </div>
 
+    <div data-setting-panel="advanced-tools">
     <Panel title="Data Tools &amp; Recovery">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
         <!-- Export Site ZIP -->
-        <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2">
+        <div
+          data-setting-item="advanced-export-zip"
+          data-setting-category="system"
+          data-search-title="Export Site Archive"
+          data-search-keywords="export site archive zip backup download posts config assets"
+          class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2"
+        >
           <div class="font-bold text-read-text-primary">Export Site Archive</div>
           <p class="text-[11px] text-read-text-secondary">Download a compressed ZIP containing your entire blog posts, configuration, and assets.</p>
           <Button variant="secondary" data-action="export-site-zip">Export Site as ZIP</Button>
         </div>
 
         <!-- Undo Last Change (Git Revert) -->
-        <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2">
+        <div
+          data-setting-item="advanced-git-revert"
+          data-setting-category="system"
+          data-search-title="Undo Last Change (Git Revert)"
+          data-search-keywords="undo last change git revert rollback commit history recovery"
+          class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2"
+        >
           <div class="font-bold text-read-text-primary">Undo Last Change (Git Revert)</div>
           <p class="text-[11px] text-read-text-secondary">Create a safe revert commit for the most recent repository commit.</p>
           <Button variant="secondary" data-action="undo-last-change">Revert Last Commit</Button>
@@ -954,7 +1300,13 @@ const deployTargets = siteConfig.deployTargets || {};
       </div>
 
       <!-- BYOK API Integrations (Groq Whisper) -->
-      <div class="mt-4 pt-4 border-t border-read-border space-y-3">
+      <div
+        data-setting-item="advanced-groq-key"
+        data-setting-category="system"
+        data-search-title="BYOK API Integrations (Groq Whisper)"
+        data-search-keywords="byok api key groq whisper transcribe transcription audio mp3 wav m4a gsk speech to text"
+        class="mt-4 pt-4 border-t border-read-border space-y-3"
+      >
         <div class="flex items-center justify-between text-xs">
           <div class="flex items-center gap-2">
             <span class="font-bold text-read-text-primary">BYOK API Integrations (Groq Whisper)</span>
@@ -990,7 +1342,13 @@ const deployTargets = siteConfig.deployTargets || {};
       </div>
 
       <!-- Raw Configuration Viewer -->
-      <div class="mt-4 pt-4 border-t border-read-border space-y-2">
+      <div
+        data-setting-item="advanced-raw-config"
+        data-setting-category="system"
+        data-search-title="Raw Configuration (profile.json)"
+        data-search-keywords="raw json config configuration profile.json editor advanced"
+        class="mt-4 pt-4 border-t border-read-border space-y-2"
+      >
         <div class="flex items-center justify-between text-xs">
           <span class="font-bold text-read-text-primary">Raw Configuration (profile.json)</span>
           <Button variant="secondary" data-action="save-raw-config">Save Raw JSON</Button>
@@ -1001,260 +1359,297 @@ const deployTargets = siteConfig.deployTargets || {};
           spellcheck="false"
         >{JSON.stringify(siteConfig, null, 2)}</textarea>
       </div>
-
-      <!-- Danger Zone -->
-      <div class="mt-4 pt-4 border-t border-red-500/30 space-y-3 text-xs">
-        <div class="text-xs font-bold text-red-400 uppercase tracking-wider">Danger Zone</div>
-        <div class="flex flex-wrap items-center justify-between gap-3 p-3 bg-red-500/5 border border-red-500/30 rounded-[2px]">
-          <div>
-            <div class="font-bold text-red-400">Disconnect GitHub</div>
-            <div class="text-[11px] text-read-text-secondary">
-              Wipe locally stored authentication token. (To revoke remote OAuth access, visit <a href="https://github.com/settings/connections/applications" target="_blank" rel="noopener" class="text-read-accent hover:underline">GitHub Authorized Applications ↗</a>).
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <Button variant="danger" data-action="disconnect-github">Disconnect</Button>
-          </div>
-        </div>
-      </div>
     </Panel>
+    </div>
   </section>
     </div>
   </div>
 
   <!-- GitHub Device Flow Authentication Modal -->
-  <div id="device-flow-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 font-mono">
-    <div class="bg-read-bg-base border border-read-border-strong w-full max-w-md rounded-[2px] shadow-2xl p-6 space-y-5">
-      <div class="flex items-center justify-between border-b border-read-border pb-3">
-        <div class="flex items-center gap-2 text-xs">
-          <span class="text-read-accent font-bold">&gt;</span>
-          <span class="text-read-text-primary font-bold">Connect GitHub (Device Flow)</span>
-        </div>
-        <button type="button" data-action="close-device-flow-modal" class="text-read-text-tertiary hover:text-read-text-primary font-bold cursor-pointer">✕</button>
-      </div>
-
-      <div class="space-y-3 text-xs">
-        <p class="text-read-text-secondary leading-relaxed">
-          1. Copy your one-time user verification code:
-        </p>
-
-        <div class="flex items-center justify-between gap-3 p-3 bg-read-bg-surface border border-read-border rounded-[2px]">
-          <div id="device-flow-user-code" class="text-xl sm:text-2xl font-bold tracking-widest text-read-accent select-all">
-            --------
+  <div
+    id="device-flow-modal"
+    class="hidden pg-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="device-flow-title"
+  >
+    <div class="pg-modal-panel w-full max-w-md flex flex-col">
+      <div class="pg-modal-header border-b pg-modal-divider pb-4">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="pg-modal-icon pg-modal-icon--accent">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/>
+            </svg>
           </div>
-          <Button variant="secondary" data-action="copy-device-code">
-            Copy Code
-          </Button>
+          <div class="space-y-0.5 pt-0.5">
+            <h3 id="device-flow-title" class="text-[15px] font-bold text-read-text-primary leading-snug">
+              Connect GitHub
+            </h3>
+            <p class="text-[12px] text-read-text-secondary">
+              Authorize this dashboard using GitHub's one-time device code.
+            </p>
+          </div>
         </div>
-
-        <p class="text-read-text-secondary leading-relaxed">
-          2. Visit GitHub's device activation page and authorize Pomegranate:
-        </p>
-
-        <Button variant="primary" data-action="open-device-url" class="w-full justify-center">
-          Open github.com/login/device ↗
-        </Button>
+        <button type="button" data-action="close-device-flow-modal" class="pg-modal-close" aria-label="Close GitHub connection dialog" title="Close (Esc)">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
 
-      <div class="p-3 bg-read-bg-surface border border-read-border rounded-[2px] space-y-1.5 text-[11px]">
-        <div class="flex items-center gap-2 font-bold text-read-text-primary">
-          <span id="device-flow-spinner" class="animate-spin text-read-accent">◒</span>
-          <span id="device-flow-status-text">Requesting device authorization code...</span>
+      <div class="p-5 space-y-4">
+        <div class="space-y-2">
+          <div class="flex items-center gap-2 text-[12px] text-read-text-secondary">
+            <span class="pg-pill pg-pill--accent !px-2 !py-0.5">1</span>
+            <span>Copy your one-time verification code</span>
+          </div>
+          <div class="pg-modal-card flex items-center justify-between gap-3 px-4 py-3.5">
+            <div id="device-flow-user-code" class="text-xl sm:text-2xl font-bold tracking-[0.2em] text-read-accent select-all tabular-nums">
+              --------
+            </div>
+            <button type="button" data-action="copy-device-code" class="pg-btn pg-btn-secondary !py-1.5 !px-3 !text-[11.5px]">
+              Copy code
+            </button>
+          </div>
         </div>
-        <div class="text-read-text-tertiary text-[10px]">
-          Direct local polling between your Bun process and api.github.com. Zero intermediary servers.
+
+        <div class="space-y-2">
+          <div class="flex items-center gap-2 text-[12px] text-read-text-secondary">
+            <span class="pg-pill pg-pill--accent !px-2 !py-0.5">2</span>
+            <span>Open GitHub and paste the code to approve</span>
+          </div>
+          <button type="button" data-action="open-device-url" class="pg-btn pg-btn-primary w-full !py-2.5">
+            <span>Open github.com/login/device</span>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" y1="14" x2="21" y2="3"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="pg-modal-card px-3.5 py-3 space-y-1">
+          <div class="flex items-center gap-2.5 text-[12px] font-semibold text-read-text-primary">
+            <span id="device-flow-spinner" class="pg-spinner" aria-hidden="true"></span>
+            <span id="device-flow-status-text">Requesting device authorization code...</span>
+          </div>
+          <p class="text-[11px] text-read-text-tertiary pl-[1.45rem]">
+            Polls api.github.com directly from your machine. No third-party server is involved.
+          </p>
         </div>
       </div>
 
-      <div class="flex justify-end pt-1">
-        <Button variant="secondary" data-action="close-device-flow-modal">
+      <div class="pg-modal-footer">
+        <button type="button" data-action="close-device-flow-modal" class="pg-btn pg-btn-secondary">
           Cancel
-        </Button>
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- Terminal-Style Delete Post Confirmation Query Modal -->
-  <div id="delete-terminal-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 font-mono">
-    <div class="relative bg-read-bg-surface border border-red-500/50 w-full max-w-lg p-5 rounded-xl flex flex-col gap-4 shadow-2xl">
-
-      <!-- Terminal Titlebar -->
-      <div class="flex items-center justify-between pb-2 border-b border-read-border">
-        <div class="flex items-center gap-2 text-xs font-bold text-red-400">
-          <span class="text-red-500 font-mono font-bold">$</span>
-          <span>pomegranate rm --purge</span>
+  <!-- Modern Move Post to Trash Confirmation Modal -->
+  <div
+    id="delete-terminal-modal"
+    class="hidden pg-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="delete-modal-heading"
+    aria-describedby="delete-modal-description"
+  >
+    <div class="pg-modal-panel w-full max-w-md flex flex-col">
+      <div class="pg-modal-header">
+        <div class="flex items-start gap-3.5 min-w-0">
+          <div class="pg-modal-icon pg-modal-icon--danger">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18"></path>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path>
+              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              <line x1="10" y1="11" x2="10" y2="17"></line>
+              <line x1="14" y1="11" x2="14" y2="17"></line>
+            </svg>
+          </div>
+          <div class="min-w-0 pt-0.5 space-y-1">
+            <h3 id="delete-modal-heading" class="text-[15px] font-bold text-read-text-primary leading-snug">
+              Move post to Trash?
+            </h3>
+            <p id="delete-modal-description" class="text-[12.5px] leading-relaxed text-read-text-secondary">
+              This removes the article from your published blog and keeps it in Trash for 7 days so you can restore it anytime.
+            </p>
+          </div>
         </div>
-        <button type="button" id="close-delete-modal-btn" class="text-read-text-tertiary hover:text-read-text-primary font-bold cursor-pointer text-xs" title="Decline (Esc)">✕</button>
+        <button
+          type="button"
+          id="close-delete-modal-btn"
+          class="pg-modal-close"
+          aria-label="Cancel and close"
+          title="Close (Esc)"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
 
-      <!-- Target Post Details -->
-      <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] text-xs font-mono space-y-1.5">
-        <div class="text-read-text-tertiary text-[10px] uppercase font-bold tracking-wider"># Target Post Removal</div>
-        <div class="text-read-text-primary font-bold text-sm truncate">
-          <span class="text-read-text-secondary font-normal">Title:</span> <span id="delete-modal-title" class="text-read-accent"></span>
-        </div>
-        <div class="text-read-text-secondary text-[11px] truncate">
-          <span class="text-read-text-tertiary">File:</span> <code id="delete-modal-path" class="text-red-400"></code>
-        </div>
-        <div class="text-[10px] text-read-text-tertiary pt-1.5 border-t border-read-border/50">
-          Action will permanently delete Markdown source, audio (.mp3), subtitle timings (.json), and manifest entries.
-        </div>
-      </div>
-
-      <!-- Terminal Query Prompt -->
-      <div class="space-y-2.5 text-xs font-mono">
-        <div class="flex items-start gap-2 text-amber-400">
-          <span class="font-bold text-sm shrink-0">?</span>
-          <span class="font-semibold leading-relaxed">Are you sure you want to permanently delete this blog and all related assets?</span>
-        </div>
-        <div class="text-read-text-secondary text-[11px] flex items-center gap-1.5 flex-wrap">
-          <span>Enter</span>
-          <kbd class="px-1.5 py-0.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-accent font-bold text-[10px]">y</kbd>
-          <span>to confirm,</span>
-          <kbd class="px-1.5 py-0.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-tertiary font-bold text-[10px]">n</kbd>
-          <span>to decline:</span>
-        </div>
-        <div class="flex items-center gap-2 bg-read-bg-base border border-read-border px-3 py-2 rounded-[2px] focus-within:border-red-500 transition-colors">
-          <span class="text-red-500 font-bold">&gt;</span>
-          <input
-            type="text"
-            id="delete-terminal-input"
-            class="flex-1 bg-transparent text-read-text-primary text-xs focus:outline-none uppercase font-mono placeholder:text-read-text-tertiary"
-            placeholder="Type 'y' to confirm or 'n' to decline..."
-            maxlength="4"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <span id="delete-terminal-hint" class="text-[10px] text-read-text-tertiary font-mono hidden sm:inline">[Press Enter]</span>
+      <!-- Target Post Summary Card -->
+      <div class="px-5 pb-5">
+        <div class="pg-modal-card p-3.5 space-y-1.5">
+          <div class="text-[13.5px] font-semibold text-read-text-primary truncate" id="delete-modal-title"></div>
+          <div class="flex items-center gap-1.5 text-[11.5px] text-read-text-tertiary min-w-0">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true">
+              <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+            <code id="delete-modal-path" class="truncate text-read-text-secondary"></code>
+          </div>
         </div>
       </div>
 
-      <!-- Terminal Query Actions -->
-      <div class="flex items-center justify-between pt-2 border-t border-read-border text-xs font-mono">
-        <span class="text-[10px] text-read-text-tertiary">[Esc] or [n] = cancel</span>
-        <div class="flex items-center gap-2">
+      <!-- Actions Footer -->
+      <div class="pg-modal-footer justify-between">
+        <span class="hidden sm:inline-flex items-center gap-1 text-[11px] text-read-text-tertiary">
+          <kbd class="pg-kbd">Esc</kbd>
+          <span>to cancel</span>
+        </span>
+        <div class="flex items-center gap-2 ml-auto">
           <button
             type="button"
             id="delete-modal-decline-btn"
-            class="px-3 py-1.5 bg-read-bg-base border border-read-border hover:border-read-border-strong text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer transition-colors"
+            class="pg-btn pg-btn-secondary"
           >
-            [n] Decline
+            Cancel
           </button>
           <button
             type="button"
             id="delete-modal-confirm-btn"
-            class="px-3 py-1.5 bg-red-500/15 border border-red-500/80 hover:bg-red-500/25 text-red-400 font-bold rounded-[2px] cursor-pointer transition-colors"
+            class="pg-btn pg-btn-danger"
           >
-            [y] Confirm Deletion
+            Move to Trash
           </button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Terminal-Style Trash Article Preview Modal -->
-  <div id="trash-preview-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 font-mono">
-    <div class="relative bg-read-bg-base border border-read-border-strong w-full max-w-5xl h-[88vh] flex flex-col rounded-xl shadow-2xl overflow-hidden">
-
-      <!-- Modal Top Bar -->
-      <div class="p-4 bg-read-bg-surface border-b border-read-border flex items-center justify-between gap-4 shrink-0">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span class="px-2 py-0.5 text-[10px] font-mono border border-red-500/60 text-red-400 bg-red-500/10 rounded-[2px] font-bold shrink-0">[TRASH PREVIEW]</span>
-          <div class="min-w-0">
-            <h3 id="trash-preview-title" class="text-sm sm:text-base font-bold text-read-text-primary truncate">Preview Trashed Article</h3>
-            <div id="trash-preview-path" class="text-[11px] text-read-text-tertiary truncate">Blogs/...</div>
+  <!-- Modern Trash Article Preview Modal -->
+  <div
+    id="trash-preview-modal"
+    class="hidden pg-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="trash-preview-title"
+  >
+    <div class="pg-modal-panel w-full max-w-5xl h-[86vh] flex flex-col">
+      <!-- Header -->
+      <div class="px-5 py-4 border-b pg-modal-divider flex items-center justify-between gap-4 shrink-0">
+        <div class="min-w-0 space-y-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="pg-pill pg-pill--danger">In Trash</span>
+            <h3 id="trash-preview-title" class="text-[15px] sm:text-base font-bold text-read-text-primary truncate">
+              Preview trashed article
+            </h3>
           </div>
+          <div id="trash-preview-path" class="text-[11.5px] text-read-text-tertiary truncate">Blogs/...</div>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            id="close-trash-preview-btn"
-            class="w-7 h-7 flex items-center justify-center bg-read-bg-base border border-read-border hover:border-read-border-strong text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer text-xs transition-colors"
-            title="Close Preview (Esc)"
-          >
-            ✕
-          </button>
-        </div>
+        <button
+          type="button"
+          id="close-trash-preview-btn"
+          class="pg-modal-close"
+          title="Close preview (Esc)"
+          aria-label="Close preview"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
 
-      <!-- Subheader Toolbar: View Tabs, Word Stats & Action Shortcuts -->
-      <div class="px-4 py-2 bg-read-bg-surface/50 border-b border-read-border flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
-        <!-- View Mode Switcher -->
-        <div class="flex items-center gap-1.5 p-0.5 bg-read-bg-base border border-read-border rounded-[2px]">
+      <!-- Toolbar: View Switcher, Metadata & Actions -->
+      <div
+        class="px-5 py-2.5 border-b pg-modal-divider flex flex-wrap items-center justify-between gap-3 shrink-0"
+        style="background-color: color-mix(in srgb, var(--read-bg-surface-raised) 40%, var(--read-bg-surface));"
+      >
+        <div class="pg-segmented" role="tablist" aria-label="Preview view">
           <button
             type="button"
             id="trash-tab-rendered-btn"
-            class="px-2.5 py-1 text-[11px] font-bold rounded-[2px] bg-read-accent text-read-bg-base cursor-pointer transition-all"
+            data-active="true"
+            role="tab"
+            aria-selected="true"
+            class="pg-segmented-btn"
           >
-            Rendered Preview
+            Rendered
           </button>
           <button
             type="button"
             id="trash-tab-raw-btn"
-            class="px-2.5 py-1 text-[11px] text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer transition-all"
+            data-active="false"
+            role="tab"
+            aria-selected="false"
+            class="pg-segmented-btn"
           >
-            Raw Markdown &amp; Frontmatter
+            Markdown
           </button>
         </div>
 
-        <!-- Telemetry & Expiration Badges -->
-        <div class="flex items-center gap-2 text-[11px]">
-          <span id="trash-preview-stats" class="text-read-text-secondary font-mono">0 words</span>
-          <span class="text-read-text-tertiary">•</span>
-          <span id="trash-preview-expires" class="text-amber-400 font-mono">Expires in ...</span>
-          <span id="trash-preview-audio-badge" class="hidden px-1.5 py-0.5 text-[9px] font-mono border border-purple-500/50 text-purple-300 bg-purple-500/10 rounded-[2px] font-bold">[Audio Archived]</span>
+        <div class="flex items-center gap-2 flex-wrap text-[11px]">
+          <span id="trash-preview-stats" class="pg-pill">0 words</span>
+          <span id="trash-preview-expires" class="pg-pill pg-pill--warning">Expires in ...</span>
+          <span id="trash-preview-audio-badge" class="hidden pg-pill pg-pill--accent">Audio archived</span>
         </div>
 
-        <!-- Modal Action Buttons (Restore / Purge) -->
         <div class="flex items-center gap-2">
           <button
             type="button"
             id="trash-modal-restore-btn"
-            class="px-3 py-1 bg-emerald-500/15 border border-emerald-500/80 hover:bg-emerald-500/25 text-emerald-400 font-bold rounded-[2px] text-[11px] cursor-pointer transition-colors"
+            class="pg-btn pg-btn-primary !py-1.5 !px-3 !text-[11.5px]"
             title="Restore this article back to Blogs/"
           >
-            ⟲ Restore Post
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+              <path d="M3 3v5h5"></path>
+            </svg>
+            <span>Restore post</span>
           </button>
           <button
             type="button"
             id="trash-modal-purge-btn"
-            class="px-3 py-1 bg-red-500/10 border border-red-500/40 hover:border-red-500 hover:bg-red-500/20 text-red-400 rounded-[2px] text-[11px] cursor-pointer transition-colors"
+            class="pg-btn pg-btn-danger-ghost !py-1.5 !px-3 !text-[11.5px]"
             title="Permanently remove from disk"
           >
-            ✕ Purge
+            Delete forever
           </button>
         </div>
       </div>
 
       <!-- Preview Body Container -->
       <div class="relative flex-1 min-h-0 overflow-hidden bg-read-bg-base">
-        <!-- Rendered HTML Pane -->
         <div
           id="trash-preview-rendered-body"
-          class="h-full overflow-y-auto p-6 sm:p-8 prose prose-invert max-w-none text-read-text-primary text-[13px] leading-relaxed select-text"
+          class="h-full overflow-y-auto terminal-scrollbar p-6 sm:p-8 prose max-w-none text-read-text-primary text-[13.5px] leading-relaxed select-text"
         >
-          <p class="text-read-text-tertiary italic text-xs">Loading preview...</p>
+          <p class="text-read-text-tertiary text-xs">Loading preview...</p>
         </div>
 
-        <!-- Raw Markdown Pane -->
         <div
           id="trash-preview-raw-body"
-          class="hidden h-full overflow-y-auto p-4 sm:p-6 font-mono text-xs text-read-text-secondary select-text whitespace-pre-wrap leading-relaxed bg-read-bg-surface/30"
-        >
-        </div>
+          class="hidden h-full overflow-y-auto terminal-scrollbar p-5 sm:p-6 text-xs text-read-text-secondary select-text whitespace-pre-wrap leading-relaxed"
+        ></div>
       </div>
 
-      <!-- Modal Footer -->
-      <div class="p-3 bg-read-bg-surface border-t border-read-border flex items-center justify-between text-[11px] text-read-text-tertiary shrink-0">
-        <div>
-          Tip: You can safely read trashed posts without altering their 7-day retention period.
-        </div>
+      <!-- Footer -->
+      <div class="pg-modal-footer justify-between">
+        <span class="text-[11.5px] text-read-text-tertiary">
+          Previewing a trashed article does not change its 7-day retention timer.
+        </span>
         <button
           type="button"
           id="trash-modal-close-footer-btn"
-          class="px-3 py-1 bg-read-bg-base border border-read-border hover:border-read-border-strong text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer transition-colors"
+          class="pg-btn pg-btn-secondary !py-1.5 !px-3.5"
         >
-          Close Preview
+          Close
         </button>
       </div>
     </div>
@@ -1265,22 +1660,77 @@ const deployTargets = siteConfig.deployTargets || {};
     id="settings-floating-dock"
     role="toolbar"
     aria-label="Settings Action Dock"
-    class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-auto max-w-[calc(100vw-2rem)] sm:max-w-xl bg-read-bg-surface/85 backdrop-blur-md border border-read-border rounded-full sm:rounded-2xl shadow-2xl shadow-black/30 px-4 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-3 sm:gap-6 font-mono text-xs transition-all duration-200 select-none"
+    class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-auto max-w-[calc(100vw-2rem)] sm:max-w-2xl bg-read-bg-surface/85 backdrop-blur-md border border-read-border rounded-full sm:rounded-2xl shadow-2xl shadow-black/30 px-4 sm:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-3 sm:gap-6 font-mono text-xs transition-all duration-200 select-none"
     style="bottom: max(1rem, env(safe-area-inset-bottom, 1rem));"
   >
-    <!-- Dock Status Indicator -->
-    <div class="flex items-center gap-2 shrink-0">
-      <span
-        id="dock-status-dot"
-        class="w-2.5 h-2.5 rounded-full bg-emerald-500 transition-colors"
-        aria-hidden="true"
-      ></span>
-      <span
-        id="dock-status-text"
-        class="text-[11px] sm:text-xs font-semibold text-read-text-secondary"
+    <!-- Dock Status Indicator / Click-to-Jump Unsaved Summary Pill -->
+    <div id="dock-status-wrapper" class="sm:relative flex items-center shrink-0">
+      <button
+        type="button"
+        id="dock-unsaved-trigger"
+        disabled
+        aria-haspopup="menu"
+        aria-expanded="false"
+        aria-controls="dock-unsaved-popover"
+        class="dock-unsaved-trigger inline-flex items-center gap-2 rounded-full px-2 py-1 -mx-2 -my-1 transition-all disabled:cursor-default disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-read-accent focus-visible:outline-offset-2"
       >
-        Settings Synced
-      </span>
+        <span
+          id="dock-status-dot"
+          class="w-2.5 h-2.5 rounded-full bg-emerald-500 transition-colors shrink-0"
+          aria-hidden="true"
+        ></span>
+        <span
+          id="dock-status-text"
+          class="text-[11px] sm:text-xs font-semibold text-read-text-secondary whitespace-nowrap"
+        >
+          Settings Synced
+        </span>
+        <span
+          id="dock-unsaved-meta"
+          class="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/15 border border-amber-400/40 text-amber-400 whitespace-nowrap"
+          style="display: none;"
+        ></span>
+        <svg
+          id="dock-unsaved-chevron"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          width="13"
+          height="13"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="hidden text-amber-400 transition-transform duration-150 shrink-0"
+          aria-hidden="true"
+        >
+          <path d="m18 15-6-6-6 6"></path>
+        </svg>
+      </button>
+
+      <!-- Click-to-Jump Unsaved Changes Popover -->
+      <div
+        id="dock-unsaved-popover"
+        role="menu"
+        aria-label="Unsaved changes by category"
+        class="hidden pg-popover-panel dock-unsaved-popover absolute bottom-full left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0 mb-3 w-[min(21rem,calc(100vw-2rem))] z-50 overflow-hidden font-mono"
+      >
+        <div class="px-3.5 py-2.5 border-b border-read-border/70 flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold text-read-text-primary">Unsaved changes</span>
+          <span
+            id="dock-unsaved-popover-count"
+            class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-400"
+          ></span>
+        </div>
+        <div
+          id="dock-unsaved-list"
+          class="max-h-64 overflow-y-auto terminal-scrollbar p-2 space-y-2"
+        ></div>
+        <div class="px-3.5 py-1.5 border-t border-read-border/60 bg-read-bg-base/50 flex items-center justify-between text-[10px] text-read-text-tertiary">
+          <span>Click a setting to jump &amp; review</span>
+          <span class="hidden sm:inline">Esc</span>
+        </div>
+      </div>
     </div>
 
     <!-- Dock Actions (Discard & Save) -->
@@ -1307,21 +1757,58 @@ const deployTargets = siteConfig.deployTargets || {};
 
 <script>
   import { dynaura, ensureToaster } from '@/lib/toast';
+  import { showConfirmDialog } from '@/lib/confirm-dialog';
+  import {
+    SETTINGS_CATEGORIES,
+    computeCategoryCounts,
+    computeDirtyChanges,
+    isValidSettingsCategory,
+    matchSettingEntry,
+    tokenizeQuery,
+    type SettingsCategoryId,
+    type SettingsDirtyCategorySummary,
+    type SettingsSearchEntry,
+  } from '@/lib/settings-search';
 
   function initSettingsTab() {
+    const settingsRoot = document.querySelector('.settings-tab-container') as HTMLElement | null;
+    if (!settingsRoot) return;
+
+    // Idempotent guard: avoid stacking duplicate global listeners across DOMContentLoaded + astro:page-load
+    if ((window as any).__pomegranateSettingsTabRoot === settingsRoot) {
+      return;
+    }
+    (window as any).__pomegranateSettingsTabAbort?.abort();
+    const settingsAbortController = new AbortController();
+    const { signal: settingsSignal } = settingsAbortController;
+    (window as any).__pomegranateSettingsTabRoot = settingsRoot;
+    (window as any).__pomegranateSettingsTabAbort = settingsAbortController;
+
+    document.addEventListener(
+      'astro:after-swap',
+      () => {
+        if (!document.body.contains(settingsRoot)) {
+          settingsAbortController.abort();
+          if ((window as any).__pomegranateSettingsTabRoot === settingsRoot) {
+            (window as any).__pomegranateSettingsTabRoot = null;
+          }
+        }
+      },
+      { signal: settingsSignal }
+    );
+
     const statusBanner = document.getElementById('settings-status-banner');
     const statusText = document.getElementById('settings-status-text');
     const closeBannerBtn = document.getElementById('close-settings-banner-btn');
 
-    function notify(msg: string, isError = false) {
+    function notify(msg: string, isError = false, toastId?: string) {
       if (statusText) statusText.textContent = msg;
       statusBanner?.classList.add('hidden');
 
       ensureToaster();
       const cleanMsg = typeof msg === 'string' ? msg.replace(/^[✔✕]\s*/, '') : msg;
-      if (isError) {
-        dynaura.error(cleanMsg);
-      } else if (
+      const isLoadingMsg =
+        !isError &&
         typeof cleanMsg === 'string' &&
         (cleanMsg.toLowerCase().startsWith('purging') ||
           cleanMsg.toLowerCase().startsWith('loading') ||
@@ -1329,15 +1816,29 @@ const deployTargets = siteConfig.deployTargets || {};
           cleanMsg.toLowerCase().startsWith('restoring') ||
           cleanMsg.toLowerCase().startsWith('cropping') ||
           cleanMsg.toLowerCase().startsWith('uploading') ||
-          cleanMsg.toLowerCase().startsWith('emptying'))
-      ) {
+          cleanMsg.toLowerCase().startsWith('emptying'));
+
+      if (toastId) {
+        if (isError) {
+          dynaura.error({ id: toastId, title: cleanMsg, duration: 5000 });
+        } else if (isLoadingMsg) {
+          dynaura.loading({ id: toastId, title: cleanMsg });
+        } else {
+          dynaura.success({ id: toastId, title: cleanMsg, duration: 4000 });
+        }
+        return;
+      }
+
+      if (isError) {
+        dynaura.error(cleanMsg);
+      } else if (isLoadingMsg) {
         dynaura.loading(cleanMsg);
       } else {
         dynaura.success(cleanMsg);
       }
     }
     if (typeof window !== 'undefined') {
-      (window as unknown as { notifySettingsStatus?: (msg: string, isError?: boolean) => void }).notifySettingsStatus = notify;
+      (window as unknown as { notifySettingsStatus?: (msg: string, isError?: boolean, toastId?: string) => void }).notifySettingsStatus = notify;
     }
 
     if (closeBannerBtn) {
@@ -1526,30 +2027,92 @@ const deployTargets = siteConfig.deployTargets || {};
 
     let baselineSettingsState = JSON.stringify(getSettingsFormState());
 
+    let currentDirtySummaries: SettingsDirtyCategorySummary[] = [];
+    let syncUnsavedPopoverUi: ((summaries: SettingsDirtyCategorySummary[]) => void) | null = null;
+    let syncTabPillFn: ((immediate?: boolean) => void) | null = null;
+
+    function updateCategoryDirtyDots(summaries: SettingsDirtyCategorySummary[]) {
+      const dirtySet = new Set(summaries.map((s) => s.category));
+      SETTINGS_CATEGORIES.forEach((cat) => {
+        const dot = settingsRoot?.querySelector(`[data-tab-dirty-dot="${cat.id}"]`);
+        if (dot) {
+          dot.classList.toggle('hidden', !dirtySet.has(cat.id));
+        }
+      });
+      syncTabPillFn?.(true);
+    }
+
     function updateDockDirty() {
       const current = getSettingsFormState();
       const isDirty = JSON.stringify(current) !== baselineSettingsState;
 
+      let base: ReturnType<typeof getSettingsFormState> = current;
+      try {
+        base = JSON.parse(baselineSettingsState);
+      } catch {}
+
+      currentDirtySummaries = isDirty ? computeDirtyChanges(current, base) : [];
+      updateCategoryDirtyDots(currentDirtySummaries);
+
       const dot = document.getElementById('dock-status-dot');
       const text = document.getElementById('dock-status-text');
+      const trigger = document.getElementById('dock-unsaved-trigger') as HTMLButtonElement | null;
+      const meta = document.getElementById('dock-unsaved-meta');
+      const chevron = document.getElementById('dock-unsaved-chevron');
       const discardBtn = document.getElementById('dock-discard-btn') as HTMLButtonElement | null;
       const saveBtn = document.getElementById('dock-save-btn') as HTMLButtonElement | null;
 
       if (!dot || !text || !discardBtn || !saveBtn) return;
 
       if (isDirty) {
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse transition-colors';
+        const dirtyTabCount = currentDirtySummaries.length;
+        const tabLabelsPreview = currentDirtySummaries.map((s) => s.label).join(', ');
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse transition-colors shrink-0';
         text.textContent = 'Unsaved Changes';
-        text.className = 'text-[11px] sm:text-xs font-semibold text-amber-400';
+        text.className = 'text-[11px] sm:text-xs font-semibold text-amber-400 whitespace-nowrap';
+        if (trigger) {
+          trigger.disabled = dirtyTabCount === 0;
+          trigger.classList.toggle('cursor-pointer', dirtyTabCount > 0);
+          trigger.classList.toggle('hover:bg-amber-400/10', dirtyTabCount > 0);
+          trigger.title =
+            dirtyTabCount > 0
+              ? `View unsaved changes in: ${tabLabelsPreview}`
+              : 'Unsaved Changes';
+        }
+        if (meta) {
+          if (dirtyTabCount > 0) {
+            meta.textContent =
+              dirtyTabCount === 1
+                ? currentDirtySummaries[0].label
+                : `${dirtyTabCount} tabs`;
+            meta.style.display = '';
+          } else {
+            meta.textContent = '';
+            meta.style.display = 'none';
+          }
+        }
+        chevron?.classList.toggle('hidden', dirtyTabCount === 0);
         discardBtn.disabled = false;
         saveBtn.disabled = false;
       } else {
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 transition-colors';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 transition-colors shrink-0';
         text.textContent = 'Settings Synced';
-        text.className = 'text-[11px] sm:text-xs font-semibold text-read-text-secondary';
+        text.className = 'text-[11px] sm:text-xs font-semibold text-read-text-secondary whitespace-nowrap';
+        if (trigger) {
+          trigger.disabled = true;
+          trigger.classList.remove('cursor-pointer', 'hover:bg-amber-400/10');
+          trigger.title = 'All settings saved';
+        }
+        if (meta) {
+          meta.textContent = '';
+          meta.style.display = 'none';
+        }
+        chevron?.classList.add('hidden');
         discardBtn.disabled = true;
         saveBtn.disabled = true;
       }
+
+      syncUnsavedPopoverUi?.(currentDirtySummaries);
     }
 
     // Attach change & input monitoring to the settings container
@@ -1574,7 +2137,7 @@ const deployTargets = siteConfig.deployTargets || {};
       if (e.detail?.tabId) {
         updateDockTabVisibility(e.detail.tabId);
       }
-    });
+    }, { signal: settingsSignal });
 
     const activeTab = localStorage.getItem('pomegranate_active_tab') || 'settings';
     updateDockTabVisibility(activeTab);
@@ -1723,7 +2286,7 @@ const deployTargets = siteConfig.deployTargets || {};
         e.preventDefault();
         e.returnValue = '';
       }
-    });
+    }, { signal: settingsSignal });
 
     // Avatar upload and live preview
     const avatarDropzone = document.getElementById('avatar-dropzone');
@@ -1968,7 +2531,7 @@ const deployTargets = siteConfig.deployTargets || {};
 
     window.addEventListener('theme-pack-change', () => {
       highlightActiveThemeAndFont();
-    });
+    }, { signal: settingsSignal });
 
     themeCards.forEach((card) => {
       card.addEventListener('click', async (e) => {
@@ -2094,12 +2657,12 @@ const deployTargets = siteConfig.deployTargets || {};
         } else {
           highlightActiveColorMode();
         }
-      });
+      }, { signal: settingsSignal });
     }
 
     window.addEventListener('theme-change', () => {
       highlightActiveColorMode();
-    });
+    }, { signal: settingsSignal });
 
     // 2. Feature Toggles
     const featureToggles = document.querySelectorAll('[data-feature-key]');
@@ -2193,7 +2756,7 @@ const deployTargets = siteConfig.deployTargets || {};
     // Home Sections change monitoring
     window.addEventListener('pomegranate:sections-updated', () => {
       updateDockDirty();
-    });
+    }, { signal: settingsSignal });
     const sectionStandaloneToggle = document.getElementById('toggle-section-standalone');
     const sectionSeriesToggle = document.getElementById('toggle-section-series');
     if (sectionStandaloneToggle) {
@@ -2344,7 +2907,7 @@ const deployTargets = siteConfig.deployTargets || {};
     window.addEventListener('pomegranate:blog-updated', () => {
       loadPostsList();
       loadTrashList();
-    });
+    }, { signal: settingsSignal });
     if ((import.meta as any).hot) {
       (import.meta as any).hot.on('pomegranate:posts-changed', () => {
         loadPostsList();
@@ -2417,39 +2980,44 @@ const deployTargets = siteConfig.deployTargets || {};
       } catch (err: any) {
         notify(`Reorder error: ${err.message}`, true);
       }
-    });
+    }, { signal: settingsSignal });
 
-    // Terminal Delete Post Query Modal logic
+    // Modern Move Post to Trash Confirmation Modal logic
     let pendingDeletePath = '';
     let pendingDeleteTitle = '';
+    let deletePrevFocus: HTMLElement | null = null;
 
     const deleteModal = document.getElementById('delete-terminal-modal');
     const deleteModalTitle = document.getElementById('delete-modal-title');
     const deleteModalPath = document.getElementById('delete-modal-path');
-    const deleteTerminalInput = document.getElementById('delete-terminal-input') as HTMLInputElement | null;
-    const deleteConfirmBtn = document.getElementById('delete-modal-confirm-btn');
-    const deleteDeclineBtn = document.getElementById('delete-modal-decline-btn');
+    const deleteConfirmBtn = document.getElementById('delete-modal-confirm-btn') as HTMLButtonElement | null;
+    const deleteDeclineBtn = document.getElementById('delete-modal-decline-btn') as HTMLButtonElement | null;
     const closeDeleteModalBtn = document.getElementById('close-delete-modal-btn');
 
     function openDeleteModal(relPath: string, title: string) {
       if (!deleteModal) return;
+      deletePrevFocus = document.activeElement as HTMLElement | null;
       pendingDeletePath = relPath;
       pendingDeleteTitle = title;
       if (deleteModalTitle) deleteModalTitle.textContent = title;
       if (deleteModalPath) deleteModalPath.textContent = relPath;
-      if (deleteTerminalInput) deleteTerminalInput.value = '';
       deleteModal.classList.remove('hidden');
-      setTimeout(() => {
-        deleteTerminalInput?.focus();
-      }, 50);
+      document.body.style.overflow = 'hidden';
+      requestAnimationFrame(() => {
+        deleteDeclineBtn?.focus();
+      });
     }
 
     function closeDeleteModal() {
-      if (!deleteModal) return;
+      if (!deleteModal || deleteModal.classList.contains('hidden')) return;
       deleteModal.classList.add('hidden');
+      document.body.style.overflow = '';
       pendingDeletePath = '';
       pendingDeleteTitle = '';
-      if (deleteTerminalInput) deleteTerminalInput.value = '';
+      if (deletePrevFocus && typeof deletePrevFocus.focus === 'function' && deletePrevFocus.isConnected) {
+        deletePrevFocus.focus();
+      }
+      deletePrevFocus = null;
     }
 
     async function executeBlogDeletion() {
@@ -2458,12 +3026,12 @@ const deployTargets = siteConfig.deployTargets || {};
       const title = pendingDeleteTitle;
 
       if (deleteConfirmBtn) {
-        deleteConfirmBtn.setAttribute('disabled', 'true');
-        deleteConfirmBtn.textContent = 'Purging...';
+        deleteConfirmBtn.disabled = true;
+        deleteConfirmBtn.textContent = 'Moving to Trash...';
       }
 
       try {
-        notify(`Purging "${title}" and all related assets...`);
+        notify(`Moving "${title}" to Trash...`);
         const res = await fetch('/api/delete-blog', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2473,7 +3041,7 @@ const deployTargets = siteConfig.deployTargets || {};
         closeDeleteModal();
 
         if (res.ok && data.success) {
-          notify(data.message || `Deleted "${title}": Markdown source, audio (.mp3), subtitle timings (.json) and manifest entries removed.`);
+          notify(data.message || `Moved "${title}" to Trash (retained for 7 days).`);
           await loadPostsList();
           await loadTrashList();
           window.dispatchEvent(new CustomEvent('pomegranate:blog-updated', { detail: { relPath, deleted: true } }));
@@ -2485,8 +3053,8 @@ const deployTargets = siteConfig.deployTargets || {};
         notify(`Delete error: ${err.message}`, true);
       } finally {
         if (deleteConfirmBtn) {
-          deleteConfirmBtn.removeAttribute('disabled');
-          deleteConfirmBtn.textContent = '[y] Confirm Deletion';
+          deleteConfirmBtn.disabled = false;
+          deleteConfirmBtn.textContent = 'Move to Trash';
         }
       }
     }
@@ -2501,45 +3069,14 @@ const deployTargets = siteConfig.deployTargets || {};
       });
     }
 
-    if (deleteTerminalInput) {
-      deleteTerminalInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          const val = deleteTerminalInput.value.trim().toLowerCase();
-          if (val === 'y' || val === 'yes') {
-            executeBlogDeletion();
-          } else if (val === 'n' || val === 'no') {
-            closeDeleteModal();
-          }
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          closeDeleteModal();
-        }
-      });
-
-      deleteTerminalInput.addEventListener('input', () => {
-        const val = deleteTerminalInput.value.trim().toLowerCase();
-        if (val === 'y') {
-          executeBlogDeletion();
-        } else if (val === 'n') {
-          closeDeleteModal();
-        }
-      });
-    }
-
-    // Modal global keyboard shortcuts: y/Y = confirm, n/N/Esc = decline
+    // Modal Escape shortcut to cancel safely
     document.addEventListener('keydown', (e) => {
       if (!deleteModal || deleteModal.classList.contains('hidden')) return;
-      if (e.key === 'Escape' || e.key === 'n' || e.key === 'N') {
+      if (e.key === 'Escape') {
         e.preventDefault();
         closeDeleteModal();
-      } else if (e.key === 'y' || e.key === 'Y') {
-        if (document.activeElement !== deleteTerminalInput) {
-          e.preventDefault();
-          executeBlogDeletion();
-        }
       }
-    });
+    }, { signal: settingsSignal });
 
     // Delete post trigger from list
     document.addEventListener('click', (e) => {
@@ -2551,7 +3088,7 @@ const deployTargets = siteConfig.deployTargets || {};
       if (!relPath) return;
 
       openDeleteModal(relPath, title);
-    });
+    }, { signal: settingsSignal });
 
     // Edit post in FileUploadTab
     document.addEventListener('click', async (e) => {
@@ -2646,7 +3183,7 @@ const deployTargets = siteConfig.deployTargets || {};
       } catch (err: any) {
         notify(`Could not load post: ${err.message}`, true);
       }
-    });
+    }, { signal: settingsSignal });
     // ==========================================
     // Trash Management (.trash/ buffer) Controller
     // ==========================================
@@ -2654,6 +3191,7 @@ const deployTargets = siteConfig.deployTargets || {};
     const trashCountBadgeEl = document.getElementById('trash-count-badge');
     const emptyTrashBtn = document.getElementById('empty-trash-btn');
     const refreshTrashBtn = document.getElementById('refresh-trash-btn');
+    const purgingTrashIds = new Set<string>();
 
     function formatTimeAgo(ts: number): string {
       const now = Date.now();
@@ -2682,7 +3220,7 @@ const deployTargets = siteConfig.deployTargets || {};
     async function loadTrashList() {
       if (!trashListEl) return;
       try {
-        const res = await fetch('/api/list-trash');
+        const res = await fetch('/api/list-trash', { cache: 'no-store' });
         const data = await res.json();
         if (!res.ok || !data.success) {
           trashListEl.innerHTML = `<div class="text-xs text-red-400 p-3">Failed to load trash: ${data.error || 'Server error'}</div>`;
@@ -2788,7 +3326,14 @@ const deployTargets = siteConfig.deployTargets || {};
 
     if (emptyTrashBtn) {
       emptyTrashBtn.onclick = async () => {
-        if (!confirm('Are you sure you want to permanently delete ALL items in the trash buffer? This cannot be undone.')) {
+        const confirmed = await showConfirmDialog({
+          title: 'Empty Trash?',
+          message: 'All archived articles and saved audio files in Trash will be permanently deleted from disk. This cannot be undone.',
+          confirmLabel: 'Empty Trash',
+          cancelLabel: 'Cancel',
+          variant: 'danger',
+        });
+        if (!confirmed) {
           return;
         }
         try {
@@ -2928,24 +3473,24 @@ const deployTargets = siteConfig.deployTargets || {};
       if (!trashPreviewModal) return;
       trashPreviewModal.classList.add('hidden');
       document.body.style.overflow = '';
+      if (trashModalRestoreBtn) {
+        trashModalRestoreBtn.removeAttribute('data-restore-trash-id');
+        trashModalRestoreBtn.removeAttribute('data-trash-title');
+      }
+      if (trashModalPurgeBtn) {
+        trashModalPurgeBtn.removeAttribute('data-purge-trash-id');
+        trashModalPurgeBtn.removeAttribute('data-trash-title');
+      }
     }
 
     function switchTrashPreviewTab(tab: 'rendered' | 'raw') {
-      if (tab === 'rendered') {
-        trashPreviewRenderedBody?.classList.remove('hidden');
-        trashPreviewRawBody?.classList.add('hidden');
-        if (trashTabRenderedBtn && trashTabRawBtn) {
-          trashTabRenderedBtn.className = 'px-2.5 py-1 text-[11px] font-bold rounded-[2px] bg-read-accent text-read-bg-base cursor-pointer transition-all';
-          trashTabRawBtn.className = 'px-2.5 py-1 text-[11px] text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer transition-all';
-        }
-      } else {
-        trashPreviewRenderedBody?.classList.add('hidden');
-        trashPreviewRawBody?.classList.remove('hidden');
-        if (trashTabRenderedBtn && trashTabRawBtn) {
-          trashTabRawBtn.className = 'px-2.5 py-1 text-[11px] font-bold rounded-[2px] bg-read-accent text-read-bg-base cursor-pointer transition-all';
-          trashTabRenderedBtn.className = 'px-2.5 py-1 text-[11px] text-read-text-secondary hover:text-read-text-primary rounded-[2px] cursor-pointer transition-all';
-        }
-      }
+      const isRendered = tab === 'rendered';
+      trashPreviewRenderedBody?.classList.toggle('hidden', !isRendered);
+      trashPreviewRawBody?.classList.toggle('hidden', isRendered);
+      trashTabRenderedBtn?.setAttribute('data-active', isRendered ? 'true' : 'false');
+      trashTabRenderedBtn?.setAttribute('aria-selected', isRendered ? 'true' : 'false');
+      trashTabRawBtn?.setAttribute('data-active', isRendered ? 'false' : 'true');
+      trashTabRawBtn?.setAttribute('aria-selected', isRendered ? 'false' : 'true');
     }
 
     trashTabRenderedBtn?.addEventListener('click', () => switchTrashPreviewTab('rendered'));
@@ -2963,7 +3508,7 @@ const deployTargets = siteConfig.deployTargets || {};
       if (e.key === 'Escape' && trashPreviewModal && !trashPreviewModal.classList.contains('hidden')) {
         closeTrashPreviewModal();
       }
-    });
+    }, { signal: settingsSignal });
 
     async function previewTrashArticle(trashId: string, title: string) {
       if (trashPreviewTitle) trashPreviewTitle.textContent = title;
@@ -2996,7 +3541,7 @@ const deployTargets = siteConfig.deployTargets || {};
         const exp = formatExpiration(data.expiresAt);
         if (trashPreviewExpires) {
           trashPreviewExpires.textContent = exp.text;
-          trashPreviewExpires.className = exp.isExpired ? 'text-red-400 font-mono font-bold' : 'text-amber-400 font-mono font-bold';
+          trashPreviewExpires.className = exp.isExpired ? 'pg-pill pg-pill--danger' : 'pg-pill pg-pill--warning';
         }
 
         if (trashPreviewAudioBadge) {
@@ -3082,38 +3627,96 @@ const deployTargets = siteConfig.deployTargets || {};
         return;
       }
 
-      const purgeBtn = (e.target as HTMLElement).closest('[data-purge-trash-id]');
+      const purgeBtn = (e.target as HTMLElement).closest('[data-purge-trash-id]') as HTMLButtonElement | null;
       if (purgeBtn) {
         e.preventDefault();
         const trashId = purgeBtn.getAttribute('data-purge-trash-id');
         const title = purgeBtn.getAttribute('data-trash-title') || 'article';
-        if (!trashId) return;
+        if (!trashId || purgingTrashIds.has(trashId) || purgeBtn.disabled) return;
 
-        if (!confirm(`Permanently remove "${title}" from disk? This cannot be recovered.`)) {
+        const confirmed = await showConfirmDialog({
+          title: 'Delete article permanently?',
+          message: 'This removes the article from disk forever and cannot be recovered.',
+          detail: title,
+          detailLabel: 'Article',
+          confirmLabel: 'Delete forever',
+          cancelLabel: 'Cancel',
+          variant: 'danger',
+        });
+        if (!confirmed) {
           return;
         }
 
+        if (purgingTrashIds.has(trashId)) return;
+        purgingTrashIds.add(trashId);
+
+        const matchingPurgeButtons = Array.from(
+          document.querySelectorAll('[data-purge-trash-id]')
+        ).filter((el) => el.getAttribute('data-purge-trash-id') === trashId) as HTMLButtonElement[];
+        const matchingRestoreButtons = Array.from(
+          document.querySelectorAll('[data-restore-trash-id]')
+        ).filter((el) => el.getAttribute('data-restore-trash-id') === trashId) as HTMLButtonElement[];
+        const originalLabels = new Map<HTMLButtonElement, string>();
+
+        matchingPurgeButtons.forEach((btn) => {
+          originalLabels.set(btn, btn.textContent || '✕ Purge');
+          btn.disabled = true;
+          btn.textContent = 'Purging...';
+        });
+        matchingRestoreButtons.forEach((btn) => {
+          btn.disabled = true;
+        });
+
+        const toastId = `trash-purge-${trashId}`;
+        let shouldRestoreButtons = true;
         try {
-          notify(`Purging "${title}" permanently...`);
+          notify(`Purging "${title}" permanently...`, false, toastId);
           const res = await fetch('/api/delete-trash-entry', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ trashId }),
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (res.ok && data.success) {
-            notify(data.message || `Permanently deleted "${title}".`);
-            closeTrashPreviewModal();
-            loadTrashList();
+            shouldRestoreButtons = false;
+            notify(data.message || `Permanently deleted "${title}".`, false, toastId);
+            document.querySelectorAll('[data-trash-entry]').forEach((el) => {
+              if (el.getAttribute('data-trash-entry') === trashId) el.remove();
+            });
+            if (trashModalPurgeBtn?.getAttribute('data-purge-trash-id') === trashId) {
+              closeTrashPreviewModal();
+            }
+            await loadTrashList();
+          } else if (res.status === 404) {
+            shouldRestoreButtons = false;
+            notify(`Purge error: ${data.error || 'Trash entry not found or already deleted'}`, true, toastId);
+            document.querySelectorAll('[data-trash-entry]').forEach((el) => {
+              if (el.getAttribute('data-trash-entry') === trashId) el.remove();
+            });
+            if (trashModalPurgeBtn?.getAttribute('data-purge-trash-id') === trashId) {
+              closeTrashPreviewModal();
+            }
+            await loadTrashList();
           } else {
-            notify(`Purge error: ${data.error || 'Failed to purge'}`, true);
+            notify(`Purge error: ${data.error || 'Failed to purge'}`, true, toastId);
           }
         } catch (err: any) {
-          notify(`Purge error: ${err.message}`, true);
+          notify(`Purge error: ${err?.message || 'Failed to purge'}`, true, toastId);
+        } finally {
+          purgingTrashIds.delete(trashId);
+          if (shouldRestoreButtons) {
+            matchingPurgeButtons.forEach((btn) => {
+              btn.disabled = false;
+              btn.textContent = originalLabels.get(btn) || '✕ Purge';
+            });
+            matchingRestoreButtons.forEach((btn) => {
+              btn.disabled = false;
+            });
+          }
         }
         return;
       }
-    });
+    }, { signal: settingsSignal });
 
 
     // 5. Global Actions in Settings
@@ -3149,7 +3752,14 @@ const deployTargets = siteConfig.deployTargets || {};
         notify('Packaging repository into ZIP archive...');
         window.location.href = '/api/export-zip';
       } else if (action === 'undo-last-change') {
-        if (!confirm('Undo the most recent git commit using "git revert HEAD"? This creates a revert commit in your repository.')) {
+        const confirmed = await showConfirmDialog({
+          title: 'Undo last commit?',
+          message: 'This runs "git revert HEAD" and creates a new revert commit in your repository.',
+          confirmLabel: 'Undo commit',
+          cancelLabel: 'Cancel',
+          variant: 'warning',
+        });
+        if (!confirmed) {
           return;
         }
         try {
@@ -3276,6 +3886,11 @@ const deployTargets = siteConfig.deployTargets || {};
         const code = document.getElementById('device-flow-user-code')?.textContent?.trim();
         if (code && code !== '--------') {
           navigator.clipboard.writeText(code);
+          const origLabel = target.textContent;
+          target.textContent = 'Copied!';
+          setTimeout(() => {
+            target.textContent = origLabel || 'Copy code';
+          }, 1600);
           notify(`Copied one-time code "${code}" to clipboard!`);
         }
       } else if (action === 'open-device-url') {
@@ -3302,7 +3917,7 @@ const deployTargets = siteConfig.deployTargets || {};
         window.open('https://dash.cloudflare.com/?to=/:account/pages/new', '_blank');
         notify('Opened Cloudflare Pages Dashboard in new tab ↗');
       }
-    });
+    }, { signal: settingsSignal });
 
     // Load Groq API Key from localStorage (with fallback to legacy blogly_groq_api_key)
     const groqKeyInput = document.getElementById('byok-groq-key') as HTMLInputElement | null;
@@ -3368,6 +3983,18 @@ const deployTargets = siteConfig.deployTargets || {};
         deviceFlowInterval = null;
       }
     }
+
+    const deviceFlowModalEl = document.getElementById('device-flow-modal');
+    deviceFlowModalEl?.addEventListener('click', (e) => {
+      if (e.target === deviceFlowModalEl) closeDeviceFlowModal();
+    }, { signal: settingsSignal });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && deviceFlowModalEl && !deviceFlowModalEl.classList.contains('hidden')) {
+        e.preventDefault();
+        closeDeviceFlowModal();
+      }
+    }, { signal: settingsSignal });
 
     function startDeviceFlowPolling(deviceCode: string, intervalSec: number) {
       if (deviceFlowInterval) clearInterval(deviceFlowInterval);
@@ -3456,7 +4083,14 @@ const deployTargets = siteConfig.deployTargets || {};
     }
 
     async function disconnectGitHub() {
-      if (!confirm('Disconnect GitHub? This wipes your locally stored token in .pomegranate/auth.json.')) {
+      const confirmed = await showConfirmDialog({
+        title: 'Disconnect GitHub?',
+        message: 'This removes your locally stored token from .pomegranate/auth.json. You can reconnect anytime.',
+        confirmLabel: 'Disconnect',
+        cancelLabel: 'Cancel',
+        variant: 'warning',
+      });
+      if (!confirmed) {
         return;
       }
       try {
@@ -3599,6 +4233,681 @@ const deployTargets = siteConfig.deployTargets || {};
       } catch {}
     }
 
+    // =========================================================================
+    // Browser-Style Category Tabs & Cross-Tab Dedicated Search
+    // =========================================================================
+    const SETTINGS_CAT_STORAGE_KEY = 'pomegranate_settings_category';
+    const categoryBar = document.getElementById('settings-category-bar');
+    const categoryTablist = document.getElementById('settings-category-tablist');
+    const categoryPillIndicator = document.getElementById('settings-cat-pill-indicator') as HTMLElement | null;
+    const categoryTabButtons = Array.from(
+      settingsRoot.querySelectorAll('[data-settings-cat-tab]')
+    ) as HTMLButtonElement[];
+
+    function syncTabPillIndicator(immediate = false) {
+      if (!categoryPillIndicator) return;
+      const activeBtn = categoryTabButtons.find(
+        (b) => b.getAttribute('data-active') === 'true'
+      );
+      if (!activeBtn || activeBtn.offsetWidth === 0) {
+        categoryPillIndicator.style.opacity = '0';
+        return;
+      }
+
+      if (immediate) {
+        categoryPillIndicator.setAttribute('data-ready', 'false');
+      }
+
+      categoryPillIndicator.style.width = `${activeBtn.offsetWidth}px`;
+      categoryPillIndicator.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
+      categoryPillIndicator.style.opacity = '1';
+
+      if (immediate) {
+        // Commit immediate geometry before re-enabling smooth slide transitions
+        void categoryPillIndicator.offsetWidth;
+        requestAnimationFrame(() => {
+          categoryPillIndicator.setAttribute('data-ready', 'true');
+        });
+      }
+    }
+
+    syncTabPillFn = syncTabPillIndicator;
+    const categoryPanels = Array.from(
+      settingsRoot.querySelectorAll('[data-settings-tab-panel]')
+    ) as HTMLElement[];
+    const settingSections = Array.from(
+      settingsRoot.querySelectorAll('[data-setting-section]')
+    ) as HTMLElement[];
+    const settingPanels = Array.from(
+      settingsRoot.querySelectorAll('[data-setting-panel]')
+    ) as HTMLElement[];
+    const settingItemEls = Array.from(
+      settingsRoot.querySelectorAll('[data-setting-item]')
+    ) as HTMLElement[];
+    const categoryBreadcrumbLabels = Array.from(
+      settingsRoot.querySelectorAll('[data-search-category-label]')
+    ) as HTMLElement[];
+
+    const searchTriggerBtn = document.getElementById('settings-search-trigger') as HTMLButtonElement | null;
+    const searchWrap = document.getElementById('settings-search-wrap');
+    const searchInput = document.getElementById('settings-search-input') as HTMLInputElement | null;
+    const searchClearBtn = document.getElementById('settings-search-clear') as HTMLButtonElement | null;
+    const searchCloseBtn = document.getElementById('settings-search-close') as HTMLButtonElement | null;
+    const searchStatusBar = document.getElementById('settings-search-status');
+    const searchSummaryEl = document.getElementById('settings-search-summary');
+    const searchShowAllBtn = document.getElementById('settings-search-show-all-btn') as HTMLButtonElement | null;
+    const searchBannerClearBtn = document.getElementById('settings-search-banner-clear-btn') as HTMLButtonElement | null;
+    const searchEmptyEl = document.getElementById('settings-search-empty');
+    const searchEmptyQueryEl = document.getElementById('settings-search-empty-query');
+    const searchEmptyClearBtn = document.getElementById('settings-search-empty-clear-btn') as HTMLButtonElement | null;
+
+    const searchEntryMap = new Map<string, HTMLElement>();
+    const searchEntries: SettingsSearchEntry[] = settingItemEls
+      .map((el) => {
+        const id = el.getAttribute('data-setting-item') || '';
+        const cat = el.getAttribute('data-setting-category');
+        if (!id || !isValidSettingsCategory(cat)) return null;
+        searchEntryMap.set(id, el);
+        const title = el.getAttribute('data-search-title') || '';
+        const keywords = (el.getAttribute('data-search-keywords') || '')
+          .split(/\s+/)
+          .filter(Boolean);
+        const description = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        return { id, category: cat, title, description, keywords };
+      })
+      .filter((entry): entry is SettingsSearchEntry => entry !== null);
+
+    let activeSettingsCategory: SettingsCategoryId = 'profile';
+    let searchFilterCategory: SettingsCategoryId | null = null;
+    let currentSearchQuery = '';
+
+    function isAnySettingsModalOpen(): boolean {
+      const overlayIds = ['device-flow-modal', 'delete-terminal-modal', 'trash-preview-modal'];
+      if (overlayIds.some((id) => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+      })) {
+        return true;
+      }
+      const sectionDialog = document.getElementById('section-disable-confirm-modal') as HTMLDialogElement | null;
+      return Boolean(sectionDialog?.open);
+    }
+
+    function isSettingsOuterTabVisible(): boolean {
+      const outer = document.getElementById('tab-content-settings');
+      return Boolean(outer && !outer.classList.contains('hidden'));
+    }
+
+    function applyNormalCategoryView(catId: SettingsCategoryId) {
+      activeSettingsCategory = catId;
+      try {
+        localStorage.setItem(SETTINGS_CAT_STORAGE_KEY, catId);
+      } catch {}
+
+      categoryTabButtons.forEach((btn) => {
+        const id = btn.getAttribute('data-settings-cat-tab');
+        const isActive = id === catId;
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        btn.setAttribute('tabindex', isActive ? '0' : '-1');
+        btn.setAttribute('data-active', isActive ? 'true' : 'false');
+        btn.removeAttribute('data-dimmed');
+        btn.removeAttribute('data-search-filter');
+
+        const badge = btn.querySelector('[data-tab-match-count]');
+        badge?.classList.add('hidden');
+      });
+
+      categoryPanels.forEach((panel) => {
+        const id = panel.getAttribute('data-settings-tab-panel');
+        panel.classList.toggle('hidden', id !== catId);
+      });
+
+      settingSections.forEach((sec) => sec.classList.remove('hidden'));
+      settingPanels.forEach((pnl) => pnl.classList.remove('hidden'));
+      settingItemEls.forEach((item) => {
+        item.classList.remove('hidden');
+        item.removeAttribute('data-search-matched');
+      });
+      categoryBreadcrumbLabels.forEach((lbl) => lbl.classList.add('hidden'));
+
+      searchStatusBar?.classList.add('hidden');
+      searchShowAllBtn?.classList.add('hidden');
+      searchEmptyEl?.classList.add('hidden');
+
+      syncTabPillIndicator(false);
+    }
+
+    function applySearchFilter(rawQuery: string) {
+      currentSearchQuery = rawQuery;
+      const terms = tokenizeQuery(rawQuery);
+      searchClearBtn?.classList.toggle('hidden', rawQuery.length === 0);
+
+      if (terms.length === 0) {
+        searchFilterCategory = null;
+        applyNormalCategoryView(activeSettingsCategory);
+        return;
+      }
+
+      const matchedIds = new Set<string>();
+      for (const entry of searchEntries) {
+        const result = matchSettingEntry(entry, terms);
+        if (result.matched) {
+          matchedIds.add(entry.id);
+        }
+      }
+
+      const counts = computeCategoryCounts(searchEntries, matchedIds);
+      const totalMatches = matchedIds.size;
+      const activeCatsWithMatches = SETTINGS_CATEGORIES.filter((c) => counts[c.id] > 0).length;
+
+      // Reset filter if user's narrowed category has 0 matches under updated query
+      if (searchFilterCategory && counts[searchFilterCategory] === 0) {
+        searchFilterCategory = null;
+      }
+
+      // Show match badges and dim 0-match tabs
+      categoryTabButtons.forEach((btn) => {
+        const id = btn.getAttribute('data-settings-cat-tab');
+        if (!isValidSettingsCategory(id)) return;
+        const count = counts[id];
+        const isFilteredTab = searchFilterCategory === id;
+        btn.setAttribute('data-active', isFilteredTab ? 'true' : 'false');
+        btn.setAttribute('aria-selected', isFilteredTab ? 'true' : 'false');
+        btn.setAttribute('data-dimmed', count === 0 ? 'true' : 'false');
+        btn.setAttribute('data-search-filter', isFilteredTab ? 'true' : 'false');
+
+        const badge = btn.querySelector('[data-tab-match-count]');
+        if (badge) {
+          badge.textContent = String(count);
+          badge.classList.remove('hidden');
+        }
+      });
+
+      // First hide all items, then reveal matched items and any ancestor/descendant items
+      const visibleItems = new Set<HTMLElement>();
+      settingItemEls.forEach((el) => {
+        el.classList.add('hidden');
+        el.removeAttribute('data-search-matched');
+      });
+
+      for (const id of matchedIds) {
+        const el = searchEntryMap.get(id);
+        if (!el) continue;
+        const cat = el.getAttribute('data-setting-category');
+        if (searchFilterCategory && cat !== searchFilterCategory) continue;
+
+        el.setAttribute('data-search-matched', 'true');
+        visibleItems.add(el);
+
+        // Reveal nested descendant setting items inside a matched parent card
+        el.querySelectorAll('[data-setting-item]').forEach((child) => {
+          visibleItems.add(child as HTMLElement);
+        });
+
+        // Reveal ancestor setting items so nested matches stay visible
+        let parent = el.parentElement?.closest('[data-setting-item]') as HTMLElement | null;
+        while (parent) {
+          visibleItems.add(parent);
+          parent = parent.parentElement?.closest('[data-setting-item]') as HTMLElement | null;
+        }
+      }
+
+      visibleItems.forEach((el) => el.classList.remove('hidden'));
+
+      // Collapse empty panels, sections, and category tab panels
+      settingPanels.forEach((pnl) => {
+        const hasVisible = Array.from(pnl.querySelectorAll('[data-setting-item]')).some(
+          (item) => visibleItems.has(item as HTMLElement)
+        );
+        const selfVisible = pnl.hasAttribute('data-setting-item') && visibleItems.has(pnl);
+        pnl.classList.toggle('hidden', !hasVisible && !selfVisible);
+      });
+
+      settingSections.forEach((sec) => {
+        const hasVisible = Array.from(sec.querySelectorAll('[data-setting-item]')).some(
+          (item) => visibleItems.has(item as HTMLElement)
+        );
+        sec.classList.toggle('hidden', !hasVisible);
+      });
+
+      categoryPanels.forEach((catPanel) => {
+        const id = catPanel.getAttribute('data-settings-tab-panel');
+        if (searchFilterCategory && id !== searchFilterCategory) {
+          catPanel.classList.add('hidden');
+          return;
+        }
+        const hasVisible = Array.from(catPanel.querySelectorAll('[data-setting-item]')).some(
+          (item) => visibleItems.has(item as HTMLElement)
+        );
+        catPanel.classList.toggle('hidden', !hasVisible);
+      });
+
+      categoryBreadcrumbLabels.forEach((lbl) => {
+        const sec = lbl.closest('[data-setting-section]');
+        lbl.classList.toggle('hidden', Boolean(sec?.classList.contains('hidden')));
+      });
+
+      if (totalMatches === 0) {
+        searchStatusBar?.classList.add('hidden');
+        searchEmptyEl?.classList.remove('hidden');
+        if (searchEmptyQueryEl) {
+          searchEmptyQueryEl.textContent = rawQuery.trim();
+        }
+      } else {
+        searchEmptyEl?.classList.add('hidden');
+        searchStatusBar?.classList.remove('hidden');
+        if (searchSummaryEl) {
+          const displayedCount = searchFilterCategory
+            ? counts[searchFilterCategory]
+            : totalMatches;
+          const catMeta = searchFilterCategory
+            ? SETTINGS_CATEGORIES.find((c) => c.id === searchFilterCategory)
+            : null;
+          const noun = displayedCount === 1 ? 'setting' : 'settings';
+          if (catMeta) {
+            searchSummaryEl.textContent = `Showing ${displayedCount} matching ${noun} for "${rawQuery.trim()}" in ${catMeta.label}`;
+          } else {
+            const catNoun = activeCatsWithMatches === 1 ? 'category' : 'categories';
+            searchSummaryEl.textContent = `Showing ${displayedCount} matching ${noun} for "${rawQuery.trim()}" across ${activeCatsWithMatches} ${catNoun}`;
+          }
+        }
+        searchShowAllBtn?.classList.toggle('hidden', !searchFilterCategory);
+      }
+
+      syncTabPillIndicator(false);
+    }
+
+    function openSettingsSearch() {
+      categoryBar?.setAttribute('data-search-open', 'true');
+      searchTriggerBtn?.classList.add('hidden');
+      searchTriggerBtn?.setAttribute('aria-expanded', 'true');
+      searchWrap?.classList.remove('hidden');
+      requestAnimationFrame(() => searchInput?.focus());
+    }
+
+    function clearAndCloseSettingsSearch(restoreFocus = false) {
+      currentSearchQuery = '';
+      searchFilterCategory = null;
+      if (searchInput) searchInput.value = '';
+      searchClearBtn?.classList.add('hidden');
+      categoryBar?.removeAttribute('data-search-open');
+      searchWrap?.classList.add('hidden');
+      searchTriggerBtn?.classList.remove('hidden');
+      searchTriggerBtn?.setAttribute('aria-expanded', 'false');
+      applyNormalCategoryView(activeSettingsCategory);
+      if (restoreFocus) {
+        searchTriggerBtn?.focus();
+      }
+    }
+
+    categoryTabButtons.forEach((btn, idx) => {
+      btn.addEventListener('click', () => {
+        const catId = btn.getAttribute('data-settings-cat-tab');
+        if (!isValidSettingsCategory(catId)) return;
+
+        if (tokenizeQuery(currentSearchQuery).length > 0) {
+          // While searching: clicking a tab with matches narrows results to that category
+          searchFilterCategory = searchFilterCategory === catId ? null : catId;
+          applySearchFilter(currentSearchQuery);
+          return;
+        }
+
+        applyNormalCategoryView(catId);
+      }, { signal: settingsSignal });
+
+      btn.addEventListener('keydown', (e) => {
+        if (categoryTabButtons.length === 0) return;
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % categoryTabButtons.length;
+        else if (e.key === 'ArrowLeft')
+          nextIdx = (idx - 1 + categoryTabButtons.length) % categoryTabButtons.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = categoryTabButtons.length - 1;
+
+        if (nextIdx !== -1) {
+          e.preventDefault();
+          const nextBtn = categoryTabButtons[nextIdx];
+          const nextCat = nextBtn.getAttribute('data-settings-cat-tab');
+          nextBtn.focus();
+          if (isValidSettingsCategory(nextCat) && tokenizeQuery(currentSearchQuery).length === 0) {
+            applyNormalCategoryView(nextCat);
+          }
+        }
+      }, { signal: settingsSignal });
+    });
+
+    searchTriggerBtn?.addEventListener('click', openSettingsSearch, { signal: settingsSignal });
+    searchInput?.addEventListener(
+      'input',
+      () => applySearchFilter(searchInput.value),
+      { signal: settingsSignal }
+    );
+    searchClearBtn?.addEventListener(
+      'click',
+      () => {
+        if (searchInput) {
+          searchInput.value = '';
+          searchInput.focus();
+        }
+        searchFilterCategory = null;
+        applySearchFilter('');
+      },
+      { signal: settingsSignal }
+    );
+    searchCloseBtn?.addEventListener(
+      'click',
+      () => clearAndCloseSettingsSearch(true),
+      { signal: settingsSignal }
+    );
+    searchShowAllBtn?.addEventListener(
+      'click',
+      () => {
+        searchFilterCategory = null;
+        applySearchFilter(currentSearchQuery);
+      },
+      { signal: settingsSignal }
+    );
+    searchBannerClearBtn?.addEventListener(
+      'click',
+      () => clearAndCloseSettingsSearch(true),
+      { signal: settingsSignal }
+    );
+    searchEmptyClearBtn?.addEventListener(
+      'click',
+      () => clearAndCloseSettingsSearch(true),
+      { signal: settingsSignal }
+    );
+
+    settingsRoot.querySelectorAll('[data-search-suggestion]').forEach((chip) => {
+      chip.addEventListener(
+        'click',
+        () => {
+          const term = chip.getAttribute('data-search-suggestion') || '';
+          if (searchInput) {
+            searchInput.value = term;
+            searchInput.focus();
+          }
+          searchFilterCategory = null;
+          applySearchFilter(term);
+        },
+        { signal: settingsSignal }
+      );
+    });
+
+    // =========================================================================
+    // Floating Dock Click-to-Jump Unsaved Summary Popover
+    // =========================================================================
+    const dockStatusWrapper = document.getElementById('dock-status-wrapper');
+    const dockUnsavedTrigger = document.getElementById('dock-unsaved-trigger') as HTMLButtonElement | null;
+    const dockUnsavedPopover = document.getElementById('dock-unsaved-popover');
+    const dockUnsavedChevron = document.getElementById('dock-unsaved-chevron');
+    const dockUnsavedList = document.getElementById('dock-unsaved-list');
+    const dockUnsavedPopoverCount = document.getElementById('dock-unsaved-popover-count');
+    let jumpHighlightTimer: ReturnType<typeof setTimeout> | null = null;
+    let activeJumpHighlightEl: HTMLElement | null = null;
+
+    function isUnsavedPopoverOpen(): boolean {
+      return Boolean(dockUnsavedPopover && !dockUnsavedPopover.classList.contains('hidden'));
+    }
+
+    function closeUnsavedPopover(restoreFocus = false) {
+      if (!dockUnsavedPopover || dockUnsavedPopover.classList.contains('hidden')) return;
+      dockUnsavedPopover.classList.add('hidden');
+      dockUnsavedTrigger?.setAttribute('aria-expanded', 'false');
+      dockUnsavedChevron?.classList.remove('rotate-180');
+      if (restoreFocus && dockUnsavedTrigger && !dockUnsavedTrigger.disabled) {
+        dockUnsavedTrigger.focus();
+      }
+    }
+
+    function jumpToDirtyTarget(category: SettingsCategoryId, targetId?: string) {
+      closeUnsavedPopover(false);
+
+      // Exit search mode so target tab & element are guaranteed visible
+      if (
+        categoryBar?.getAttribute('data-search-open') === 'true' ||
+        tokenizeQuery(currentSearchQuery).length > 0
+      ) {
+        clearAndCloseSettingsSearch(false);
+      }
+
+      applyNormalCategoryView(category);
+
+      if (!targetId) {
+        const panel = document.getElementById(`settings-cat-panel-${category}`);
+        panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      const rawTarget = document.getElementById(targetId) as HTMLElement | null;
+      if (!rawTarget) return;
+
+      // For screen-reader-only toggle checkboxes, scroll & highlight the visible wrapper
+      const settingItem = rawTarget.closest('[data-setting-item]') as HTMLElement | null;
+      const scrollEl =
+        settingItem ||
+        (rawTarget.classList.contains('sr-only') ? rawTarget.closest('label') || rawTarget : rawTarget);
+
+      requestAnimationFrame(() => {
+        scrollEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        try {
+          rawTarget.focus({ preventScroll: true });
+        } catch {}
+
+        if (activeJumpHighlightEl) {
+          activeJumpHighlightEl.removeAttribute('data-dirty-jump-highlight');
+        }
+        if (jumpHighlightTimer) {
+          clearTimeout(jumpHighlightTimer);
+        }
+        scrollEl.setAttribute('data-dirty-jump-highlight', 'true');
+        activeJumpHighlightEl = scrollEl;
+        jumpHighlightTimer = setTimeout(() => {
+          scrollEl.removeAttribute('data-dirty-jump-highlight');
+          if (activeJumpHighlightEl === scrollEl) {
+            activeJumpHighlightEl = null;
+          }
+        }, 1600);
+      });
+    }
+
+    function renderUnsavedPopoverList(summaries: SettingsDirtyCategorySummary[]) {
+      if (!dockUnsavedList) return;
+      dockUnsavedList.replaceChildren();
+
+      const totalFields = summaries.reduce((acc, s) => acc + s.fields.length, 0);
+      if (dockUnsavedPopoverCount) {
+        const fieldNoun = totalFields === 1 ? 'field' : 'fields';
+        const tabNoun = summaries.length === 1 ? 'tab' : 'tabs';
+        dockUnsavedPopoverCount.textContent = `${totalFields} ${fieldNoun} · ${summaries.length} ${tabNoun}`;
+      }
+
+      if (summaries.length === 0) {
+        closeUnsavedPopover(false);
+        return;
+      }
+
+      summaries.forEach((summary) => {
+        const group = document.createElement('div');
+        group.className = 'rounded-lg border border-read-border/70 bg-read-bg-base/60 overflow-hidden';
+
+        const headerBtn = document.createElement('button');
+        headerBtn.type = 'button';
+        headerBtn.setAttribute('role', 'menuitem');
+        headerBtn.className =
+          'w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left text-[11px] font-bold text-read-text-primary hover:bg-read-bg-surface-raised cursor-pointer transition-colors border-b border-read-border/50';
+        headerBtn.addEventListener('click', () => {
+          jumpToDirtyTarget(summary.category, summary.fields[0]?.targetId);
+        });
+
+        const headerTitle = document.createElement('span');
+        headerTitle.className = 'inline-flex items-center gap-1.5';
+        const amberDot = document.createElement('span');
+        amberDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0';
+        const labelSpan = document.createElement('span');
+        labelSpan.textContent = summary.label;
+        headerTitle.appendChild(amberDot);
+        headerTitle.appendChild(labelSpan);
+
+        const countSpan = document.createElement('span');
+        countSpan.className = 'text-[10px] font-semibold text-read-text-tertiary';
+        countSpan.textContent = `${summary.fields.length} →`;
+
+        headerBtn.appendChild(headerTitle);
+        headerBtn.appendChild(countSpan);
+        group.appendChild(headerBtn);
+
+        const fieldsList = document.createElement('div');
+        fieldsList.className = 'py-1';
+        summary.fields.forEach((field) => {
+          const itemBtn = document.createElement('button');
+          itemBtn.type = 'button';
+          itemBtn.setAttribute('role', 'menuitem');
+          itemBtn.setAttribute('data-jump-category', field.category);
+          itemBtn.setAttribute('data-jump-target', field.targetId);
+          itemBtn.className =
+            'w-full px-3 py-1.5 flex items-center justify-between gap-2 text-left text-[11px] text-read-text-secondary hover:text-read-accent hover:bg-read-bg-surface-raised/60 cursor-pointer transition-colors';
+
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'truncate';
+          nameSpan.textContent = field.fieldLabel;
+
+          const arrowSpan = document.createElement('span');
+          arrowSpan.className = 'text-[10px] text-read-text-tertiary shrink-0';
+          arrowSpan.textContent = 'Jump';
+
+          itemBtn.appendChild(nameSpan);
+          itemBtn.appendChild(arrowSpan);
+          itemBtn.addEventListener('click', () => {
+            jumpToDirtyTarget(field.category, field.targetId);
+          });
+          fieldsList.appendChild(itemBtn);
+        });
+
+        group.appendChild(fieldsList);
+        dockUnsavedList.appendChild(group);
+      });
+    }
+
+    syncUnsavedPopoverUi = renderUnsavedPopoverList;
+
+    dockUnsavedTrigger?.addEventListener(
+      'click',
+      () => {
+        if (dockUnsavedTrigger.disabled || currentDirtySummaries.length === 0) return;
+        const willOpen = !isUnsavedPopoverOpen();
+        if (willOpen) {
+          renderUnsavedPopoverList(currentDirtySummaries);
+          dockUnsavedPopover?.classList.remove('hidden');
+          dockUnsavedTrigger.setAttribute('aria-expanded', 'true');
+          dockUnsavedChevron?.classList.add('rotate-180');
+        } else {
+          closeUnsavedPopover(false);
+        }
+      },
+      { signal: settingsSignal }
+    );
+
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (!isUnsavedPopoverOpen()) return;
+        if (dockStatusWrapper && !dockStatusWrapper.contains(e.target as Node)) {
+          closeUnsavedPopover(false);
+        }
+      },
+      { signal: settingsSignal }
+    );
+
+    window.addEventListener(
+      'pomegranate:tab-switched',
+      (e: any) => {
+        if (e.detail?.tabId !== 'settings') {
+          closeUnsavedPopover(false);
+        } else {
+          requestAnimationFrame(() => syncTabPillIndicator(true));
+        }
+      },
+      { signal: settingsSignal }
+    );
+
+    window.addEventListener(
+      'resize',
+      () => syncTabPillIndicator(true),
+      { signal: settingsSignal }
+    );
+
+    if (typeof ResizeObserver !== 'undefined' && categoryTablist) {
+      const tablistResizeObserver = new ResizeObserver(() => {
+        syncTabPillIndicator(true);
+      });
+      tablistResizeObserver.observe(categoryTablist);
+      settingsSignal.addEventListener('abort', () => {
+        tablistResizeObserver.disconnect();
+      });
+    }
+
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!settingsSignal.aborted) {
+          syncTabPillIndicator(true);
+        }
+      });
+    }
+
+    settingsSignal.addEventListener('abort', () => {
+      if (jumpHighlightTimer) clearTimeout(jumpHighlightTimer);
+    });
+
+    // Dedicated Alt+F shortcut (avoids bare "/" collision with global post CommandPalette)
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (!isSettingsOuterTabVisible()) return;
+
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'f') {
+          if (isAnySettingsModalOpen()) return;
+          e.preventDefault();
+          closeUnsavedPopover(false);
+          openSettingsSearch();
+          return;
+        }
+
+        if (e.key === 'Escape') {
+          if (isAnySettingsModalOpen()) return;
+          if (isUnsavedPopoverOpen()) {
+            e.preventDefault();
+            closeUnsavedPopover(true);
+            return;
+          }
+          if (categoryBar?.getAttribute('data-search-open') === 'true') {
+            e.preventDefault();
+            clearAndCloseSettingsSearch(true);
+          }
+        }
+      },
+      { signal: settingsSignal }
+    );
+
+    // Restore initial category from ?section=<id> or localStorage
+    const urlSection = new URLSearchParams(window.location.search).get('section');
+    let initialSettingsCategory: SettingsCategoryId = 'profile';
+    try {
+      const savedCategory = localStorage.getItem(SETTINGS_CAT_STORAGE_KEY);
+      if (isValidSettingsCategory(urlSection)) {
+        initialSettingsCategory = urlSection;
+      } else if (isValidSettingsCategory(savedCategory)) {
+        initialSettingsCategory = savedCategory;
+      }
+    } catch {
+      if (isValidSettingsCategory(urlSection)) {
+        initialSettingsCategory = urlSection;
+      }
+    }
+    applyNormalCategoryView(initialSettingsCategory);
+    syncTabPillIndicator(true);
+
+    // Check auth and deploy status
     checkAuthStatus();
     checkDeployStatus();
   }
@@ -3610,3 +4919,47 @@ const deployTargets = siteConfig.deployTargets || {};
   }
   document.addEventListener('astro:page-load', initSettingsTab);
 </script>
+
+<style>
+  #dock-unsaved-popover.hidden,
+  #dock-unsaved-chevron.hidden {
+    display: none !important;
+  }
+
+  /* Match popover positioning safely on mobile centered docks */
+  @media (max-width: 639px) {
+    .dock-unsaved-popover {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+  }
+
+  @keyframes dirty-jump-pulse {
+    0% {
+      outline: 2px solid #f59e0b;
+      outline-offset: 4px;
+    }
+    55% {
+      outline: 2px solid var(--read-accent);
+      outline-offset: 6px;
+    }
+    100% {
+      outline: 2px solid transparent;
+      outline-offset: 4px;
+    }
+  }
+
+  :global([data-dirty-jump-highlight='true']) {
+    border-radius: 0.5rem;
+    animation: dirty-jump-pulse 1.6s ease-out forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global([data-dirty-jump-highlight='true']) {
+      outline: 2px solid #f59e0b;
+      outline-offset: 4px;
+      animation: none;
+    }
+  }
+</style>
