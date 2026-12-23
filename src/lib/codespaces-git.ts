@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { exec as execCb } from 'node:child_process';
+import { exec as execCb, execFile as execFileCb } from 'node:child_process';
 
 const execAsync = promisify(execCb);
+const execFileAsync = promisify(execFileCb);
 
 export const UPSTREAM_REPO = 'harishkannanjs/Pomegranate';
 export const FALLBACK_RESUME_URL = 'https://github.com/codespaces';
@@ -500,9 +501,9 @@ async function refExists(
  * callers MUST re-read `git remote -v`.
  */
 export const defaultPtyConnectCommit: PtyConnectCommitFn = async (cwd: string) => {
-  const cmd = `bash -c 'script -qc '\''git commit --allow-empty -m "${DEFAULT_CONNECT_MESSAGE}"'\'' /dev/null <<< "y"'`;
+  const innerCmd = `script -qc 'git commit --allow-empty -m "${DEFAULT_CONNECT_MESSAGE}"' /dev/null <<< "y"`;
   try {
-    const { stdout, stderr } = await execAsync(cmd, {
+    const { stdout, stderr } = await execFileAsync('bash', ['-c', innerCmd], {
       cwd,
       timeout: 120000,
       maxBuffer: 10 * 1024 * 1024,
