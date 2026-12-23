@@ -21,7 +21,8 @@ describe('Blog Post Smoke Test', () => {
     };
     const targetPost =
       posts.find(
-        (p) => p.id.includes('welcome-to-pomegranate-editor') || p.id.includes('welcome-to-glyph')
+        (p) =>
+          p.id.includes('welcome-to-pomegranate-editor') || p.id.includes('welcome-to-pomegranate')
       ) ||
       posts[0] ||
       (mockPost as any);
@@ -43,12 +44,12 @@ describe('Blog Post Smoke Test', () => {
         headings: headings || [],
       },
       slots: {
-        default: '<p>Welcome to glyph.sh content body</p>',
+        default: '<p>Welcome to Pomegranate content body</p>',
       },
     });
 
     expect(result).toBeDefined();
     expect(result).toContain(targetPost.data.title);
-    expect(result).toContain('Welcome to glyph.sh content body');
+    expect(result).toContain('Welcome to Pomegranate content body');
   });
 });

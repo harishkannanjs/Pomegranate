@@ -9,6 +9,7 @@ import {
   getGitRemotes,
   parseGitHubRemote,
   readPomegranateState,
+  resolveBlogsOnlyConflicts,
   sanitizeGitOutput,
   sharedGitMutex,
   type ExecFn,
@@ -311,29 +312,37 @@ export async function applyUpstreamUpdate(options?: {
       };
     }
 
-    // Attempt clean merge
+    // Attempt clean merge (auto-resolve conflicts strictly inside Blogs/ in favour of user)
+    let autoResolvedBlogs = false;
+    let autoResolvedFiles: string[] = [];
     try {
       await execFn('git merge --no-edit FETCH_HEAD', { cwd });
     } catch (mergeErr: any) {
       const conflictingFiles = await getConflictingFiles(cwd, execFn);
-      try {
-        await execFn('git merge --abort', { cwd });
-      } catch {}
-      const details = sanitizeGitOutput(
-        String(mergeErr?.stderr ?? mergeErr?.stdout ?? mergeErr?.message ?? '').trim()
-      );
-      return {
-        success: false,
-        conflict: true,
-        conflictingFiles,
-        syncForkUrl,
-        message:
-          conflictingFiles.length > 0
-            ? `This update could not be merged automatically because these files changed: ${conflictingFiles.join(', ')}.`
-            : 'This update could not be merged automatically. Nothing was changed in your repo.',
-        action: 'Use "Sync fork" on GitHub to review and finish updating.',
-        details,
-      };
+      const blogsResolved = await resolveBlogsOnlyConflicts(cwd, conflictingFiles, execFn);
+      if (blogsResolved.resolved) {
+        autoResolvedBlogs = true;
+        autoResolvedFiles = blogsResolved.resolvedFiles;
+      } else {
+        try {
+          await execFn('git merge --abort', { cwd });
+        } catch {}
+        const details = sanitizeGitOutput(
+          String(mergeErr?.stderr ?? mergeErr?.stdout ?? mergeErr?.message ?? '').trim()
+        );
+        return {
+          success: false,
+          conflict: true,
+          conflictingFiles,
+          syncForkUrl,
+          message:
+            conflictingFiles.length > 0
+              ? `This update could not be merged automatically because these files changed: ${conflictingFiles.join(', ')}.`
+              : 'This update could not be merged automatically. Nothing was changed in your repo.',
+          action: 'Use "Sync fork" on GitHub to review and finish updating.',
+          details,
+        };
+      }
     }
 
     // Detect changed files to decide whether deps install or container rebuild is needed
@@ -379,7 +388,9 @@ export async function applyUpstreamUpdate(options?: {
       syncForkUrl,
       message: rebuildNeeded
         ? 'Update merged! Rebuild the Codespace to finish updating.'
-        : 'Update merged successfully! Ready to push to your GitHub copy.',
+        : autoResolvedBlogs
+          ? `Update merged successfully! Kept your version of: ${autoResolvedFiles.join(', ')}.`
+          : 'Update merged successfully! Ready to push to your GitHub copy.',
       action: rebuildNeeded
         ? 'Open Command Palette → "Codespaces: Rebuild Container".'
         : undefined,

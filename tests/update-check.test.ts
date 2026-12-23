@@ -170,6 +170,127 @@ describe('update-check', { timeout: 60000 }, () => {
     expect(res.dirty).toBe(true);
   });
 
+  it('auto-resolves Blogs-only content conflict in favour of user (a)', async () => {
+    const root = makeTempDir('pm-upd-blogs-edit-');
+    const upstream = path.join(root, 'upstream');
+    const user = path.join(root, 'user');
+
+    fs.mkdirSync(path.join(upstream, 'Blogs', 'standalone'), { recursive: true });
+    git('init -b master', upstream);
+    configureUser(upstream);
+    const sampleRel = 'Blogs/standalone/welcome-to-pomegranate.md';
+    fs.writeFileSync(path.join(upstream, sampleRel), 'original sample\n', 'utf-8');
+    git('add -A', upstream);
+    git('commit -m "initial"', upstream);
+
+    git(`clone "${upstream}" "${user}"`, root);
+    configureUser(user);
+
+    // Upstream updates the sample post
+    fs.writeFileSync(path.join(upstream, sampleRel), 'upstream edited sample\n', 'utf-8');
+    git('add -A', upstream);
+    git('commit -m "upstream sample tweak"', upstream);
+
+    // User edits the same sample post
+    fs.writeFileSync(path.join(user, sampleRel), 'user custom sample\n', 'utf-8');
+    git('add -A', user);
+    git('commit -m "user edited sample"', user);
+
+    const res = await applyUpstreamUpdate({
+      cwd: user,
+      upstreamUrl: upstream,
+      upstreamBranch: 'master',
+      skipMutex: true,
+    });
+    expect(res.success).toBe(true);
+    expect(fs.readFileSync(path.join(user, sampleRel), 'utf-8').replace(/\r\n/g, '\n')).toBe(
+      'user custom sample\n'
+    );
+    expect(git('status --porcelain', user)).toBe('');
+    expect(fs.existsSync(path.join(user, '.git', 'MERGE_HEAD'))).toBe(false);
+  });
+
+  it('keeps deleted Blogs sample post deleted when upstream edits it (b)', async () => {
+    const root = makeTempDir('pm-upd-blogs-del-');
+    const upstream = path.join(root, 'upstream');
+    const user = path.join(root, 'user');
+
+    fs.mkdirSync(path.join(upstream, 'Blogs', 'standalone'), { recursive: true });
+    git('init -b master', upstream);
+    configureUser(upstream);
+    const sampleRel = 'Blogs/standalone/welcome-to-pomegranate.md';
+    fs.writeFileSync(path.join(upstream, sampleRel), 'original sample\n', 'utf-8');
+    git('add -A', upstream);
+    git('commit -m "initial"', upstream);
+
+    git(`clone "${upstream}" "${user}"`, root);
+    configureUser(user);
+
+    // Upstream modifies the sample post
+    fs.writeFileSync(path.join(upstream, sampleRel), 'upstream edited sample\n', 'utf-8');
+    git('add -A', upstream);
+    git('commit -m "upstream sample tweak"', upstream);
+
+    // User deletes the sample post
+    fs.unlinkSync(path.join(user, sampleRel));
+    git('add -A', user);
+    git('commit -m "user deleted sample"', user);
+
+    const res = await applyUpstreamUpdate({
+      cwd: user,
+      upstreamUrl: upstream,
+      upstreamBranch: 'master',
+      skipMutex: true,
+    });
+    expect(res.success).toBe(true);
+    expect(fs.existsSync(path.join(user, sampleRel))).toBe(false);
+    expect(git('status --porcelain', user)).toBe('');
+    expect(fs.existsSync(path.join(user, '.git', 'MERGE_HEAD'))).toBe(false);
+  });
+
+  it('aborts cleanly on mixed conflict (one Blogs path + one src path) (c)', async () => {
+    const root = makeTempDir('pm-upd-blogs-mixed-');
+    const upstream = path.join(root, 'upstream');
+    const user = path.join(root, 'user');
+
+    fs.mkdirSync(path.join(upstream, 'Blogs', 'standalone'), { recursive: true });
+    fs.mkdirSync(path.join(upstream, 'src'), { recursive: true });
+    git('init -b master', upstream);
+    configureUser(upstream);
+    const sampleRel = 'Blogs/standalone/welcome-to-pomegranate.md';
+    const srcRel = 'src/app.ts';
+    fs.writeFileSync(path.join(upstream, sampleRel), 'original sample\n', 'utf-8');
+    fs.writeFileSync(path.join(upstream, srcRel), 'export const v = 1;\n', 'utf-8');
+    git('add -A', upstream);
+    git('commit -m "initial"', upstream);
+
+    git(`clone "${upstream}" "${user}"`, root);
+    configureUser(user);
+
+    fs.writeFileSync(path.join(upstream, sampleRel), 'upstream sample\n', 'utf-8');
+    fs.writeFileSync(path.join(upstream, srcRel), 'export const v = 2;\n', 'utf-8');
+    git('add -A', upstream);
+    git('commit -m "upstream edits"', upstream);
+
+    fs.writeFileSync(path.join(user, sampleRel), 'user sample\n', 'utf-8');
+    fs.writeFileSync(path.join(user, srcRel), 'export const v = 99;\n', 'utf-8');
+    git('add -A', user);
+    git('commit -m "user edits"', user);
+
+    const res = await applyUpstreamUpdate({
+      cwd: user,
+      upstreamUrl: upstream,
+      upstreamBranch: 'master',
+      skipMutex: true,
+    });
+    expect(res.success).toBe(false);
+    expect(res.conflict).toBe(true);
+    expect(res.conflictingFiles).toContain(sampleRel);
+    expect(res.conflictingFiles).toContain(srcRel);
+    expect(git('status --porcelain', user)).toBe('');
+    expect(fs.existsSync(path.join(user, '.git', 'MERGE_HEAD'))).toBe(false);
+  });
+
   it('aborts cleanly on upstream merge conflict and leaves git status clean', async () => {
     const root = makeTempDir('pm-upd-conflict-');
     const upstream = path.join(root, 'upstream');

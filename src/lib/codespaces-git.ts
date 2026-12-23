@@ -480,6 +480,71 @@ export async function getConflictingFiles(
   }
 }
 
+/**
+ * If a merge conflict involves ONLY paths under `Blogs/`, resolves every conflicting
+ * path in favour of the user (`--ours` for content conflicts; keep deleted if the
+ * user deleted it; keep modified if upstream deleted it) and completes the merge commit.
+ * Returns `{ resolved: false }` immediately if any conflicting path is outside `Blogs/`.
+ */
+export async function resolveBlogsOnlyConflicts(
+  cwd: string = process.cwd(),
+  conflictingFiles: string[],
+  execFn: ExecFn = defaultExec
+): Promise<{ resolved: boolean; resolvedFiles: string[]; details?: string }> {
+  const normalized = conflictingFiles.map((f) => f.replace(/\\/g, '/').trim()).filter(Boolean);
+  if (normalized.length === 0) {
+    return { resolved: false, resolvedFiles: [] };
+  }
+  if (!normalized.every((f) => f.startsWith('Blogs/'))) {
+    return { resolved: false, resolvedFiles: [] };
+  }
+
+  try {
+    const { stdout: statusOut } = await execFn('git status --porcelain', { cwd });
+    const statusMap = new Map<string, string>();
+    for (const line of statusOut.split(/\r?\n/)) {
+      if (line.length < 4) continue;
+      const xy = line.slice(0, 2);
+      const rawPath = line.slice(3).trim().replace(/^"|"$/g, '').replace(/\\/g, '/');
+      statusMap.set(rawPath, xy);
+    }
+
+    for (const file of normalized) {
+      const xy = statusMap.get(file) || 'UU';
+      const quoted = JSON.stringify(file);
+      if (xy === 'DU' || xy === 'DD' || xy === 'UA') {
+        // User deleted it (or upstream added something user didn't have) -> keep deleted
+        await execFn(`git rm -f -- ${quoted}`, { cwd });
+      } else if (xy === 'UD' || xy === 'AU') {
+        // User modified/added it, upstream deleted it -> keep user's version
+        await execFn(`git add -- ${quoted}`, { cwd });
+      } else {
+        // UU / AA content conflict -> keep user's side (--ours)
+        await execFn(`git checkout --ours -- ${quoted}`, { cwd });
+        await execFn(`git add -- ${quoted}`, { cwd });
+      }
+    }
+
+    const remaining = await getConflictingFiles(cwd, execFn);
+    if (remaining.length > 0) {
+      return { resolved: false, resolvedFiles: [] };
+    }
+
+    const { stdout, stderr } = await execFn('git commit --no-edit', { cwd });
+    return {
+      resolved: true,
+      resolvedFiles: normalized,
+      details: sanitizeGitOutput(`${stdout}\n${stderr}`.trim()),
+    };
+  } catch (err: any) {
+    return {
+      resolved: false,
+      resolvedFiles: [],
+      details: sanitizeGitOutput(String(err?.stderr ?? err?.message ?? '').trim()),
+    };
+  }
+}
+
 async function refExists(
   ref: string,
   cwd: string,
@@ -677,6 +742,18 @@ export async function alignWithOrigin(options: {
     };
   } catch (err: any) {
     const conflictingFiles = await getConflictingFiles(cwd, execFn);
+    if (conflictingFiles.length > 0) {
+      const blogsResolved = await resolveBlogsOnlyConflicts(cwd, conflictingFiles, execFn);
+      if (blogsResolved.resolved) {
+        return {
+          success: true,
+          aligned: true,
+          strategy: 'merged',
+          message: 'Synced your saved blog and kept your local version of your posts.',
+          details: blogsResolved.details,
+        };
+      }
+    }
     try {
       await execFn('git merge --abort', { cwd });
     } catch {}

@@ -224,7 +224,7 @@ Blogs/
 │       ├── 01-alpc-race-condition.md
 │       └── 02-token-stealing.mdx
 └── standalone/                      <-- Individual posts & notes
-    └── welcome-to-glyph.md
+    └── welcome-to-pomegranate.md
 ```
 
 ### Writing a Standalone Post
