@@ -118,8 +118,16 @@ describe('update-check', { timeout: 60000 }, () => {
     expect(r3.skipped).toBe(true);
   });
 
-  it('fails silently on network error, rate limit, or pre-release response', async () => {
+  it('fails silently on 404 (no release yet), network error, rate limit, or pre-release response', async () => {
     const dir = makeTempDir('pm-upd-err-');
+    const noRelease = await checkForUpdates({
+      cwd: dir,
+      currentVersion: '1.0.0',
+      fetchFn: (async () => new Response('Not Found', { status: 404 })) as typeof fetch,
+    });
+    expect(noRelease.hasUpdate).toBe(false);
+    expect(fs.existsSync(getUpdateCachePath(dir))).toBe(false);
+
     const offline = await checkForUpdates({
       cwd: dir,
       currentVersion: '1.0.0',

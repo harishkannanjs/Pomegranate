@@ -522,10 +522,36 @@ export const defaultPtyConnectCommit: PtyConnectCommitFn = async (cwd: string) =
   }
 };
 
+async function resolveUpstreamBaseRef(
+  cwd: string,
+  branch: string,
+  execFn: ExecFn
+): Promise<string | null> {
+  const branchRef = `upstream/${branch}`;
+  if (await refExists(branchRef, cwd, execFn)) {
+    return branchRef;
+  }
+  try {
+    const { stdout } = await execFn('git symbolic-ref --quiet --short refs/remotes/upstream/HEAD', {
+      cwd,
+    });
+    const symRef = stdout.trim();
+    if (symRef && (await refExists(symRef, cwd, execFn))) {
+      return symRef;
+    }
+  } catch {}
+  for (const fallback of ['upstream/master', 'upstream/main']) {
+    if (await refExists(fallback, cwd, execFn)) {
+      return fallback;
+    }
+  }
+  return null;
+}
+
 /**
  * Aligns the local branch with origin/<branch> safely after connecting/fetching.
- * - Clean working tree AND only local commit vs upstream/<branch> is the empty connect commit:
- *   runs `git reset --hard origin/<branch>` (the ONLY reset --hard allowed in the codebase).
+ * - Clean working tree AND only local commit vs upstream/<current-branch> (or upstream default branch)
+ *   is the empty connect commit: runs `git reset --hard origin/<branch>` (the ONLY reset --hard allowed in the codebase).
  * - Otherwise if origin/<branch> has commits HEAD lacks:
  *   requests confirmation (unless alignAction is supplied), runs `git merge`, and on ANY
  *   conflict immediately runs `git merge --abort` so the repo is never left half-merged.
@@ -590,10 +616,10 @@ export async function alignWithOrigin(options: {
     isCleanTree = false;
   }
 
-  // Clean returning user path: clean tree AND diff against upstream/<branch> is empty
-  // AND the only local commit not on upstream/<branch> is the single empty connect commit.
-  const upstreamRef = `upstream/${branch}`;
-  if (isCleanTree && (await refExists(upstreamRef, cwd, execFn))) {
+  // Clean returning user path: clean tree AND diff against upstream/<current-branch> (fallback: upstream default)
+  // is empty AND the only local commit not on that upstream ref is the single empty connect commit.
+  const upstreamRef = await resolveUpstreamBaseRef(cwd, branch, execFn);
+  if (isCleanTree && upstreamRef) {
     let diffMatchesUpstream = false;
     let aheadOfUpstream = -1;
     try {

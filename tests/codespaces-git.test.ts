@@ -189,6 +189,30 @@ describe('codespaces-git temp-repo alignment & push flows', { timeout: 60000 }, 
     expect(git('status --porcelain', work)).toBe('');
   });
 
+  it('(i-b) clean returning user on a feature branch resets cleanly using upstream/<branch> or default fallback', async () => {
+    const { work, other } = createFixture();
+    const branch = 'feat/codespaces-launch';
+
+    // Create feature branch on fork with a saved commit
+    git(`checkout -b ${branch}`, other);
+    fs.writeFileSync(path.join(other, 'branch-saved.md'), 'saved on feature branch\n', 'utf-8');
+    git('add -A', other);
+    git('commit -m "saved on branch"', other);
+    git(`push -u origin ${branch}`, other);
+
+    // Codespace starts on same feature branch (no upstream/<branch> ref, falls back to upstream/master)
+    git(`checkout -b ${branch}`, work);
+    git('commit --allow-empty -m "Connect to GitHub from Pomegranate"', work);
+    git('fetch origin', work);
+
+    const res = await alignWithOrigin({ cwd: work, branch });
+    expect(res.success).toBe(true);
+    expect(res.aligned).toBe(true);
+    expect(res.strategy).toBe('reset-to-saved');
+    expect(fs.existsSync(path.join(work, 'branch-saved.md'))).toBe(true);
+    expect(git('status --porcelain', work)).toBe('');
+  });
+
   it('(ii) divergent non-conflicting edits merge cleanly when confirmed', async () => {
     const { work, other } = createFixture();
 
