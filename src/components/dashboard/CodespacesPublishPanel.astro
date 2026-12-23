@@ -1,0 +1,793 @@
+---
+import Panel from '@/components/chrome/Panel.astro';
+import Button from '@/components/chrome/Button.astro';
+---
+
+<!-- Codespaces-only one-button publish, first-run checklist, and resume link.
+     Hidden automatically on plain localhost where Device Flow remains active. -->
+<div id="cs-publish-root" class="hidden space-y-6 font-mono text-xs">
+  <!-- Returning-user / connect-first notice -->
+  <div
+    id="cs-connect-banner"
+    class="hidden p-3 bg-read-accent/10 border border-read-accent/40 rounded-[2px] flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+  >
+    <div class="space-y-0.5">
+      <div class="font-bold text-read-text-primary" id="cs-connect-banner-title">
+        Connect before you write
+      </div>
+      <p class="text-[11px] text-read-text-secondary" id="cs-connect-banner-body">
+        Click <strong>Push to GitHub</strong> once to create your own copy on GitHub before editing.
+      </p>
+    </div>
+    <span class="text-[10px] font-bold px-2 py-0.5 border border-read-accent text-read-accent rounded-[2px] shrink-0 uppercase">
+      Codespaces
+    </span>
+  </div>
+
+  <!-- Main ONE BUTTON card -->
+  <div
+    data-setting-panel="codespaces-push"
+    data-setting-item="deploy-codespaces-push"
+    data-setting-category="deploy"
+    data-search-title="Push to GitHub (Codespaces)"
+    data-search-keywords="codespaces push github fork save sync resume checklist"
+  >
+    <Panel title="Save &amp; Push to GitHub (Codespaces)">
+      <div class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <div class="font-bold text-sm text-read-text-primary">One-click publishing</div>
+            <p id="cs-status-line" class="text-[11px] text-read-text-secondary">
+              Checking repository status...
+            </p>
+          </div>
+          <Button variant="primary" id="cs-push-btn">
+            <span id="cs-push-btn-label">Push to GitHub</span>
+          </Button>
+        </div>
+
+        <!-- Optional commit message -->
+        <div class="space-y-1">
+          <label for="cs-commit-msg" class="block text-[10px] uppercase tracking-wider text-read-text-tertiary">
+            Commit message (optional)
+          </label>
+          <input
+            type="text"
+            id="cs-commit-msg"
+            placeholder="Update from Pomegranate (auto-dated if blank)"
+            class="w-full bg-read-bg-base border border-read-border focus:border-read-accent text-read-text-primary px-3 py-2 text-[11px] rounded-[2px] outline-none transition-colors"
+          />
+        </div>
+
+        <!-- Guided sequence step list -->
+        <ol id="cs-step-list" class="hidden space-y-1.5 p-3 bg-read-bg-base border border-read-border rounded-[2px] text-[11px]">
+          <li data-cs-step="confirm" class="flex items-center gap-2 text-read-text-tertiary">
+            <span class="cs-step-icon w-4 text-center">○</span>
+            <span>Confirm public GitHub copy</span>
+          </li>
+          <li data-cs-step="connect" class="flex items-center gap-2 text-read-text-tertiary">
+            <span class="cs-step-icon w-4 text-center">○</span>
+            <span>Connect to your GitHub account &amp; sync</span>
+          </li>
+          <li data-cs-step="commit" class="flex items-center gap-2 text-read-text-tertiary">
+            <span class="cs-step-icon w-4 text-center">○</span>
+            <span>Save your latest changes</span>
+          </li>
+          <li data-cs-step="push" class="flex items-center gap-2 text-read-text-tertiary">
+            <span class="cs-step-icon w-4 text-center">○</span>
+            <span>Push to GitHub</span>
+          </li>
+        </ol>
+
+        <!-- Success panel -->
+        <div
+          id="cs-success-panel"
+          class="hidden p-3 bg-read-bg-base border border-read-accent rounded-[2px] space-y-2 text-[11px]"
+        >
+          <div class="flex items-center gap-2 font-bold text-read-accent">
+            <span>✓</span>
+            <span>Saved to GitHub</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-read-text-secondary">
+            <a
+              id="cs-success-repo-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-read-accent underline font-bold hover:opacity-80"
+            >
+              View your copy on GitHub ↗
+            </a>
+            <span id="cs-success-commit" class="text-read-text-tertiary"></span>
+          </div>
+        </div>
+
+        <!-- Plain-language error panel -->
+        <div
+          id="cs-error-panel"
+          class="hidden p-3 bg-read-bg-base border border-chrome-danger rounded-[2px] space-y-2 text-[11px]"
+        >
+          <div class="font-bold text-chrome-danger" id="cs-error-message"></div>
+          <div class="text-read-text-secondary" id="cs-error-action"></div>
+          <div id="cs-error-sync-link-wrap" class="hidden">
+            <a
+              id="cs-error-sync-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-read-accent underline font-bold hover:opacity-80"
+            >
+              Open Sync fork on GitHub ↗
+            </a>
+          </div>
+          <details id="cs-error-details-wrap" class="hidden pt-1">
+            <summary class="cursor-pointer text-read-text-tertiary hover:text-read-text-primary select-none">
+              Show details
+            </summary>
+            <pre
+              id="cs-error-details"
+              class="mt-2 p-2 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary whitespace-pre-wrap break-words max-h-48 overflow-auto"
+            ></pre>
+          </details>
+        </div>
+
+        <!-- Resume link (shown once forked) -->
+        <div
+          id="cs-resume-box"
+          class="hidden p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2 text-[11px]"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-read-text-primary">Resume link</span>
+            <span class="text-[10px] text-read-text-tertiary">Bookmark this</span>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+            <code
+              id="cs-resume-url-text"
+              class="flex-1 px-2 py-1.5 bg-read-bg-surface border border-read-border rounded-[2px] text-read-accent truncate select-all"
+            ></code>
+            <Button variant="secondary" id="cs-copy-resume-btn">Copy link</Button>
+          </div>
+          <div class="text-[10px] text-read-text-tertiary">
+            Fallback:
+            <a
+              href="https://github.com/codespaces"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-read-accent hover:underline"
+            >
+              https://github.com/codespaces ↗
+            </a>
+          </div>
+        </div>
+      </div>
+    </Panel>
+  </div>
+
+  <!-- First-Run Checklist Panel (Codespaces-only) -->
+  <div data-setting-panel="codespaces-checklist">
+    <Panel title="First-Run Publishing Checklist">
+      <ol class="space-y-3 text-[11px]">
+        <li class="flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
+          <span id="cs-chk-public-icon" class="font-bold text-read-text-tertiary w-4 text-center mt-0.5">1</span>
+          <div class="flex-1 space-y-1.5">
+            <div class="font-bold text-read-text-primary">Your blog will be PUBLIC on GitHub</div>
+            <p class="text-read-text-secondary leading-relaxed">
+              Everything pushed to your GitHub copy — including drafts — is publicly visible.
+            </p>
+            <button
+              type="button"
+              id="cs-ack-public-btn"
+              class="text-[10px] px-2.5 py-1 border border-read-accent text-read-accent rounded-[2px] hover:bg-read-accent/10 cursor-pointer transition-colors"
+            >
+              I understand, continue
+            </button>
+          </div>
+        </li>
+
+        <li class="flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
+          <span id="cs-chk-push-icon" class="font-bold text-read-text-tertiary w-4 text-center mt-0.5">2</span>
+          <div class="flex-1 space-y-1">
+            <div class="font-bold text-read-text-primary">Save to GitHub</div>
+            <p id="cs-chk-push-desc" class="text-read-text-secondary">
+              Use the <strong>Push to GitHub</strong> button above to create your copy and save your files.
+            </p>
+            <a
+              id="cs-chk-fork-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden text-read-accent hover:underline font-bold"
+            ></a>
+          </div>
+        </li>
+
+        <li class="flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
+          <span id="cs-chk-actions-icon" class="font-bold text-read-text-tertiary w-4 text-center mt-0.5">3</span>
+          <div class="flex-1 space-y-1">
+            <div class="font-bold text-read-text-primary">Turn on workflows</div>
+            <p class="text-read-text-secondary">
+              Forks have Actions disabled by default. Open the Actions tab and click
+              <strong>&ldquo;I understand my workflows, enable them&rdquo;</strong>.
+            </p>
+            <a
+              id="cs-chk-actions-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden text-read-accent hover:underline font-bold"
+            >
+              Open Actions tab ↗
+            </a>
+          </div>
+        </li>
+
+        <li class="flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
+          <span id="cs-chk-pages-icon" class="font-bold text-read-text-tertiary w-4 text-center mt-0.5">4</span>
+          <div class="flex-1 space-y-1">
+            <div class="font-bold text-read-text-primary">Turn on publishing</div>
+            <p class="text-read-text-secondary">
+              Open Settings → Pages and set <strong>Source</strong> to <strong>GitHub Actions</strong>.
+            </p>
+            <a
+              id="cs-chk-pages-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden text-read-accent hover:underline font-bold"
+            >
+              Open Pages settings ↗
+            </a>
+          </div>
+        </li>
+
+        <li
+          id="cs-chk-site-item"
+          class="hidden flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-accent rounded-[2px]"
+        >
+          <span class="font-bold text-read-accent w-4 text-center mt-0.5">5</span>
+          <div class="flex-1 space-y-1">
+            <div class="font-bold text-read-text-primary">Your site address</div>
+            <a
+              id="cs-chk-site-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-read-accent hover:underline font-bold break-all"
+            ></a>
+          </div>
+        </li>
+      </ol>
+    </Panel>
+  </div>
+</div>
+
+<!-- Confirmation Dialog for first-ever public fork -->
+<div
+  id="cs-confirm-modal"
+  class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 font-mono"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="cs-confirm-title"
+>
+  <div class="w-full max-w-md bg-read-bg-surface border-2 border-read-accent rounded-[2px] p-5 space-y-4 text-xs shadow-2xl">
+    <h3 id="cs-confirm-title" class="text-sm font-bold text-read-text-primary">
+      Create your copy on GitHub?
+    </h3>
+    <p class="text-read-text-secondary leading-relaxed">
+      Pomegranate will create your own copy of this project on your GitHub account. Your blog will be
+      <strong>PUBLIC</strong> on GitHub, including drafts. Continue?
+    </p>
+    <div class="flex items-center justify-end gap-2 pt-2 border-t border-read-border">
+      <Button variant="secondary" id="cs-confirm-cancel">Cancel</Button>
+      <Button variant="primary" id="cs-confirm-proceed">Create my copy and push</Button>
+    </div>
+  </div>
+</div>
+
+<!-- Merge / Conflict Choice Dialog -->
+<div
+  id="cs-align-modal"
+  class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 font-mono"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="cs-align-title"
+>
+  <div class="w-full max-w-lg bg-read-bg-surface border-2 border-read-accent rounded-[2px] p-5 space-y-4 text-xs shadow-2xl">
+    <h3 id="cs-align-title" class="text-sm font-bold text-read-text-primary">
+      Sync your saved blog
+    </h3>
+    <p id="cs-align-message" class="text-read-text-secondary leading-relaxed"></p>
+    <div id="cs-align-files-wrap" class="hidden space-y-1">
+      <div class="text-[10px] uppercase text-read-text-tertiary">Conflicting files:</div>
+      <ul
+        id="cs-align-files-list"
+        class="p-2 bg-read-bg-base border border-read-border rounded-[2px] text-[11px] text-read-text-primary space-y-0.5 max-h-32 overflow-auto"
+      ></ul>
+    </div>
+    <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-read-border">
+      <Button variant="secondary" id="cs-align-cancel">Cancel</Button>
+      <Button variant="secondary" id="cs-align-merge" class="hidden">Merge saved blog</Button>
+      <Button variant="primary" id="cs-align-theirs">Keep my saved version</Button>
+      <Button variant="secondary" id="cs-align-ours">Keep what I just wrote</Button>
+    </div>
+  </div>
+</div>
+
+<script>
+  interface CodespacesStatus {
+    success?: boolean;
+    isCodespaces?: boolean;
+    isFork?: boolean;
+    owner?: string | null;
+    repo?: string | null;
+    branch?: string;
+    remote?: string;
+    repoUrl?: string | null;
+    actionsUrl?: string | null;
+    pagesSettingsUrl?: string | null;
+    pagesUrl?: string | null;
+    syncForkUrl?: string | null;
+    resumeUrl?: string | null;
+    fallbackResumeUrl?: string;
+    publicAcked?: boolean;
+    lastPushedAt?: string | null;
+    mergeInProgress?: boolean;
+    changedCount?: number;
+    unpushedCommits?: number;
+  }
+
+  function formatRelativeTime(iso: string | null | undefined): string {
+    if (!iso) return 'never';
+    try {
+      const d = new Date(iso);
+      const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+      if (diffSec < 60) return 'just now';
+      if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+      if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+      return d.toLocaleDateString();
+    } catch {
+      return 'recently';
+    }
+  }
+
+  function initCodespacesPublishPanel() {
+    const root = document.getElementById('cs-publish-root');
+    if (!root || root.dataset.initialized === 'true') return;
+    root.dataset.initialized = 'true';
+
+    let csState: CodespacesStatus = {};
+    let isRunning = false;
+
+    const pushBtns = Array.from(document.querySelectorAll('#cs-push-btn-tui, #cs-push-btn-std')) as HTMLButtonElement[];
+    const ackBtn = document.getElementById('cs-ack-public-btn') as HTMLButtonElement | null;
+    const statusLine = document.getElementById('cs-status-line');
+    const stepList = document.getElementById('cs-step-list');
+    const successPanel = document.getElementById('cs-success-panel');
+    const successRepoLink = document.getElementById('cs-success-repo-link') as HTMLAnchorElement | null;
+    const successCommit = document.getElementById('cs-success-commit');
+    const errorPanel = document.getElementById('cs-error-panel');
+    const errorMsg = document.getElementById('cs-error-message');
+    const errorAction = document.getElementById('cs-error-action');
+    const errorSyncWrap = document.getElementById('cs-error-sync-link-wrap');
+    const errorSyncLink = document.getElementById('cs-error-sync-link') as HTMLAnchorElement | null;
+    const errorDetailsWrap = document.getElementById('cs-error-details-wrap');
+    const errorDetails = document.getElementById('cs-error-details');
+    const commitInput = document.getElementById('cs-commit-msg') as HTMLInputElement | null;
+    const connectBanner = document.getElementById('cs-connect-banner');
+    const connectBannerTitle = document.getElementById('cs-connect-banner-title');
+    const connectBannerBody = document.getElementById('cs-connect-banner-body');
+    const resumeBox = document.getElementById('cs-resume-box');
+    const resumeUrlText = document.getElementById('cs-resume-url-text');
+
+    function setButtonsDisabled(disabled: boolean) {
+      pushBtns.forEach((btn) => {
+        btn.disabled = disabled;
+        if (disabled) {
+          btn.classList.add('opacity-50', 'pointer-events-none');
+        } else {
+          btn.classList.remove('opacity-50', 'pointer-events-none');
+        }
+      });
+    }
+
+    function setStepState(step: string, state: 'pending' | 'active' | 'done' | 'error') {
+      const row = stepList?.querySelector(`[data-cs-step="${step}"]`);
+      if (!row) return;
+      const icon = row.querySelector('.cs-step-icon');
+      row.classList.remove('text-read-text-tertiary', 'text-read-text-primary', 'text-read-accent', 'text-chrome-danger');
+      if (state === 'pending') {
+        row.classList.add('text-read-text-tertiary');
+        if (icon) icon.textContent = '○';
+      } else if (state === 'active') {
+        row.classList.add('text-read-text-primary');
+        if (icon) icon.textContent = '⟳';
+      } else if (state === 'done') {
+        row.classList.add('text-read-accent');
+        if (icon) icon.textContent = '✓';
+      } else {
+        row.classList.add('text-chrome-danger');
+        if (icon) icon.textContent = '✕';
+      }
+    }
+
+    function hideAlerts() {
+      successPanel?.classList.add('hidden');
+      errorPanel?.classList.add('hidden');
+    }
+
+    function showError(payload: { message?: string; action?: string; details?: string; syncForkUrl?: string }) {
+      errorPanel?.classList.remove('hidden');
+      if (errorMsg) errorMsg.textContent = payload.message || 'Could not finish pushing to GitHub.';
+      if (errorAction) errorAction.textContent = payload.action || '';
+      if (payload.syncForkUrl && errorSyncWrap && errorSyncLink) {
+        errorSyncLink.href = payload.syncForkUrl;
+        errorSyncWrap.classList.remove('hidden');
+      } else {
+        errorSyncWrap?.classList.add('hidden');
+      }
+      if (payload.details && errorDetailsWrap && errorDetails) {
+        errorDetails.textContent = payload.details;
+        errorDetailsWrap.classList.remove('hidden');
+      } else {
+        errorDetailsWrap?.classList.add('hidden');
+      }
+    }
+
+    function renderChecklist(st: CodespacesStatus) {
+      const publicIcon = document.getElementById('cs-chk-public-icon');
+      const pushIcon = document.getElementById('cs-chk-push-icon');
+      const forkLink = document.getElementById('cs-chk-fork-link') as HTMLAnchorElement | null;
+      const actionsLink = document.getElementById('cs-chk-actions-link') as HTMLAnchorElement | null;
+      const pagesLink = document.getElementById('cs-chk-pages-link') as HTMLAnchorElement | null;
+      const siteItem = document.getElementById('cs-chk-site-item');
+      const siteLink = document.getElementById('cs-chk-site-link') as HTMLAnchorElement | null;
+
+      if (publicIcon) {
+        publicIcon.textContent = st.publicAcked ? '✓' : '1';
+        publicIcon.className = st.publicAcked
+          ? 'font-bold text-read-accent w-4 text-center mt-0.5'
+          : 'font-bold text-read-text-tertiary w-4 text-center mt-0.5';
+      }
+      if (ackBtn) {
+        ackBtn.classList.toggle('hidden', Boolean(st.publicAcked));
+      }
+      if (pushIcon) {
+        pushIcon.textContent = st.isFork ? '✓' : '2';
+        pushIcon.className = st.isFork
+          ? 'font-bold text-read-accent w-4 text-center mt-0.5'
+          : 'font-bold text-read-text-tertiary w-4 text-center mt-0.5';
+      }
+      if (st.isFork && st.repoUrl) {
+        if (forkLink) {
+          forkLink.href = st.repoUrl;
+          forkLink.textContent = `${st.owner}/${st.repo} ↗`;
+          forkLink.classList.remove('hidden');
+        }
+        if (actionsLink && st.actionsUrl) {
+          actionsLink.href = st.actionsUrl;
+          actionsLink.classList.remove('hidden');
+        }
+        if (pagesLink && st.pagesSettingsUrl) {
+          pagesLink.href = st.pagesSettingsUrl;
+          pagesLink.classList.remove('hidden');
+        }
+        if (siteItem && siteLink && st.pagesUrl && st.publicAcked) {
+          siteLink.href = st.pagesUrl;
+          siteLink.textContent = st.pagesUrl;
+          siteItem.classList.remove('hidden');
+        }
+      } else {
+        forkLink?.classList.add('hidden');
+        actionsLink?.classList.add('hidden');
+        pagesLink?.classList.add('hidden');
+        siteItem?.classList.add('hidden');
+      }
+    }
+
+    function renderStatus(st: CodespacesStatus) {
+      csState = st;
+      if (!st.isCodespaces) {
+        root?.classList.add('hidden');
+        return;
+      }
+
+      // Show Codespaces UI and hide Device Flow panel in Codespaces
+      root?.classList.remove('hidden');
+      const deviceFlowPanel = document.querySelector('[data-setting-panel="github-auth"]');
+      deviceFlowPanel?.classList.add('hidden');
+
+      const changed = st.changedCount || 0;
+      const last = formatRelativeTime(st.lastPushedAt);
+      if (statusLine) {
+        const noun = changed === 1 ? 'change' : 'changes';
+        statusLine.textContent = `${changed} unsaved ${noun} · last pushed ${last}`;
+      }
+
+      if (!st.isFork) {
+        connectBanner?.classList.remove('hidden');
+        resumeBox?.classList.add('hidden');
+      } else {
+        connectBanner?.classList.add('hidden');
+        if (st.resumeUrl && resumeBox && resumeUrlText) {
+          resumeUrlText.textContent = st.resumeUrl;
+          resumeBox.classList.remove('hidden');
+        }
+      }
+
+      renderChecklist(st);
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/api/codespaces-status');
+        if (!res.ok) return;
+        const data = (await res.json()) as CodespacesStatus;
+        renderStatus(data);
+      } catch {}
+    }
+
+    function askPublicConfirm(): Promise<boolean> {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('cs-confirm-modal');
+        const cancelBtns = Array.from(document.querySelectorAll('#cs-confirm-cancel-tui, #cs-confirm-cancel-std'));
+        const okBtns = Array.from(document.querySelectorAll('#cs-confirm-proceed-tui, #cs-confirm-proceed-std'));
+        if (!modal) return resolve(true);
+
+        const cleanup = (answer: boolean) => {
+          modal.classList.add('hidden');
+          cancelBtns.forEach((b) => b.removeEventListener('click', onCancel));
+          okBtns.forEach((b) => b.removeEventListener('click', onOk));
+          resolve(answer);
+        };
+        const onCancel = () => cleanup(false);
+        const onOk = () => cleanup(true);
+
+        cancelBtns.forEach((b) => b.addEventListener('click', onCancel));
+        okBtns.forEach((b) => b.addEventListener('click', onOk));
+        modal.classList.remove('hidden');
+      });
+    }
+
+    function askAlignChoice(payload: {
+      message?: string;
+      conflict?: boolean;
+      conflictingFiles?: string[];
+    }): Promise<'merge' | 'theirs' | 'ours' | null> {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('cs-align-modal');
+        const msgEl = document.getElementById('cs-align-message');
+        const filesWrap = document.getElementById('cs-align-files-wrap');
+        const filesList = document.getElementById('cs-align-files-list');
+        const cancelBtns = Array.from(document.querySelectorAll('#cs-align-cancel-tui, #cs-align-cancel-std'));
+        const mergeBtns = Array.from(document.querySelectorAll('#cs-align-merge-tui, #cs-align-merge-std'));
+        const theirsBtns = Array.from(document.querySelectorAll('#cs-align-theirs-tui, #cs-align-theirs-std'));
+        const oursBtns = Array.from(document.querySelectorAll('#cs-align-ours-tui, #cs-align-ours-std'));
+
+        if (!modal) return resolve(null);
+        if (msgEl) msgEl.textContent = payload.message || 'You already have a saved blog. Choose how to sync.';
+
+        if (payload.conflict && Array.isArray(payload.conflictingFiles) && payload.conflictingFiles.length > 0) {
+          filesWrap?.classList.remove('hidden');
+          if (filesList) {
+            filesList.replaceChildren();
+            payload.conflictingFiles.forEach((f) => {
+              const li = document.createElement('li');
+              li.textContent = f;
+              filesList.appendChild(li);
+            });
+          }
+          mergeBtns.forEach((b) => b.classList.add('hidden'));
+        } else {
+          filesWrap?.classList.add('hidden');
+          mergeBtns.forEach((b) => b.classList.remove('hidden'));
+        }
+
+        const cleanup = (choice: 'merge' | 'theirs' | 'ours' | null) => {
+          modal.classList.add('hidden');
+          cancelBtns.forEach((b) => b.removeEventListener('click', onCancel));
+          mergeBtns.forEach((b) => b.removeEventListener('click', onMerge));
+          theirsBtns.forEach((b) => b.removeEventListener('click', onTheirs));
+          oursBtns.forEach((b) => b.removeEventListener('click', onOurs));
+          resolve(choice);
+        };
+        const onCancel = () => cleanup(null);
+        const onMerge = () => cleanup('merge');
+        const onTheirs = () => cleanup('theirs');
+        const onOurs = () => cleanup('ours');
+
+        cancelBtns.forEach((b) => b.addEventListener('click', onCancel));
+        mergeBtns.forEach((b) => b.addEventListener('click', onMerge));
+        theirsBtns.forEach((b) => b.addEventListener('click', onTheirs));
+        oursBtns.forEach((b) => b.addEventListener('click', onOurs));
+        modal.classList.remove('hidden');
+      });
+    }
+
+    async function runOneButtonFlow() {
+      if (isRunning) return;
+      isRunning = true;
+      hideAlerts();
+      setButtonsDisabled(true);
+      stepList?.classList.remove('hidden');
+      setStepState('confirm', 'pending');
+      setStepState('connect', 'pending');
+      setStepState('commit', 'pending');
+      setStepState('push', 'pending');
+
+      try {
+        // Steps 1-2: first-ever push (not yet forked)
+        if (!csState.isFork) {
+          setStepState('confirm', 'active');
+          if (!csState.publicAcked) {
+            const ok = await askPublicConfirm();
+            if (!ok) {
+              setStepState('confirm', 'pending');
+              return;
+            }
+          }
+          setStepState('confirm', 'done');
+
+          setStepState('connect', 'active');
+          let alignAction: 'merge' | 'theirs' | 'ours' | undefined;
+          let connected = false;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const efRes = await fetch('/api/ensure-fork', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ acknowledgePublic: true, alignAction }),
+            });
+            const efData = await efRes.json();
+            if (efRes.ok && efData.success) {
+              connected = true;
+              if (efData.strategy === 'reset-to-saved') {
+                if (connectBannerTitle) {
+                  connectBannerTitle.textContent = 'You already have a blog. Use Resume instead.';
+                }
+                if (connectBannerBody) {
+                  connectBannerBody.textContent = efData.message || 'Restored your saved blog.';
+                }
+                connectBanner?.classList.remove('hidden');
+              }
+              break;
+            }
+            if (efData.needsSync || efData.conflict) {
+              const choice = await askAlignChoice(efData);
+              if (!choice) {
+                setStepState('connect', 'error');
+                showError({
+                  message: efData.message || 'Sync paused until you choose a version.',
+                  action: 'Click Push to GitHub when you are ready to sync.',
+                  details: efData.details,
+                });
+                return;
+              }
+              alignAction = choice;
+              continue;
+            }
+            setStepState('connect', 'error');
+            showError(efData);
+            return;
+          }
+          if (!connected) return;
+          setStepState('connect', 'done');
+        } else {
+          setStepState('confirm', 'done');
+          setStepState('connect', 'done');
+        }
+
+        // Steps 3-4: commit (if dirty) and push
+        setStepState('commit', 'active');
+        const message = commitInput?.value?.trim() || '';
+        let pushAlignAction: 'merge' | 'theirs' | 'ours' | undefined;
+        let pushSucceeded = false;
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          setStepState('push', 'active');
+          const pushRes = await fetch('/api/git-push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              message,
+              alignAction: pushAlignAction,
+              checkRemoteFirst: Boolean(csState.isFork && attempt === 0),
+            }),
+          });
+          const pushData = await pushRes.json();
+
+          if (pushRes.ok && pushData.success) {
+            setStepState('commit', 'done');
+            setStepState('push', 'done');
+            pushSucceeded = true;
+            if (successRepoLink && pushData.repoUrl) {
+              successRepoLink.href = pushData.repoUrl;
+            }
+            if (successCommit) {
+              successCommit.textContent = pushData.lastCommit ? `(${pushData.lastCommit})` : '';
+            }
+            successPanel?.classList.remove('hidden');
+            if (commitInput) commitInput.value = '';
+            break;
+          }
+
+          if (pushData.needsSync || pushData.conflict) {
+            setStepState('commit', 'done');
+            const choice = await askAlignChoice(pushData);
+            if (!choice) {
+              setStepState('push', 'error');
+              showError({
+                message: pushData.message,
+                action: 'Click Push to GitHub when you are ready to finish syncing.',
+                details: pushData.details || pushData.error,
+                syncForkUrl: pushData.syncForkUrl,
+              });
+              return;
+            }
+            pushAlignAction = choice;
+            continue;
+          }
+
+          setStepState('commit', 'error');
+          setStepState('push', 'error');
+          showError({
+            message: pushData.message,
+            action: pushData.action,
+            details: pushData.details || pushData.error,
+            syncForkUrl: pushData.syncForkUrl,
+          });
+          return;
+        }
+
+        if (pushSucceeded) {
+          await refreshStatus();
+          window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+        }
+      } catch (err: any) {
+        setStepState('push', 'error');
+        showError({
+          message: 'Could not reach the local Pomegranate server.',
+          action: 'Check your connection and try again.',
+          details: err?.message || String(err),
+        });
+      } finally {
+        isRunning = false;
+        setButtonsDisabled(false);
+      }
+    }
+
+    pushBtns.forEach((btn) => btn.addEventListener('click', runOneButtonFlow));
+
+    ackBtn?.addEventListener('click', async () => {
+      try {
+        await fetch('/api/acknowledge-public', { method: 'POST' });
+        await refreshStatus();
+      } catch {}
+    });
+
+    const copyResumeBtns = Array.from(
+      document.querySelectorAll('#cs-copy-resume-btn-tui, #cs-copy-resume-btn-std')
+    );
+    copyResumeBtns.forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!csState.resumeUrl) return;
+        try {
+          await navigator.clipboard.writeText(csState.resumeUrl);
+          const orig = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => {
+            btn.textContent = orig || 'Copy link';
+          }, 1500);
+        } catch {}
+      });
+    });
+
+    refreshStatus();
+    window.addEventListener('pomegranate:git-status-changed', refreshStatus);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initCodespacesPublishPanel);
+  } else {
+    initCodespacesPublishPanel();
+  }
+  document.addEventListener('astro:page-load', initCodespacesPublishPanel);
+</script>

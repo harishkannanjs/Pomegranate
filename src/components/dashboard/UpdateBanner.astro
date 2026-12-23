@@ -1,0 +1,184 @@
+---
+import Button from '@/components/chrome/Button.astro';
+---
+
+<!-- Dev-only upstream update notifier banner.
+     Remains completely hidden unless a newer stable GitHub Release is detected. -->
+<div
+  id="pm-update-banner"
+  class="hidden p-4 bg-read-bg-surface border border-read-accent rounded-[2px] font-mono text-xs space-y-3"
+  role="region"
+  aria-label="Pomegranate update available"
+>
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="text-read-accent font-bold">↑</span>
+      <span id="pm-update-title" class="font-bold text-read-text-primary truncate">
+        Update available
+      </span>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <Button variant="primary" id="pm-update-now-btn">Update now</Button>
+      <Button variant="secondary" id="pm-update-remind-btn">Remind me later</Button>
+      <Button variant="secondary" id="pm-update-skip-btn">Skip this version</Button>
+    </div>
+  </div>
+
+  <!-- Release notes rendered strictly as plain text (textContent) -->
+  <details id="pm-update-notes-wrap" class="hidden">
+    <summary class="cursor-pointer text-[11px] text-read-accent hover:underline select-none">
+      What&rsquo;s new
+    </summary>
+    <pre
+      id="pm-update-notes"
+      class="mt-2 p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-[11px] text-read-text-secondary whitespace-pre-wrap break-words max-h-48 overflow-auto"
+    ></pre>
+  </details>
+
+  <!-- Result / status feedback -->
+  <div id="pm-update-status" class="hidden p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-[11px] space-y-1">
+    <div id="pm-update-status-msg" class="text-read-text-primary font-bold"></div>
+    <div id="pm-update-status-action" class="text-read-text-secondary"></div>
+    <div class="flex flex-wrap items-center gap-3 pt-0.5">
+      <a
+        id="pm-update-sync-link"
+        href="#"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="hidden text-read-accent underline font-bold hover:opacity-80"
+      >
+        Sync fork on GitHub ↗
+      </a>
+      <button
+        type="button"
+        id="pm-update-goto-push"
+        class="hidden text-read-accent underline font-bold cursor-pointer hover:opacity-80"
+      >
+        Go to Push to GitHub →
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  function initUpdateBanner() {
+    const banner = document.getElementById('pm-update-banner');
+    if (!banner || banner.dataset.initialized === 'true') return;
+    banner.dataset.initialized = 'true';
+
+    let latestVersion = '';
+
+    const titleEl = document.getElementById('pm-update-title');
+    const notesWrap = document.getElementById('pm-update-notes-wrap');
+    const notesEl = document.getElementById('pm-update-notes');
+    const statusBox = document.getElementById('pm-update-status');
+    const statusMsg = document.getElementById('pm-update-status-msg');
+    const statusAction = document.getElementById('pm-update-status-action');
+    const syncLink = document.getElementById('pm-update-sync-link') as HTMLAnchorElement | null;
+    const gotoPushBtn = document.getElementById('pm-update-goto-push');
+
+    const nowBtns = Array.from(document.querySelectorAll('#pm-update-now-btn-tui, #pm-update-now-btn-std')) as HTMLButtonElement[];
+    const remindBtns = Array.from(document.querySelectorAll('#pm-update-remind-btn-tui, #pm-update-remind-btn-std')) as HTMLButtonElement[];
+    const skipBtns = Array.from(document.querySelectorAll('#pm-update-skip-btn-tui, #pm-update-skip-btn-std')) as HTMLButtonElement[];
+
+    async function loadUpdateCheck() {
+      try {
+        const res = await fetch('/api/update-check');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.hasUpdate || !data.latestVersion) return;
+
+        latestVersion = data.latestVersion;
+        if (titleEl) {
+          titleEl.textContent = `Update available: v${latestVersion} — What's new`;
+        }
+        if (data.releaseNotes && notesWrap && notesEl) {
+          notesEl.textContent = data.releaseNotes;
+          notesWrap.classList.remove('hidden');
+        }
+        banner?.classList.remove('hidden');
+      } catch {
+        // Silent failure when offline or rate-limited
+      }
+    }
+
+    nowBtns.forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        nowBtns.forEach((b) => (b.disabled = true));
+        statusBox?.classList.remove('hidden');
+        if (statusMsg) statusMsg.textContent = 'Checking for updates and merging safely...';
+        if (statusAction) statusAction.textContent = '';
+        syncLink?.classList.add('hidden');
+        gotoPushBtn?.classList.add('hidden');
+
+        try {
+          const res = await fetch('/api/update-apply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ push: true }),
+          });
+          const data = await res.json();
+          if (statusMsg) statusMsg.textContent = data.message || (res.ok ? 'Update applied.' : 'Update paused.');
+          if (statusAction) statusAction.textContent = data.action || '';
+          if (data.dirty) {
+            gotoPushBtn?.classList.remove('hidden');
+          }
+          if ((data.conflict || data.workflowPermissionError) && data.syncForkUrl && syncLink) {
+            syncLink.href = data.syncForkUrl;
+            syncLink.classList.remove('hidden');
+          }
+          if (res.ok && data.success) {
+            window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+          }
+        } catch {
+          if (statusMsg) statusMsg.textContent = 'Could not reach the local server to apply the update.';
+        } finally {
+          nowBtns.forEach((b) => (b.disabled = false));
+        }
+      });
+    });
+
+    remindBtns.forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await fetch('/api/update-action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'remind', version: latestVersion }),
+          });
+        } catch {}
+        banner?.classList.add('hidden');
+      });
+    });
+
+    skipBtns.forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await fetch('/api/update-action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'skip', version: latestVersion }),
+          });
+        } catch {}
+        banner?.classList.add('hidden');
+      });
+    });
+
+    gotoPushBtn?.addEventListener('click', () => {
+      const deployTab = document.getElementById('settings-cat-tab-deploy');
+      deployTab?.click();
+      setTimeout(() => {
+        document.getElementById('cs-publish-root')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    });
+
+    loadUpdateCheck();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initUpdateBanner);
+  } else {
+    initUpdateBanner();
+  }
+  document.addEventListener('astro:page-load', initUpdateBanner);
+</script>
