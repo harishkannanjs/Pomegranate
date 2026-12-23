@@ -69,6 +69,9 @@ html[data-theme="blogly"].dark {
   --chrome-danger: #A3162C;
   --chrome-success: #C9A0A8;
   --chrome-secondary-accent: #E63956;
+  --pg-on-accent: #FFFFFF;
+  --pg-on-danger: #FFFFFF;
+  --pg-warning: #E6A23C;
 }
 
 /* Underline links on dark mode per OSC-8 convention */
@@ -103,6 +106,9 @@ html[data-theme="blogly"]:not(.dark) {
   --chrome-danger: #A3162C;
   --chrome-success: #17060A;
   --chrome-secondary-accent: #A3162C;
+  --pg-on-accent: #FFFFFF;
+  --pg-on-danger: #FFFFFF;
+  --pg-warning: #9A5B00;
 }
 
 /* ========================================================================= */
@@ -130,6 +136,9 @@ html:not([data-theme]).dark {
   --chrome-danger: #f38ba8;
   --chrome-success: #a6e3a1;
   --chrome-secondary-accent: #89b4fa;
+  --pg-on-accent: #11111b;
+  --pg-on-danger: #11111b;
+  --pg-warning: #f9e2af;
 }
 
 /* Catppuccin - Light (Latte) */
@@ -155,6 +164,9 @@ html:not([data-theme]):not(.dark) {
   --chrome-danger: #d20f39;
   --chrome-success: #40a02b;
   --chrome-secondary-accent: #1e66f5;
+  --pg-on-accent: #FFFFFF;
+  --pg-on-danger: #FFFFFF;
+  --pg-warning: #df8e1d;
 }
 
 /* ========================================================================= */
@@ -181,6 +193,9 @@ html[data-theme="gruvbox"].dark {
   --chrome-danger: #cc241d;
   --chrome-success: #98971a;
   --chrome-secondary-accent: #d79921;
+  --pg-on-accent: #1d2021;
+  --pg-on-danger: #fbf1c7;
+  --pg-warning: #fabd2f;
 }
 
 /* Gruvbox - Light */
@@ -204,6 +219,9 @@ html[data-theme="gruvbox"]:not(.dark) {
   --chrome-danger: #9d0006;
   --chrome-success: #79740e;
   --chrome-secondary-accent: #af3a03;
+  --pg-on-accent: #fbf1c7;
+  --pg-on-danger: #fbf1c7;
+  --pg-warning: #b57614;
 }
 
 /* ========================================================================= */
@@ -230,6 +248,9 @@ html[data-theme="solarized"].dark {
   --chrome-danger: #dc322f;
   --chrome-success: #859900;
   --chrome-secondary-accent: #268bd2;
+  --pg-on-accent: #fdf6e3;
+  --pg-on-danger: #fdf6e3;
+  --pg-warning: #b58900;
 }
 
 /* Solarized - Light */
@@ -253,6 +274,9 @@ html[data-theme="solarized"]:not(.dark) {
   --chrome-danger: #dc322f;
   --chrome-success: #859900;
   --chrome-secondary-accent: #268bd2;
+  --pg-on-accent: #fdf6e3;
+  --pg-on-danger: #fdf6e3;
+  --pg-warning: #b58900;
 }
 
 /* ========================================================================= */
@@ -279,6 +303,9 @@ html[data-theme="tokyo-night"].dark {
   --chrome-danger: #f7768e;
   --chrome-success: #9ece6a;
   --chrome-secondary-accent: #7dcfff;
+  --pg-on-accent: #16161e;
+  --pg-on-danger: #16161e;
+  --pg-warning: #e0af68;
 }
 
 /* Tokyo Night - Light */
@@ -302,6 +329,9 @@ html[data-theme="tokyo-night"]:not(.dark) {
   --chrome-danger: #f52a65;
   --chrome-success: #587539;
   --chrome-secondary-accent: #00719c;
+  --pg-on-accent: #FFFFFF;
+  --pg-on-danger: #FFFFFF;
+  --pg-warning: #8c6c3e;
 }
 
 /* ========================================================================= */
@@ -328,6 +358,9 @@ html[data-theme="nord"].dark {
   --chrome-danger: #bf616a;
   --chrome-success: #a3be8c;
   --chrome-secondary-accent: #88c0d0;
+  --pg-on-accent: #242933;
+  --pg-on-danger: #eceff4;
+  --pg-warning: #ebcb8b;
 }
 
 /* Nord - Light */
@@ -351,6 +384,9 @@ html[data-theme="nord"]:not(.dark) {
   --chrome-danger: #b64752;
   --chrome-success: #7a9a5e;
   --chrome-secondary-accent: #5e81ac;
+  --pg-on-accent: #FFFFFF;
+  --pg-on-danger: #FFFFFF;
+  --pg-warning: #9a6b25;
 }
 
 /* ========================================================================= */
@@ -377,6 +413,9 @@ html[data-theme="dracula"].dark {
   --chrome-danger: #ff5555;
   --chrome-success: #50fa7b;
   --chrome-secondary-accent: #ff79c6;
+  --pg-on-accent: #21222c;
+  --pg-on-danger: #21222c;
+  --pg-warning: #f1fa8c;
 }
 
 /* Dracula - Light */
@@ -400,6 +439,9 @@ html[data-theme="dracula"]:not(.dark) {
   --chrome-danger: #c9302c;
   --chrome-success: #1c9c4a;
   --chrome-secondary-accent: #c23f8f;
+  --pg-on-accent: #FFFFFF;
+  --pg-on-danger: #FFFFFF;
+  --pg-warning: #9a6700;
 }
 
 /* ========================================================================= */

@@ -1,9 +1,14 @@
 /**
  * engine.ts
  * Standard SpeechEngine interface and implementations:
- * 1. NeuralSpeechEngine: Offloads ONNX neural TTS to a dedicated Web Worker
- * 2. SystemFallbackSpeechEngine: Basic voice fallback using window.speechSynthesis
+ * 1. NeuralSpeechEngine: Offloads KittenTTS Nano v0.8 or opt-in Kokoro-82M HD ONNX inference
+ *    to dedicated ES module Web Workers with SHA-256 Cache Storage verification.
+ * 2. SystemFallbackSpeechEngine: Zero-download browser voice fallback (window.speechSynthesis),
+ *    deduplicated and resolved strictly via src/lib/tts/voices.ts.
  */
+
+import { KITTEN_NANO_MANIFEST, KOKORO_HD_MANIFEST, type TtsManifest } from './manifest';
+import { resolveSystemVoice, type VoiceEngineId } from './voices';
 
 export interface SpeechSynthesisResult {
   pcm: Float32Array;
@@ -15,6 +20,7 @@ export interface LiveSpeechOptions {
   rate?: number;
   pitch?: number;
   lang?: string;
+  voice?: string;
   onStart?: () => void;
   onWord?: (charIndex: number, wordIndex: number) => void;
   onEnd?: () => void;
@@ -22,12 +28,20 @@ export interface LiveSpeechOptions {
   signal?: AbortSignal;
 }
 
+export interface PrepareProgressDetail {
+  percent: number;
+  phase?: 'download' | 'init' | 'ready';
+}
+
 export interface SpeechEngine {
-  readonly id: 'neural' | 'system';
+  readonly id: VoiceEngineId;
   support(): Promise<{ ok: boolean; reason?: string }>;
-  prepare(onProgress: (p: number) => void, signal?: AbortSignal): Promise<void>;
+  prepare(
+    onProgress: (p: number, detail?: PrepareProgressDetail) => void,
+    signal?: AbortSignal
+  ): Promise<void>;
   synthesize(
-    chunk: { id: string; text: string; lang: string; voice?: string },
+    chunk: { id: string; text: string; lang: string; voice?: string; speed?: number },
     signal: AbortSignal
   ): Promise<SpeechSynthesisResult>;
   setVoice?(voice: string): void;
@@ -39,7 +53,7 @@ export interface SpeechEngine {
 }
 
 /**
- * System fallback voice ("Basic voice").
+ * System fallback voice ("Browser Voices").
  * The single, isolated location in Pomegranate permitted to interact with window.speechSynthesis.
  */
 export class SystemFallbackSpeechEngine implements SpeechEngine {
@@ -49,10 +63,14 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
   private activeWordTimer: number | null = null;
   private pendingSpeakTimer: number | null = null;
   private speakGeneration = 0;
-  private currentVoice = 'baritone';
+  private currentVoice = '';
 
   public setVoice(voice: string): void {
     this.currentVoice = voice;
+  }
+
+  public getVoice(): string {
+    return this.currentVoice;
   }
 
   public isBoundarySupported(): boolean | null {
@@ -102,8 +120,8 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
     return { ok: true };
   }
 
-  public async prepare(onProgress: (p: number) => void): Promise<void> {
-    onProgress(100);
+  public async prepare(onProgress: (p: number, detail?: PrepareProgressDetail) => void): Promise<void> {
+    onProgress(100, { percent: 100, phase: 'ready' });
   }
 
   public chunkForUtterance(text: string, maxLen = 180): string[] {
@@ -131,7 +149,7 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
   }
 
   public async synthesize(
-    chunk: { id: string; text: string; lang: string },
+    chunk: { id: string; text: string; lang: string; voice?: string },
     signal: AbortSignal
   ): Promise<SpeechSynthesisResult> {
     const supportCheck = await this.support();
@@ -145,7 +163,14 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
 
     return new Promise<SpeechSynthesisResult>((resolve, reject) => {
       const utterance = new SpeechSynthesisUtterance(chunk.text);
-      utterance.lang = chunk.lang || 'en-US';
+      const voices = this.getSafeVoices();
+      const chosen = resolveSystemVoice(chunk.voice || this.currentVoice, voices);
+      if (chosen) {
+        utterance.voice = chosen;
+        utterance.lang = chosen.lang || chunk.lang || 'en-US';
+      } else {
+        utterance.lang = chunk.lang || 'en-US';
+      }
 
       const wordTimes: Array<{ i: number; start: number; end: number }> = [];
       let startTime = 0;
@@ -168,7 +193,6 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
       };
 
       utterance.onend = () => {
-        // Synthesize silent PCM block for scheduler consistency
         const durationSec = Math.max(0.5, (performance.now() - startTime) / 1000);
         const sampleRate = 24000;
         const pcm = new Float32Array(Math.floor(durationSec * sampleRate));
@@ -196,6 +220,15 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
       signal.addEventListener('abort', onAbort, { once: true });
       window.speechSynthesis.speak(utterance);
     });
+  }
+
+  private getSafeVoices(): SpeechSynthesisVoice[] {
+    try {
+      const list = window.speechSynthesis.getVoices();
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
   }
 
   public speak(text: string, options: LiveSpeechOptions = {}): void {
@@ -231,101 +264,16 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
       window.speechSynthesis.speaking || window.speechSynthesis.pending || this.activeUtterance
     );
 
-    // Cleanly cancel any pending or stale speech to guarantee immediate responsiveness
     this.cancel();
     const gen = ++this.speakGeneration;
 
     const chunks = this.chunkForUtterance(trimmed, 180);
 
-    const resolveVoice = (): { voice?: SpeechSynthesisVoice; pitch: number; lang: string } => {
-      let pitch = options.pitch ?? 1.0;
-      let lang = options.lang || 'en-US';
-
-      if (options.pitch === undefined) {
-        if (this.currentVoice === 'baritone') pitch = 0.85;
-        else if (this.currentVoice === 'alto') pitch = 1.15;
-      }
-      if (!options.lang && this.currentVoice === 'british') {
-        lang = 'en-GB';
-      }
-
-      let preferred: SpeechSynthesisVoice | undefined;
-      try {
-        const voices = window.speechSynthesis.getVoices();
-        if (voices && voices.length > 0) {
-          // Prefer local OS voices first: they provide ~0ms start latency and exact onboundary word events,
-          // preventing highlight lag after switching voice profiles.
-          const localVoices = voices.filter((v) => v.localService);
-          const pickMatchingVoice = (pool: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined => {
-            if (pool.length === 0) return undefined;
-            if (this.currentVoice === 'british') {
-              return pool.find(
-                (v) =>
-                  v.lang.includes('GB') ||
-                  v.name.includes('UK') ||
-                  v.name.includes('British') ||
-                  v.name.includes('Hazel') ||
-                  v.name.includes('George') ||
-                  v.name.includes('Sonia') ||
-                  v.name.includes('Libby') ||
-                  v.name.includes('Oliver') ||
-                  v.name.includes('Kate') ||
-                  v.name.includes('Daniel')
-              );
-            }
-            if (this.currentVoice === 'alto') {
-              return pool.find(
-                (v) =>
-                  v.name.includes('Female') ||
-                  v.name.includes('Zira') ||
-                  v.name.includes('Samantha') ||
-                  v.name.includes('Victoria') ||
-                  v.name.includes('Jenny') ||
-                  v.name.includes('Aria') ||
-                  v.name.includes('Hazel')
-              );
-            }
-            if (this.currentVoice === 'baritone') {
-              return pool.find(
-                (v) =>
-                  v.name.includes('Male') ||
-                  v.name.includes('David') ||
-                  v.name.includes('Mark') ||
-                  v.name.includes('George') ||
-                  v.name.includes('Guy') ||
-                  v.name.includes('Ryan') ||
-                  v.name.includes('Daniel') ||
-                  v.name.includes('Alex')
-              );
-            }
-            return (
-              pool.find(
-                (v) =>
-                  v.lang.startsWith('en') &&
-                  (v.name.includes('Natural') ||
-                    v.name.includes('Google') ||
-                    v.name.includes('Samantha') ||
-                    v.name.includes('David') ||
-                    v.name.includes('Jenny') ||
-                    v.default)
-              ) || pool.find((v) => v.lang.startsWith('en'))
-            );
-          };
-
-          preferred = pickMatchingVoice(localVoices) || pickMatchingVoice(voices);
-
-          if (!preferred) {
-            preferred =
-              localVoices.find((v) => v.lang.startsWith('en')) ||
-              voices.find((v) => v.lang.startsWith('en'));
-          }
-        }
-      } catch {}
-
-      return { voice: preferred, pitch, lang };
-    };
-
-    const { voice: preferredVoice, pitch: targetPitch, lang: targetLang } = resolveVoice();
+    // Resolve strictly by voiceURI / unified registry — never silently distort pitch
+    const voices = this.getSafeVoices();
+    const preferredVoice = resolveSystemVoice(options.voice || this.currentVoice, voices);
+    const targetPitch = options.pitch ?? 1.0;
+    const targetLang = options.lang || preferredVoice?.lang || 'en-US';
 
     if (options.signal) {
       options.signal.addEventListener(
@@ -349,7 +297,6 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
       }
 
       const chunkText = chunks[chunkIdx];
-      // Retain active utterance reference to protect from GC drops in Chromium
       const utterance = new SpeechSynthesisUtterance(chunkText);
       this.activeUtterance = utterance;
 
@@ -360,7 +307,6 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
         utterance.voice = preferredVoice;
       }
 
-      // Pre-calculate word token intervals in chunkText string to map character offsets accurately
       const wordIntervals: Array<{ start: number; end: number }> = [];
       const wordRegex = /\S+/g;
       let m: RegExpExecArray | null;
@@ -371,7 +317,10 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
       const estimateWordMs = (word: string, rate: number): number => {
         const cleanLen = word.replace(/[^a-zA-Z0-9]/g, '').length;
         const pauseMs = /[,;:]$/.test(word) ? 140 : /[.!?—]$/.test(word) ? 230 : 0;
-        return Math.max(115, Math.min(850, Math.round((75 + cleanLen * 50 + pauseMs) / Math.max(0.5, rate))));
+        return Math.max(
+          115,
+          Math.min(850, Math.round((75 + cleanLen * 50 + pauseMs) / Math.max(0.5, rate)))
+        );
       };
 
       const clearWordFallback = () => {
@@ -391,8 +340,6 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
         }
         clearWordFallback();
 
-        // Highlight first word of chunk immediately and pace fallback highlights proportionally
-        // to word length & punctuation pauses in case the voice omits onboundary events.
         let estIdx = 0;
         const scheduleNextWord = () => {
           if (this.speakGeneration !== gen || boundaryFired || estIdx >= wordIntervals.length) return;
@@ -452,7 +399,6 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
     };
 
     if (wasBusy) {
-      // Chromium drops synchronous speak() immediately following cancel(); brief yield fixes wedge
       this.pendingSpeakTimer = setTimerFn(() => {
         this.pendingSpeakTimer = null;
         speakChunkAt(0, 0);
@@ -467,28 +413,80 @@ export class SystemFallbackSpeechEngine implements SpeechEngine {
   }
 
   public resume(): void {
-    // Resume is handled at player layer by re-initiating from the active word,
-    // avoiding the Chromium Web Speech API freeze bug entirely.
+    // Handled at player layer by re-initiating from the exact paused word index.
   }
-
 
   public dispose(): void {
     this.cancel();
   }
 }
 
+export interface NeuralEngineOptions {
+  id: 'kitten-nano' | 'kokoro-hd';
+  manifest?: TtsManifest;
+  workerFactory?: () => Worker;
+  /** Inactivity watchdog in ms (resets on every progress tick so large downloads do not time out). */
+  prepareInactivityTimeoutMs?: number;
+  synthesisTimeoutMs?: number;
+}
+
 /**
- * Neural Speech Engine running inside a dedicated Web Worker.
+ * Neural Speech Engine running ONNX inference inside a dedicated ES module Web Worker.
  */
 export class NeuralSpeechEngine implements SpeechEngine {
-  public readonly id = 'neural' as const;
+  public readonly id: 'kitten-nano' | 'kokoro-hd';
   private worker: Worker | null = null;
   private isPrepared = false;
-  private workerPath: string;
-  private currentVoice = 'baritone';
+  private manifest: TtsManifest;
+  private workerFactory: () => Worker;
+  private currentVoice: string;
+  private prepareInactivityTimeoutMs: number;
+  private synthesisTimeoutMs: number;
 
-  constructor(workerPath = '/tts/v1/worker.js') {
-    this.workerPath = workerPath;
+  constructor(options: NeuralEngineOptions | string = { id: 'kitten-nano' }) {
+    if (typeof options === 'string') {
+      // Legacy constructor compatibility (e.g. unit tests passing a worker path string)
+      const workerPath = options;
+      this.id = 'kitten-nano';
+      this.manifest = KITTEN_NANO_MANIFEST;
+      this.currentVoice = 'kitten:bella';
+      this.prepareInactivityTimeoutMs = 30000;
+      this.synthesisTimeoutMs = 25000;
+      this.workerFactory = () => {
+        try {
+          return new Worker(workerPath);
+        } catch {
+          return new Worker(workerPath, { type: 'module' });
+        }
+      };
+    } else {
+      this.id = options.id;
+      this.manifest =
+        options.manifest || (options.id === 'kokoro-hd' ? KOKORO_HD_MANIFEST : KITTEN_NANO_MANIFEST);
+      this.currentVoice = options.id === 'kokoro-hd' ? 'kokoro:af_heart' : 'kitten:bella';
+      this.prepareInactivityTimeoutMs = options.prepareInactivityTimeoutMs ?? 45000;
+      this.synthesisTimeoutMs = options.synthesisTimeoutMs ?? 30000;
+      this.workerFactory =
+        options.workerFactory ||
+        (() => {
+          if (this.id === 'kokoro-hd') {
+            return new Worker(new URL('./workers/kokoro-hd-worker.ts', import.meta.url), {
+              type: 'module',
+            });
+          }
+          return new Worker(new URL('./workers/kitten-nano-worker.ts', import.meta.url), {
+            type: 'module',
+          });
+        });
+    }
+  }
+
+  public isReady(): boolean {
+    return this.isPrepared && this.worker !== null;
+  }
+
+  public getManifest(): TtsManifest {
+    return this.manifest;
   }
 
   public setVoice(voice: string): void {
@@ -500,45 +498,56 @@ export class NeuralSpeechEngine implements SpeechEngine {
 
   public async support(): Promise<{ ok: boolean; reason?: string }> {
     if (typeof window === 'undefined' || typeof Worker === 'undefined') {
-      return { ok: false, reason: 'Web Workers are unavailable' };
+      return { ok: false, reason: 'Web Workers are unavailable in this environment' };
     }
     if (typeof WebAssembly === 'undefined') {
-      return { ok: false, reason: 'WebAssembly is unavailable' };
+      return { ok: false, reason: 'WebAssembly is unavailable in this environment' };
     }
-    // Neural ONNX model weights are not packaged; route to crisp SystemFallbackSpeechEngine (window.speechSynthesis)
-    return { ok: false, reason: 'Neural weights not present; falling back to System voice' };
+    return { ok: true };
   }
 
-  public async prepare(onProgress: (p: number) => void, signal: AbortSignal): Promise<void> {
+  public async prepare(
+    onProgress: (p: number, detail?: PrepareProgressDetail) => void,
+    signal?: AbortSignal
+  ): Promise<void> {
     if (this.isPrepared && this.worker) {
-      onProgress(100);
+      onProgress(100, { percent: 100, phase: 'ready' });
       return;
     }
 
-    if (typeof window === 'undefined' || typeof Worker === 'undefined') {
-      throw new Error('Neural engine unsupported: Web Workers are unavailable');
+    const sup = await this.support();
+    if (!sup.ok) {
+      throw new Error(`Neural engine unsupported: ${sup.reason}`);
     }
 
     return new Promise<void>((resolve, reject) => {
       try {
-        this.worker = new Worker(this.workerPath);
-      } catch {
-        try {
-          this.worker = new Worker(this.workerPath, { type: 'module' });
-        } catch (err) {
-          reject(new Error(`Failed to instantiate TTS Web Worker: ${String(err)}`));
-          return;
-        }
+        this.worker = this.workerFactory();
+      } catch (err) {
+        reject(new Error(`Failed to instantiate ${this.id} Web Worker: ${String(err)}`));
+        return;
       }
 
       let timeoutId: ReturnType<typeof setTimeout> | null = null;
+      const resetWatchdog = () => {
+        if (timeoutId) clearTimeout(timeoutId);
+        timeoutId = setTimeout(() => {
+          cleanup();
+          this.dispose();
+          reject(
+            new Error(
+              `${this.id} worker preparation stalled for ${this.prepareInactivityTimeoutMs}ms`
+            )
+          );
+        }, this.prepareInactivityTimeoutMs);
+      };
 
       const cleanup = () => {
         if (timeoutId) {
           clearTimeout(timeoutId);
           timeoutId = null;
         }
-        signal.removeEventListener('abort', onAbort);
+        signal?.removeEventListener('abort', onAbort);
         if (this.worker) {
           this.worker.removeEventListener('message', onMessage);
           this.worker.removeEventListener('error', onError);
@@ -547,7 +556,8 @@ export class NeuralSpeechEngine implements SpeechEngine {
 
       const onError = (e: ErrorEvent) => {
         cleanup();
-        reject(new Error(e?.message || 'Worker initialization error'));
+        this.dispose();
+        reject(new Error(e?.message || `${this.id} worker initialization error`));
       };
 
       const onMessage = (e: MessageEvent) => {
@@ -555,53 +565,50 @@ export class NeuralSpeechEngine implements SpeechEngine {
         if (!data || typeof data !== 'object') return;
 
         if (data.type === 'progress') {
-          onProgress(data.percent ?? 0);
+          resetWatchdog();
+          const percent = typeof data.percent === 'number' ? data.percent : 0;
+          onProgress(percent, { percent, phase: data.phase });
         } else if (data.type === 'ready') {
           this.isPrepared = true;
           cleanup();
           if (this.currentVoice) {
             this.worker?.postMessage({ type: 'set_voice', voice: this.currentVoice });
           }
+          onProgress(100, { percent: 100, phase: 'ready' });
           resolve();
         } else if (data.type === 'error') {
           cleanup();
-          reject(new Error(data.message || 'Worker preparation failed'));
+          this.dispose();
+          reject(new Error(data.message || `${this.id} worker preparation failed`));
         }
       };
 
       const onAbort = () => {
         cleanup();
-        this.worker?.terminate();
-        this.worker = null;
-        this.isPrepared = false;
+        this.dispose();
         reject(new DOMException('Preparation aborted', 'AbortError'));
       };
 
-      if (signal.aborted) {
+      if (signal?.aborted) {
         onAbort();
         return;
       }
 
-      signal.addEventListener('abort', onAbort, { once: true });
+      signal?.addEventListener('abort', onAbort, { once: true });
       this.worker.addEventListener('message', onMessage);
       this.worker.addEventListener('error', onError);
+      resetWatchdog();
 
-      // 5-second safety timeout so prepare never hangs indefinitely
-      timeoutId = setTimeout(() => {
-        cleanup();
-        reject(new Error('TTS Web Worker preparation timed out after 5000ms'));
-      }, 5000);
-
-      this.worker.postMessage({ type: 'init' });
+      this.worker.postMessage({ type: 'init', manifest: this.manifest });
     });
   }
 
   public async synthesize(
-    chunk: { id: string; text: string; lang: string; voice?: string },
+    chunk: { id: string; text: string; lang: string; voice?: string; speed?: number },
     signal: AbortSignal
   ): Promise<SpeechSynthesisResult> {
     if (!this.worker || !this.isPrepared) {
-      throw new Error('NeuralSpeechEngine is not prepared. Call prepare() first.');
+      throw new Error(`NeuralSpeechEngine (${this.id}) is not prepared. Call prepare() first.`);
     }
 
     if (signal.aborted) {
@@ -610,7 +617,6 @@ export class NeuralSpeechEngine implements SpeechEngine {
 
     return new Promise<SpeechSynthesisResult>((resolve, reject) => {
       const worker = this.worker!;
-
       let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
       const cleanup = () => {
@@ -625,7 +631,7 @@ export class NeuralSpeechEngine implements SpeechEngine {
 
       const onError = (e: ErrorEvent) => {
         cleanup();
-        reject(new Error(e?.message || 'Worker synthesis error'));
+        reject(new Error(e?.message || `${this.id} worker synthesis error`));
       };
 
       const onMessage = (e: MessageEvent) => {
@@ -655,11 +661,11 @@ export class NeuralSpeechEngine implements SpeechEngine {
       worker.addEventListener('message', onMessage);
       worker.addEventListener('error', onError);
 
-      // 10-second timeout so synthesis never hangs indefinitely
       timeoutId = setTimeout(() => {
         cleanup();
-        reject(new Error('TTS synthesis timed out after 10000ms'));
-      }, 10000);
+        worker.postMessage({ type: 'abort', id: chunk.id });
+        reject(new Error(`${this.id} synthesis timed out after ${this.synthesisTimeoutMs}ms`));
+      }, this.synthesisTimeoutMs);
 
       worker.postMessage({
         type: 'synthesize',
@@ -667,14 +673,19 @@ export class NeuralSpeechEngine implements SpeechEngine {
         text: chunk.text,
         lang: chunk.lang,
         voice: chunk.voice || this.currentVoice,
+        speed: chunk.speed ?? 1.0,
       });
     });
   }
 
   public dispose(): void {
     if (this.worker) {
-      this.worker.postMessage({ type: 'dispose' });
-      this.worker.terminate();
+      try {
+        this.worker.postMessage({ type: 'dispose' });
+      } catch {}
+      try {
+        this.worker.terminate();
+      } catch {}
       this.worker = null;
     }
     this.isPrepared = false;
@@ -682,19 +693,19 @@ export class NeuralSpeechEngine implements SpeechEngine {
 }
 
 /**
- * Factory helper: chooses neural engine if supported and requested,
- * gracefully falling back to system voice otherwise.
+ * Factory helper: selects neural engine when supported and requested,
+ * gracefully falling back to system voices otherwise.
  */
 export async function createSpeechEngine(
-  preference: 'neural' | 'system' = 'neural',
-  workerPath = '/tts/v1/worker.js'
+  preference: VoiceEngineId | 'neural' = 'system',
+  _legacyWorkerPath?: string
 ): Promise<SpeechEngine> {
-  if (preference === 'neural') {
-    const neural = new NeuralSpeechEngine(workerPath);
-    const support = await neural.support();
-    if (support.ok) {
-      return neural;
-    }
+  if (preference === 'kokoro-hd') {
+    const hd = new NeuralSpeechEngine({ id: 'kokoro-hd' });
+    if ((await hd.support()).ok) return hd;
+  } else if (preference === 'kitten-nano' || preference === 'neural') {
+    const nano = new NeuralSpeechEngine({ id: 'kitten-nano' });
+    if ((await nano.support()).ok) return nano;
   }
 
   return new SystemFallbackSpeechEngine();

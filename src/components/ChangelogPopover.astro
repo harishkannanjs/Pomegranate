@@ -23,49 +23,58 @@ const { changelog } = Astro.props;
     <!-- Popover box -->
     <div
       id="changelog-popover-box"
-      class="hidden absolute left-0 top-full mt-2 w-[340px] sm:w-[460px] max-w-[calc(100vw-2rem)] bg-surface-container-low border border-outline-variant rounded-[2px] p-3 shadow-none z-30 font-mono text-[12px]"
+      class="hidden pg-popover-panel absolute left-0 top-full mt-2 w-[340px] sm:w-[460px] max-w-[calc(100vw-2rem)] p-4 z-30 text-[12px]"
+      role="dialog"
+      aria-label="Revision log"
     >
-      <div class="flex items-center justify-between pb-2 mb-2 border-b border-outline-variant">
-        <div class="flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 bg-primary"></span>
-          <span class="text-on-surface font-semibold text-[11px] uppercase tracking-wider">
-            REVISION LOG ({changelog.length} {changelog.length === 1 ? 'entry' : 'entries'})
+      <div class="flex items-center justify-between pb-2.5 mb-3 border-b pg-modal-divider">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-read-accent"></span>
+          <span class="text-read-text-primary font-semibold text-[12.5px]">
+            Revision log
+          </span>
+          <span class="pg-pill !py-0.5 !px-1.5 !text-[10px]">
+            {changelog.length} {changelog.length === 1 ? 'entry' : 'entries'}
           </span>
         </div>
         <button
           type="button"
           id="changelog-close-btn"
-          class="text-outline hover:text-on-surface cursor-pointer text-[11px]"
+          class="pg-modal-close !w-7 !h-7"
+          aria-label="Close revision log"
         >
-          [Close]
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
         </button>
       </div>
 
-      <div class="space-y-3 max-h-72 overflow-y-auto">
+      <div class="space-y-3 max-h-72 overflow-y-auto terminal-scrollbar pr-1">
         {changelog.map((entry) => (
-          <div class="space-y-1.5 pb-2 border-b border-outline-variant/30 last:border-b-0">
-            <div class="text-[11px] text-primary font-bold">
-              # {formatChangelogDate(entry.date)}
+          <div class="space-y-1.5 pb-3 border-b pg-modal-divider last:border-b-0 last:pb-0">
+            <div class="text-[11px] text-read-accent font-semibold">
+              {formatChangelogDate(entry.date)}
             </div>
-            <p class="text-[12px] text-on-surface-variant leading-relaxed break-words">
+            <p class="text-[12px] text-read-text-secondary leading-relaxed break-words">
               {entry.summary}
             </p>
             {entry.diff && (
-              <div class="bg-surface-container-lowest p-2 font-mono text-[11px] overflow-x-auto leading-relaxed border border-outline-variant/50">
+              <div class="pg-modal-card p-2.5 font-mono text-[11px] overflow-x-auto leading-relaxed">
                 {entry.diff.split('\n').map((line) => {
                   const isAdd = line.startsWith('+');
                   const isDel = line.startsWith('-');
                   return (
                     <div
-                      class={`flex items-start gap-2 ${
+                      class={`flex items-start gap-2 rounded px-1 ${
                         isAdd
-                          ? 'text-primary bg-primary/10 px-1'
+                          ? 'text-read-accent bg-read-accent/10'
                           : isDel
-                          ? 'text-error bg-error/10 px-1'
-                          : 'text-on-surface-variant'
+                          ? 'text-chrome-danger bg-chrome-danger/10'
+                          : 'text-read-text-secondary'
                       }`}
                     >
-                      <span class="text-outline select-none shrink-0 w-3">
+                      <span class="text-read-text-tertiary select-none shrink-0 w-3">
                         {isAdd ? '+' : isDel ? '-' : ' '}
                       </span>
                       <span class="whitespace-pre">{line.replace(/^[+-]/, '')}</span>

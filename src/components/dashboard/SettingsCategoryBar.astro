@@ -1,0 +1,451 @@
+---
+import { SETTINGS_CATEGORIES, SUGGESTED_SEARCH_TERMS } from '@/lib/settings-search';
+---
+
+<div
+  id="settings-category-bar"
+  class="settings-cat-bar sticky top-14 z-30 py-1 font-mono select-none"
+>
+  <!-- Rounded Category Tab Bar + Right-End Search Trigger / Expandable Input -->
+  <div class="settings-tab-row relative flex items-center justify-between gap-2 p-1 rounded-xl">
+    <!-- Scrollable Tabs with Sliding Selected Indicator -->
+    <div
+      id="settings-category-tablist"
+      role="tablist"
+      aria-label="Settings categories"
+      class="settings-tablist relative flex items-center gap-0.5 overflow-x-auto min-w-0 flex-1 pr-1"
+    >
+      <span
+        id="settings-cat-pill-indicator"
+        aria-hidden="true"
+        data-ready="false"
+        class="settings-cat-pill-indicator"
+      ></span>
+      {SETTINGS_CATEGORIES.map((cat, idx) => {
+        const isFirst = idx === 0;
+        return (
+          <button
+            type="button"
+            id={`settings-cat-tab-${cat.id}`}
+            role="tab"
+            aria-selected={isFirst ? 'true' : 'false'}
+            aria-controls={`settings-cat-panel-${cat.id}`}
+            tabindex={isFirst ? '0' : '-1'}
+            data-settings-cat-tab={cat.id}
+            data-active={isFirst ? 'true' : 'false'}
+            title={cat.description}
+            class="settings-cat-tab relative z-10 shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs whitespace-nowrap rounded-lg cursor-pointer transition-colors"
+          >
+            <span class="settings-cat-tab-label">{cat.label}</span>
+            <span
+              data-tab-dirty-dot={cat.id}
+              class="hidden w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
+              aria-hidden="true"
+              title="Unsaved changes in this category"
+            />
+            <span
+              data-tab-match-count={cat.id}
+              class="hidden px-1.5 py-0.2 text-[10px] font-bold rounded-full leading-tight settings-match-badge"
+            >
+              0
+            </span>
+          </button>
+        );
+      })}
+    </div>
+
+    <!-- Right-End Dedicated Search Control -->
+    <div class="settings-search-slot shrink-0 flex items-center pl-2 border-l border-read-border/60">
+      <button
+        type="button"
+        id="settings-search-trigger"
+        class="settings-search-icon-btn inline-flex items-center justify-center w-8 h-8 rounded-lg cursor-pointer transition-all"
+        title="Search settings (Alt+F)"
+        aria-label="Search settings (Alt+F)"
+        aria-expanded="false"
+        aria-controls="settings-search-wrap"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          width="15"
+          height="15"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.3-4.3"></path>
+        </svg>
+      </button>
+
+      <div
+        id="settings-search-wrap"
+        class="settings-search-wrap hidden items-center gap-1.5 px-2.5 h-8"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="text-read-accent shrink-0"
+          aria-hidden="true"
+        >
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <input
+          type="search"
+          id="settings-search-input"
+          class="settings-search-input bg-transparent text-xs text-read-text-primary placeholder:text-read-text-tertiary focus:outline-none min-w-0 flex-1"
+          placeholder="Search settings..."
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Search settings options"
+        />
+        <button
+          type="button"
+          id="settings-search-clear"
+          class="hidden text-read-text-tertiary hover:text-read-text-primary p-0.5 cursor-pointer shrink-0"
+          title="Clear query"
+          aria-label="Clear search query"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            width="13"
+            height="13"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10"></circle>
+            <path d="m15 9-6 6"></path>
+            <path d="m9 9 6 6"></path>
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="settings-search-close"
+          class="text-[10px] px-1.5 py-0.5 text-read-text-tertiary hover:text-read-text-primary border border-read-border rounded-md cursor-pointer shrink-0"
+          title="Close search (Esc)"
+          aria-label="Close settings search"
+        >
+          Esc
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Search Summary Banner -->
+  <div
+    id="settings-search-status"
+    class="hidden mt-3 px-3 py-2 bg-read-bg-surface border border-read-border text-[11px] flex flex-wrap items-center justify-between gap-2 rounded-lg"
+    role="status"
+    aria-live="polite"
+  >
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="text-read-accent font-bold shrink-0">&gt;</span>
+      <span id="settings-search-summary" class="text-read-text-secondary truncate"></span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <button
+        type="button"
+        id="settings-search-show-all-btn"
+        class="hidden px-2 py-0.5 text-[10px] border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[3px] cursor-pointer transition-colors"
+      >
+        Show all categories
+      </button>
+      <button
+        type="button"
+        id="settings-search-banner-clear-btn"
+        class="px-2 py-0.5 text-[10px] border border-read-border hover:border-read-accent text-read-text-primary hover:text-read-accent rounded-[3px] cursor-pointer transition-colors"
+      >
+        Clear search
+      </button>
+    </div>
+  </div>
+
+  <!-- Zero-Match Empty State -->
+  <div
+    id="settings-search-empty"
+    class="hidden mt-4 p-6 bg-read-bg-surface border border-read-border text-center space-y-3 rounded-xl"
+  >
+    <div class="text-xs font-bold text-read-text-primary">
+      No settings matched &ldquo;<span id="settings-search-empty-query" class="text-read-accent"></span>&rdquo;
+    </div>
+    <p class="text-[11px] text-read-text-secondary max-w-md mx-auto">
+      Try a different keyword, or jump straight to a common option:
+    </p>
+    <div class="flex flex-wrap items-center justify-center gap-1.5">
+      {SUGGESTED_SEARCH_TERMS.map((term) => (
+        <button
+          type="button"
+          data-search-suggestion={term}
+          class="settings-suggestion-chip px-2.5 py-1 text-[11px] border border-read-border hover:border-read-accent bg-read-bg-base text-read-text-secondary hover:text-read-accent cursor-pointer transition-colors rounded-full"
+        >
+          {term}
+        </button>
+      ))}
+    </div>
+    <div class="pt-1">
+      <button
+        type="button"
+        id="settings-search-empty-clear-btn"
+        class="px-3 py-1 text-[11px] font-bold border border-read-border-strong hover:border-read-accent text-read-text-primary hover:text-read-accent cursor-pointer transition-colors rounded-md"
+      >
+        Clear search
+      </button>
+    </div>
+  </div>
+</div>
+
+<style>
+  /* Hide scrollbar on horizontal pill-tab strip while preserving scroll */
+  .settings-tablist {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .settings-tablist::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Sliding Selected-Tab Indicator */
+  .settings-cat-pill-indicator {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    border-radius: 0.5rem;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    will-change: transform, width;
+  }
+  .settings-cat-pill-indicator[data-ready='true'] {
+    transition:
+      transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 180ms ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .settings-cat-pill-indicator[data-ready='true'] {
+      transition: none !important;
+    }
+  }
+
+  /* Match count badge inside tabs during search */
+  .settings-match-badge {
+    background-color: color-mix(in srgb, var(--read-accent) 16%, transparent);
+    color: var(--read-accent);
+    border: 1px solid color-mix(in srgb, var(--read-accent) 35%, transparent);
+  }
+  #settings-search-status.hidden,
+  #settings-search-empty.hidden,
+  #settings-search-trigger.hidden,
+  :global([data-setting-item].hidden),
+  :global([data-setting-panel].hidden),
+  :global([data-setting-section].hidden),
+  :global([data-settings-tab-panel].hidden),
+  :global([data-search-category-label].hidden) {
+    display: none !important;
+  }
+  .settings-cat-tab[data-dimmed='true'] {
+    opacity: 0.45;
+  }
+  .settings-cat-tab[data-search-filter='true'] .settings-match-badge {
+    background-color: var(--read-accent-fill, var(--read-accent));
+    color: #ffffff;
+    border-color: transparent;
+  }
+
+  /* Search expanded input wrapper */
+  .settings-search-wrap {
+    display: flex;
+    width: 15.5rem;
+  }
+  .settings-search-wrap.hidden {
+    display: none;
+  }
+
+  /* Native search cancel button hidden in favor of styled clear icon */
+  .settings-search-input::-webkit-search-cancel-button,
+  .settings-search-input::-webkit-search-decoration {
+    display: none;
+  }
+
+  /* Mobile: expand search across full bar width, hiding tab row briefly */
+  @media (max-width: 639px) {
+    .settings-cat-bar[data-search-open='true'] .settings-tablist {
+      display: none;
+    }
+    .settings-cat-bar[data-search-open='true'] .settings-search-slot {
+      flex: 1;
+      border-left: none;
+      padding-left: 0;
+    }
+    .settings-cat-bar[data-search-open='true'] .settings-search-wrap {
+      width: 100%;
+    }
+  }
+
+  /* ===================================================================== */
+  /* TUI Mode (Pomegranate Signature Theme) — Matching TabBar + Ruby Frame */
+  /* ===================================================================== */
+  html[data-theme='pomegranate'] .settings-tab-row,
+  html[data-theme='blogly'] .settings-tab-row,
+  html:not([data-theme]) .settings-tab-row {
+    background-color: var(--read-bg-surface);
+    border: 2px solid var(--read-border-strong);
+    border-radius: 0.75rem;
+  }
+
+  html[data-theme='pomegranate'] .settings-cat-pill-indicator,
+  html[data-theme='blogly'] .settings-cat-pill-indicator,
+  html:not([data-theme]) .settings-cat-pill-indicator {
+    background-color: var(--read-bg-base);
+    border: 2px solid var(--read-accent);
+    box-shadow: 0 0 10px rgba(230, 57, 86, 0.24) !important;
+  }
+
+  html[data-theme='pomegranate'] .settings-cat-tab,
+  html[data-theme='blogly'] .settings-cat-tab,
+  html:not([data-theme]) .settings-cat-tab {
+    color: var(--read-text-secondary);
+    background-color: transparent;
+    border: none;
+    font-weight: 500;
+  }
+
+  html[data-theme='pomegranate'] .settings-cat-tab:hover:not([data-active='true']),
+  html[data-theme='blogly'] .settings-cat-tab:hover:not([data-active='true']),
+  html:not([data-theme]) .settings-cat-tab:hover:not([data-active='true']) {
+    color: var(--read-text-primary);
+    background-color: color-mix(in srgb, var(--read-bg-surface-raised) 70%, transparent);
+  }
+
+  html[data-theme='pomegranate'] .settings-cat-tab[data-active='true'],
+  html[data-theme='blogly'] .settings-cat-tab[data-active='true'],
+  html:not([data-theme]) .settings-cat-tab[data-active='true'] {
+    color: var(--read-accent);
+    font-weight: 700;
+  }
+
+  html[data-theme='pomegranate'] .settings-cat-tab:focus-visible,
+  html[data-theme='blogly'] .settings-cat-tab:focus-visible,
+  html:not([data-theme]) .settings-cat-tab:focus-visible,
+  html[data-theme='pomegranate'] .settings-search-icon-btn:focus-visible,
+  html[data-theme='blogly'] .settings-search-icon-btn:focus-visible,
+  html:not([data-theme]) .settings-search-icon-btn:focus-visible {
+    outline: 2px solid var(--read-accent);
+    outline-offset: -2px;
+  }
+
+  html[data-theme='pomegranate'] .settings-search-icon-btn,
+  html[data-theme='blogly'] .settings-search-icon-btn,
+  html:not([data-theme]) .settings-search-icon-btn {
+    border: 2px solid var(--read-border-strong);
+    border-radius: 0.5rem;
+    background-color: var(--read-bg-base);
+    color: var(--read-text-secondary);
+  }
+
+  html[data-theme='pomegranate'] .settings-search-icon-btn:hover,
+  html[data-theme='blogly'] .settings-search-icon-btn:hover,
+  html:not([data-theme]) .settings-search-icon-btn:hover {
+    border-color: var(--read-accent);
+    color: var(--read-accent);
+    box-shadow: 0 0 10px rgba(230, 57, 86, 0.25) !important;
+  }
+
+  html[data-theme='pomegranate'] .settings-search-wrap,
+  html[data-theme='blogly'] .settings-search-wrap,
+  html:not([data-theme]) .settings-search-wrap {
+    border: 2px solid var(--read-accent);
+    border-radius: 0.5rem;
+    background-color: var(--read-bg-base);
+    box-shadow: 0 0 12px rgba(230, 57, 86, 0.22) !important;
+  }
+
+  /* ===================================================================== */
+  /* Standard Mode (Community Themes) — Matching TabBar Rounded Container  */
+  /* ===================================================================== */
+  html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly']) .settings-tab-row {
+    background-color: var(--read-bg-surface);
+    border: 1px solid var(--read-border);
+    border-radius: 0.75rem;
+  }
+
+  html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly'])
+    .settings-cat-pill-indicator {
+    background-color: color-mix(in srgb, var(--read-accent) 12%, var(--read-bg-base));
+    border: 1px solid color-mix(in srgb, var(--read-accent) 72%, var(--read-border-strong));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--read-accent) 18%, transparent) !important;
+  }
+
+  html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly']) .settings-cat-tab {
+    border: none;
+    color: var(--read-text-secondary);
+    background-color: transparent;
+    font-weight: 500;
+  }
+
+  html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly'])
+    .settings-cat-tab:hover:not([data-active='true']) {
+    color: var(--read-text-primary);
+    background-color: color-mix(in srgb, var(--read-bg-surface-raised) 65%, transparent);
+  }
+
+  html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly'])
+    .settings-cat-tab[data-active='true'] {
+    color: var(--read-accent);
+    font-weight: 600;
+  }
+
+  html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly']) .settings-cat-tab:focus-visible,
+  html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly'])
+    .settings-search-icon-btn:focus-visible {
+    outline: 2px solid var(--read-accent);
+    outline-offset: -2px;
+  }
+
+  html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly']) .settings-search-icon-btn {
+    border: 1px solid var(--read-border);
+    border-radius: 0.5rem;
+    background-color: var(--read-bg-base);
+    color: var(--read-text-secondary);
+  }
+
+  html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly'])
+    .settings-search-icon-btn:hover {
+    border-color: var(--read-accent);
+    color: var(--read-accent);
+    background-color: var(--read-bg-surface-raised);
+  }
+
+  html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly']) .settings-search-wrap {
+    border: 1px solid var(--read-accent);
+    border-radius: 0.5rem;
+    background-color: var(--chrome-input-bg, var(--read-bg-base));
+  }
+
+  /* Match highlight cue in search mode (global because applied to sibling sections) */
+  :global([data-search-matched='true']) {
+    border-radius: 0.5rem;
+    outline: 1px solid color-mix(in srgb, var(--read-accent) 45%, transparent);
+    outline-offset: 4px;
+  }
+</style>

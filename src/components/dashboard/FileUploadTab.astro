@@ -778,51 +778,88 @@ A distraction-free terminal-grade writing environment.
     </div>
   </div>
 
-  <!-- Git Push Confirmation Modal -->
-  <div id="git-push-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 font-mono">
-    <div class="relative bg-read-bg-surface border border-read-border-strong w-full max-w-lg p-5 rounded-xl flex flex-col gap-4 shadow-2xl">
-      <div class="flex items-center justify-between pb-2 border-b border-read-border">
-        <div class="flex items-center gap-2 text-xs font-bold text-read-text-primary">
-          <span class="text-read-accent">&gt;</span>
-          <span>Push to GitHub Repository</span>
+  <!-- Modern Push to GitHub Modal -->
+  <div
+    id="git-push-modal"
+    class="hidden pg-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="git-push-modal-title"
+  >
+    <div class="pg-modal-panel w-full max-w-lg flex flex-col">
+      <div class="pg-modal-header border-b pg-modal-divider pb-4">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="pg-modal-icon pg-modal-icon--accent">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="6" y1="3" x2="6" y2="15"></line>
+              <circle cx="18" cy="6" r="3"></circle>
+              <circle cx="6" cy="18" r="3"></circle>
+              <path d="M18 9a9 9 0 0 1-9 9"></path>
+            </svg>
+          </div>
+          <div class="space-y-0.5 pt-0.5">
+            <h3 id="git-push-modal-title" class="text-[15px] font-bold text-read-text-primary leading-snug">
+              Push to GitHub
+            </h3>
+            <p class="text-[12px] text-read-text-secondary">
+              Commit and push your local changes to update your live blog.
+            </p>
+          </div>
         </div>
-        <button type="button" data-action="close-git-push-modal" class="text-read-text-tertiary hover:text-read-text-primary font-bold cursor-pointer">✕</button>
+        <button
+          type="button"
+          data-action="close-git-push-modal"
+          class="pg-modal-close"
+          aria-label="Close push dialog"
+          title="Close (Esc)"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
 
-      <p class="text-xs text-read-text-secondary leading-relaxed">
-        Commit and push your changes directly to your GitHub repository to update your live blog.
-      </p>
-
-      <div class="space-y-3 text-xs">
-        <div class="space-y-1">
-          <label class="text-[11px] text-read-text-secondary">Target Branch:</label>
-          <select id="git-target-branch-select" class="w-full bg-read-bg-base border border-read-border px-3 py-1.5 text-read-text-primary text-xs focus:border-read-accent focus:outline-none">
+      <div class="p-5 space-y-4">
+        <div class="space-y-1.5">
+          <label for="git-target-branch-select" class="block text-[11.5px] font-semibold text-read-text-secondary">
+            Target branch
+          </label>
+          <select id="git-target-branch-select" class="pg-input cursor-pointer">
             <option value="master">master</option>
             <option value="main">main</option>
           </select>
         </div>
 
-        <div class="space-y-1">
-          <label class="text-[11px] text-read-text-secondary">Commit Message:</label>
+        <div class="space-y-1.5">
+          <label for="git-commit-msg-inp" class="block text-[11.5px] font-semibold text-read-text-secondary">
+            Commit message
+          </label>
           <input
             type="text"
             id="git-commit-msg-inp"
-            class="w-full bg-read-bg-base border border-read-border px-3 py-1.5 text-read-text-primary text-xs focus:border-read-accent focus:outline-none"
+            class="pg-input"
             placeholder="feat: publish new article via pomegranate dashboard"
           />
         </div>
 
-        <div class="space-y-1">
-          <label class="text-[11px] text-read-text-secondary">Terminal Command Preview:</label>
-          <pre id="git-cmd-preview-box" class="p-2.5 bg-read-bg-base border border-read-border text-[11px] text-read-text-tertiary overflow-x-auto whitespace-pre-wrap">git add -A &amp;&amp; git commit -m "..." &amp;&amp; git push origin master</pre>
+        <div class="space-y-1.5">
+          <span class="block text-[11.5px] font-semibold text-read-text-secondary">
+            Command preview
+          </span>
+          <pre id="git-cmd-preview-box" class="pg-modal-card p-3 text-[11.5px] text-read-text-secondary overflow-x-auto whitespace-pre-wrap">git add -A &amp;&amp; git commit -m "..." &amp;&amp; git push origin master</pre>
         </div>
 
-        <div id="git-push-status-log" class="hidden p-2.5 bg-read-bg-base border border-read-border text-[11px] text-read-accent max-h-32 overflow-y-auto whitespace-pre-wrap"></div>
+        <div id="git-push-status-log" class="hidden pg-modal-card p-3 text-[11.5px] text-read-accent max-h-32 overflow-y-auto terminal-scrollbar whitespace-pre-wrap"></div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-2 border-t border-read-border">
-        <Button variant="secondary" data-action="close-git-push-modal">Cancel</Button>
-        <Button variant="primary" data-action="execute-git-push">Execute Git Push</Button>
+      <div class="pg-modal-footer">
+        <button type="button" data-action="close-git-push-modal" class="pg-btn pg-btn-secondary">
+          Cancel
+        </button>
+        <button type="button" data-action="execute-git-push" class="pg-btn pg-btn-primary">
+          Push changes
+        </button>
       </div>
     </div>
   </div>
@@ -877,6 +914,7 @@ A distraction-free terminal-grade writing environment.
   import { initFootballGame } from './football-game';
   import { initImportWizard } from './import-wizard';
   import { dynaura, ensureToaster } from '@/lib/toast';
+  import { showConfirmDialog } from '@/lib/confirm-dialog';
 
   // Real multi-format conversion pipeline dispatcher (Phase 5)
   async function convertToMarkdown(file: File): Promise<{ content: string; filename: string; warning?: string }> {
@@ -906,9 +944,13 @@ A distraction-free terminal-grade writing environment.
         }
       }
       if (!groqApiKey.trim()) {
-        const goToSettings = confirm(
-          'Add a Groq API key in Settings to convert audio files.\n\nWould you like to open Settings now to add your Groq API key?'
-        );
+        const goToSettings = await showConfirmDialog({
+          title: 'Groq API key required',
+          message: 'Add a Groq API key in Settings to transcribe audio files. Would you like to open Settings now?',
+          confirmLabel: 'Open Settings',
+          cancelLabel: 'Not now',
+          variant: 'accent',
+        });
         if (goToSettings) {
           const settingsBtn = document.querySelector('[data-tab-id="settings"]') as HTMLElement | null;
           if (settingsBtn) settingsBtn.click();
@@ -917,7 +959,15 @@ A distraction-free terminal-grade writing environment.
       }
 
       // Explicit consent prompt before audio leaves device per SPEC.md
-      const consent = confirm('This file will be sent to Groq to convert it — continue?');
+      const consent = await showConfirmDialog({
+        title: 'Send audio to Groq?',
+        message: 'This audio file will be uploaded directly from your browser to Groq for transcription.',
+        detail: name,
+        detailLabel: 'File',
+        confirmLabel: 'Continue',
+        cancelLabel: 'Cancel',
+        variant: 'warning',
+      });
       if (!consent) {
         throw new Error('Audio conversion cancelled by user (no data was sent).');
       }

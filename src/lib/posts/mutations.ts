@@ -16,9 +16,14 @@ export function enqueueMutation<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-// Global live-update listeners registry
+// Global live-update listeners registry shared across native Node ESM and Vite SSR module instances
 type ChangeListener = (event: { type: string; relPath?: string; slug?: string }) => void;
-const changeListeners = new Set<ChangeListener>();
+const LISTENERS_KEY = Symbol.for('pomegranate.posts.changeListeners');
+const globalRegistry = globalThis as typeof globalThis & { [LISTENERS_KEY]?: Set<ChangeListener> };
+if (!globalRegistry[LISTENERS_KEY]) {
+  globalRegistry[LISTENERS_KEY] = new Set<ChangeListener>();
+}
+const changeListeners = globalRegistry[LISTENERS_KEY]!;
 
 export function onPostsChange(listener: ChangeListener): () => void {
   changeListeners.add(listener);

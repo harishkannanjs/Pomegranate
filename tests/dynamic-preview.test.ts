@@ -4,8 +4,12 @@ const require = createRequire(import.meta.url);
 const domino = require('@mixmark-io/domino');
 
 import {
+  captureLivePagePreviews,
   capturePageSnapshot,
   generateDynamicThemePreview,
+  getPagePreviewSignature,
+  getSyncCachedLivePagePreviews,
+  prewarmLivePagePreviews,
   type PageSnapshot,
 } from '../src/components/theme-carousel/dynamicPreview';
 import { THEME_SEQUENCE } from '../src/lib/themes/switcher';
@@ -66,5 +70,27 @@ describe('Dynamic Page-Specific Theme Previews', () => {
         expect(previewUrl.length).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('captureLivePagePreviews resolves non-empty previews for all 7 themes in dark and light modes', async () => {
+    for (const mode of ['dark', 'light'] as const) {
+      const previews = await captureLivePagePreviews(mode);
+      for (const themeId of THEME_SEQUENCE) {
+        expect(previews[themeId]).toBeDefined();
+        expect(typeof previews[themeId]).toBe('string');
+        expect(previews[themeId].length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('computes deterministic page preview signature and prewarms gracefully without IndexedDB/Canvas', async () => {
+    const sig1 = getPagePreviewSignature();
+    const sig2 = getPagePreviewSignature();
+    expect(typeof sig1).toBe('string');
+    expect(sig1.length).toBeGreaterThan(0);
+    expect(sig1).toBe(sig2);
+
+    expect(getSyncCachedLivePagePreviews('dark')).toBeNull();
+    await expect(prewarmLivePagePreviews('dark')).resolves.toBeUndefined();
   });
 });

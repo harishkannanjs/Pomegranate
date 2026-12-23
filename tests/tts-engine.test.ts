@@ -6,7 +6,7 @@ import {
   type SpeechEngine,
 } from '../src/lib/tts/engine';
 
-describe('SpeechEngine Interface & System Fallback Voice', () => {
+describe('SpeechEngine Interface & Three-Tier Engine Implementations', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
@@ -23,7 +23,6 @@ describe('SpeechEngine Interface & System Fallback Voice', () => {
   it('detects lack of speechSynthesis gracefully in non-browser environments', async () => {
     const fallbackEngine = new SystemFallbackSpeechEngine();
     const support = await fallbackEngine.support();
-    // In node/vitest, window.speechSynthesis is undefined
     expect(support.ok).toBe(false);
     expect(support.reason).toContain('speechSynthesis');
   });
@@ -41,9 +40,8 @@ describe('SpeechEngine Interface & System Fallback Voice', () => {
     expect(chunks.join(' ')).toBe(longText);
   });
 
-  it('factory selects neural when available, falling back to system when unsupported', async () => {
-    const engine = await createSpeechEngine('neural');
-    // In node test environment without Web Workers or WASM, it safely returns system fallback
+  it('factory selects system fallback cleanly when Web Workers/WASM are unavailable', async () => {
+    const engine = await createSpeechEngine('kitten-nano');
     expect(engine.id).toBe('system');
   });
 
@@ -62,7 +60,6 @@ describe('SpeechEngine Interface & System Fallback Voice', () => {
     globalThis.SpeechSynthesisUtterance =
       MockUtterance as unknown as typeof SpeechSynthesisUtterance;
 
-    // Mock window.speechSynthesis
     globalThis.window = {
       speechSynthesis: {
         getVoices: () => [],
@@ -75,10 +72,6 @@ describe('SpeechEngine Interface & System Fallback Voice', () => {
 
     const recordedIndices: number[] = [];
     const text = 'hello (no not) world';
-    // Word 0: 'hello' (0..5)
-    // Word 1: '(no' (6..9)
-    // Word 2: 'not)' (10..14)
-    // Word 3: 'world' (15..20)
 
     fallbackEngine.speak(text, {
       onWord: (_charIndex, wordIndex) => {
@@ -87,20 +80,102 @@ describe('SpeechEngine Interface & System Fallback Voice', () => {
     });
 
     expect(boundaryCallback).not.toBeNull();
-
-    // Browser boundary on 'hello' (charIndex 0)
     boundaryCallback!({ charIndex: 0 });
-    // Browser boundary on '(no' skipping open bracket to point to 'n' (charIndex 7)
     boundaryCallback!({ charIndex: 7 });
-    // Browser boundary on 'not)' pointing to 'n' (charIndex 10)
     boundaryCallback!({ charIndex: 10 });
-    // Browser boundary on 'world' (charIndex 15)
     boundaryCallback!({ charIndex: 15 });
 
     expect(recordedIndices).toEqual([0, 1, 2, 3]);
   });
 
-  it('NeuralSpeechEngine cleans up abort listeners so post-prepare aborts do not terminate the worker', async () => {
+  it('resolves exact voiceURI without silently distorting utterance pitch', () => {
+    const spokenUtterances: Array<{
+      text: string;
+      lang: string;
+      pitch: number;
+      voice: { name: string; voiceURI: string } | null;
+      onend?: () => void;
+    }> = [];
+    const origWindow = globalThis.window;
+    const origUtt = globalThis.SpeechSynthesisUtterance;
+
+    try {
+      class MockUtterance {
+        text: string;
+        lang = 'en-US';
+        rate = 1.0;
+        pitch = 1.0;
+        voice: { name: string; voiceURI: string } | null = null;
+        onstart?: () => void;
+        onboundary?: (e: { charIndex: number; name?: string }) => void;
+        onend?: () => void;
+        onerror?: (e: { error: string }) => void;
+        constructor(t: string) {
+          this.text = t;
+        }
+      }
+
+      const voices = [
+        {
+          name: 'Microsoft David Desktop',
+          voiceURI: 'uri-david',
+          lang: 'en-US',
+          localService: true,
+          default: true,
+        },
+        {
+          name: 'Microsoft Zira Desktop',
+          voiceURI: 'uri-zira',
+          lang: 'en-US',
+          localService: true,
+          default: false,
+        },
+        {
+          name: 'Microsoft Sonia Online (Natural)',
+          voiceURI: 'uri-sonia',
+          lang: 'en-GB',
+          localService: false,
+          default: false,
+        },
+      ];
+
+      globalThis.SpeechSynthesisUtterance =
+        MockUtterance as unknown as typeof SpeechSynthesisUtterance;
+      globalThis.window = {
+        setTimeout: globalThis.setTimeout,
+        clearTimeout: globalThis.clearTimeout,
+        speechSynthesis: {
+          speaking: false,
+          pending: false,
+          getVoices: () => voices,
+          cancel: vi.fn(),
+          speak: (u: MockUtterance) => {
+            spokenUtterances.push(u);
+          },
+        },
+      } as unknown as Window & typeof globalThis;
+
+      const engine = new SystemFallbackSpeechEngine();
+      engine.setVoice('sys:uri-sonia');
+      engine.speak('Hello from Sonia.', {});
+
+      expect(spokenUtterances[0].voice?.voiceURI).toBe('uri-sonia');
+      expect(spokenUtterances[0].lang).toBe('en-GB');
+      expect(spokenUtterances[0].pitch).toBe(1.0);
+      spokenUtterances[0].onend?.();
+
+      engine.setVoice('sys:uri-zira');
+      engine.speak('Hello from Zira.', {});
+      expect(spokenUtterances[1].voice?.voiceURI).toBe('uri-zira');
+      expect(spokenUtterances[1].lang).toBe('en-US');
+      expect(spokenUtterances[1].pitch).toBe(1.0);
+    } finally {
+      globalThis.window = origWindow;
+      globalThis.SpeechSynthesisUtterance = origUtt;
+    }
+  });
+
+  it('NeuralSpeechEngine cleans up abort listeners and resets inactivity watchdog on progress', async () => {
     type Listener = (e: unknown) => void;
     class MockWorker {
       listeners: Record<string, Listener[]> = {};
@@ -118,8 +193,13 @@ describe('SpeechEngine Interface & System Fallback Voice', () => {
         this.postedMessages.push(data);
         if (data.type === 'init') {
           setTimeout(() => {
+            (this.listeners['message'] || []).forEach((fn) =>
+              fn({ data: { type: 'progress', percent: 40, phase: 'download' } })
+            );
+          }, 15);
+          setTimeout(() => {
             (this.listeners['message'] || []).forEach((fn) => fn({ data: { type: 'ready' } }));
-          }, 10);
+          }, 40);
         }
       }
       terminate() {
@@ -127,42 +207,48 @@ describe('SpeechEngine Interface & System Fallback Voice', () => {
       }
     }
 
-    const origWorker = globalThis.Worker;
     const origWindow = globalThis.window;
+    const origWorker = globalThis.Worker;
+    const origWasm = globalThis.WebAssembly;
     try {
       let createdWorker: MockWorker | null = null;
-      (globalThis as unknown as { Worker: unknown }).Worker = class extends MockWorker {
-        constructor() {
-          super();
-          // eslint-disable-next-line @typescript-eslint/no-this-alias
-          createdWorker = this;
-        }
-      };
       (globalThis as unknown as { window: unknown }).window = {};
+      (globalThis as unknown as { Worker: unknown }).Worker = MockWorker;
+      (globalThis as unknown as { WebAssembly: unknown }).WebAssembly = origWasm || {};
 
-      const engine = new NeuralSpeechEngine('/tts/v1/worker.js');
+      const engine = new NeuralSpeechEngine({
+        id: 'kitten-nano',
+        prepareInactivityTimeoutMs: 300,
+        workerFactory: () => {
+          createdWorker = new MockWorker();
+          return createdWorker as unknown as Worker;
+        },
+      });
+
+      const progressEvents: number[] = [];
       const prepareController = new AbortController();
+      await engine.prepare((p) => progressEvents.push(p), prepareController.signal);
 
-      await engine.prepare(() => {}, prepareController.signal);
       expect(createdWorker).not.toBeNull();
       expect(createdWorker!.terminated).toBe(false);
+      expect(progressEvents).toContain(40);
+      expect(progressEvents).toContain(100);
 
-      // Aborting the prepare signal AFTER prepare resolves MUST NOT kill the worker
+      // Aborting prepare signal AFTER prepare resolves must NOT kill the worker
       prepareController.abort();
       expect(createdWorker!.terminated).toBe(false);
-      expect((engine as unknown as { worker: unknown }).worker).not.toBeNull();
+      expect(engine.isReady()).toBe(true);
     } finally {
-      globalThis.Worker = origWorker;
       globalThis.window = origWindow;
+      globalThis.Worker = origWorker;
     }
   });
 
-  it('NeuralSpeechEngine synthesizes and cleans up abort listener upon result', async () => {
+  it('NeuralSpeechEngine passes native speed to worker and resolves PCM result', async () => {
     type Listener = (e: unknown) => void;
+    const capturedSynthMsgs: Array<Record<string, unknown>> = [];
     class MockWorker {
       listeners: Record<string, Listener[]> = {};
-      terminated = false;
-
       addEventListener(type: string, fn: Listener) {
         this.listeners[type] = this.listeners[type] || [];
         this.listeners[type].push(fn);
@@ -176,209 +262,49 @@ describe('SpeechEngine Interface & System Fallback Voice', () => {
             (this.listeners['message'] || []).forEach((fn) => fn({ data: { type: 'ready' } }));
           }, 5);
         } else if (data.type === 'synthesize') {
+          capturedSynthMsgs.push(data as unknown as Record<string, unknown>);
           setTimeout(() => {
             (this.listeners['message'] || []).forEach((fn) =>
               fn({
                 data: {
                   type: 'synthesis_result',
                   id: data.id,
-                  pcm: new Float32Array(100),
+                  pcm: new Float32Array(120),
                   sampleRate: 24000,
-                  wordTimes: [],
+                  wordTimes: [{ i: 0, start: 0, end: 0.005 }],
                 },
               })
             );
           }, 5);
         }
       }
-      terminate() {
-        this.terminated = true;
-      }
+      terminate() {}
     }
 
-    const origWorker = globalThis.Worker;
     const origWindow = globalThis.window;
+    const origWorker = globalThis.Worker;
     try {
-      (globalThis as unknown as { Worker: unknown }).Worker = MockWorker;
       (globalThis as unknown as { window: unknown }).window = {};
+      (globalThis as unknown as { Worker: unknown }).Worker = MockWorker;
 
-      const engine = new NeuralSpeechEngine('/tts/v1/worker.js');
+      const engine = new NeuralSpeechEngine({
+        id: 'kokoro-hd',
+        workerFactory: () => new MockWorker() as unknown as Worker,
+      });
       await engine.prepare(() => {}, new AbortController().signal);
 
-      const synthController = new AbortController();
       const res = await engine.synthesize(
-        { id: 'chunk-1', text: 'Hello test', lang: 'en', voice: 'baritone' },
-        synthController.signal
+        { id: 'chunk-1', text: 'Hello test', lang: 'en', voice: 'kokoro:af_heart', speed: 1.25 },
+        new AbortController().signal
       );
 
-      expect(res.pcm.length).toBe(100);
+      expect(res.pcm.length).toBe(120);
       expect(res.sampleRate).toBe(24000);
-
-      // Aborting after completion should not throw
-      synthController.abort();
+      expect(capturedSynthMsgs[0]?.speed).toBe(1.25);
+      expect(capturedSynthMsgs[0]?.voice).toBe('kokoro:af_heart');
     } finally {
+      globalThis.window = origWindow;
       globalThis.Worker = origWorker;
-      globalThis.window = origWindow;
-    }
-  });
-
-  it('SystemFallbackSpeechEngine applies voice profile pitch/lang and chunks long text sequentially', () => {
-    const spokenUtterances: Array<{
-      text: string;
-      lang: string;
-      pitch: number;
-      onend?: () => void;
-    }> = [];
-    const origWindow = globalThis.window;
-    const origUtt = globalThis.SpeechSynthesisUtterance;
-
-    try {
-      class MockUtterance {
-        text: string;
-        lang = 'en-US';
-        rate = 1.0;
-        pitch = 1.0;
-        voice = null;
-        onstart?: () => void;
-        onboundary?: (e: { charIndex: number; name?: string }) => void;
-        onend?: () => void;
-        onerror?: (e: { error: string }) => void;
-        constructor(t: string) {
-          this.text = t;
-        }
-      }
-
-      globalThis.SpeechSynthesisUtterance =
-        MockUtterance as unknown as typeof SpeechSynthesisUtterance;
-      globalThis.window = {
-        setInterval: vi.fn(),
-        clearInterval: vi.fn(),
-        setTimeout: globalThis.setTimeout,
-        clearTimeout: globalThis.clearTimeout,
-        speechSynthesis: {
-          speaking: false,
-          pending: false,
-          getVoices: () => [],
-          cancel: vi.fn(),
-          speak: (u: MockUtterance) => {
-            spokenUtterances.push(u);
-          },
-        },
-      } as unknown as Window & typeof globalThis;
-
-      const engine = new SystemFallbackSpeechEngine();
-      engine.setVoice('british');
-
-      const longText =
-        'First sentence explains architecture cleanly. Second sentence details caching and prewarming behavior across idle frames. Third sentence completes the paragraph well past one hundred eighty characters total.';
-      const onEnd = vi.fn();
-
-      engine.speak(longText, { onEnd });
-
-      expect(spokenUtterances.length).toBe(1);
-      expect(spokenUtterances[0].lang).toBe('en-GB');
-      expect(spokenUtterances[0].pitch).toBe(1.0);
-
-      // Advance chunk 1 -> chunk 2 -> onEnd
-      spokenUtterances[0].onend?.();
-      expect(spokenUtterances.length).toBe(2);
-      spokenUtterances[1].onend?.();
-      expect(onEnd).toHaveBeenCalledTimes(1);
-
-      // Verify Baritone & Alto pitches
-      engine.setVoice('baritone');
-      engine.speak('Short baritone test.', {});
-      expect(spokenUtterances[2].pitch).toBe(0.85);
-      spokenUtterances[2].onend?.();
-
-      engine.setVoice('alto');
-      engine.speak('Short alto test.', {});
-      expect(spokenUtterances[3].pitch).toBe(1.15);
-    } finally {
-      globalThis.window = origWindow;
-      globalThis.SpeechSynthesisUtterance = origUtt;
-    }
-  });
-
-  it('prefers localService OS voices for profiles so boundary word events stay synchronized', () => {
-    const spokenUtterances: Array<{
-      voice: { name: string } | null;
-      lang: string;
-      onend?: () => void;
-    }> = [];
-    const origWindow = globalThis.window;
-    const origUtt = globalThis.SpeechSynthesisUtterance;
-
-    try {
-      class MockUtterance {
-        text: string;
-        lang = 'en-US';
-        rate = 1.0;
-        pitch = 1.0;
-        voice: { name: string } | null = null;
-        onstart?: () => void;
-        onboundary?: (e: { charIndex: number; name?: string }) => void;
-        onend?: () => void;
-        onerror?: (e: { error: string }) => void;
-        constructor(t: string) {
-          this.text = t;
-        }
-      }
-
-      const voices = [
-        {
-          name: 'Microsoft Libby Online (Natural) - English (United Kingdom)',
-          lang: 'en-GB',
-          localService: false,
-        },
-        {
-          name: 'Microsoft Aria Online (Natural) - English (United States)',
-          lang: 'en-US',
-          localService: false,
-        },
-        {
-          name: 'Microsoft Guy Online (Natural) - English (United States)',
-          lang: 'en-US',
-          localService: false,
-        },
-        { name: 'Microsoft Zira - English (United States)', lang: 'en-US', localService: true },
-        { name: 'Microsoft David - English (United States)', lang: 'en-US', localService: true },
-        { name: 'Microsoft Hazel - English (United Kingdom)', lang: 'en-GB', localService: true },
-      ];
-
-      globalThis.SpeechSynthesisUtterance =
-        MockUtterance as unknown as typeof SpeechSynthesisUtterance;
-      globalThis.window = {
-        setTimeout: globalThis.setTimeout,
-        clearTimeout: globalThis.clearTimeout,
-        speechSynthesis: {
-          getVoices: () => voices,
-          cancel: vi.fn(),
-          speak: (u: MockUtterance) => {
-            spokenUtterances.push(u);
-          },
-        },
-      } as unknown as Window & typeof globalThis;
-
-      const engine = new SystemFallbackSpeechEngine();
-
-      engine.setVoice('british');
-      engine.speak('British profile test.', {});
-      expect(spokenUtterances[0].voice?.name).toBe('Microsoft Hazel - English (United Kingdom)');
-      spokenUtterances[0].onend?.();
-
-      engine.setVoice('alto');
-      engine.speak('Alto profile test.', {});
-      expect(spokenUtterances[1].voice?.name).toBe('Microsoft Zira - English (United States)');
-      spokenUtterances[1].onend?.();
-
-      engine.setVoice('baritone');
-      engine.speak('Baritone profile test.', {});
-      expect(spokenUtterances[2].voice?.name).toBe('Microsoft David - English (United States)');
-      spokenUtterances[2].onend?.();
-    } finally {
-      globalThis.window = origWindow;
-      globalThis.SpeechSynthesisUtterance = origUtt;
     }
   });
 

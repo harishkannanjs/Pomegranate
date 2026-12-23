@@ -18,7 +18,17 @@ const seriesNames = new Set(seriesPosts.map((p) => p.series).filter(Boolean));
 const homeConfig = siteConfig.home;
 ---
 
-<section class="space-y-4" id="home-visibility-settings-group">
+<section
+  class="space-y-4"
+  id="home-visibility-settings-group"
+  data-setting-section="content"
+>
+  <div
+    data-search-category-label
+    class="hidden inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-read-accent bg-read-accent/10 border border-read-accent/30 px-2 py-0.5 rounded-[3px]"
+  >
+    <span>Content</span>
+  </div>
   <div class="flex items-center justify-between pb-2 border-b border-read-border">
     <div class="flex items-center gap-2">
       <span class="text-read-accent font-bold">|</span>
@@ -47,6 +57,7 @@ const homeConfig = siteConfig.home;
     </div>
 
     <!-- 1. Content Sections Visibility -->
+    <div data-setting-panel="home-sections">
     <Panel title="Sections Visibility (Standalone &amp; Series)">
       <div class="space-y-4 p-1">
         <p class="text-[11px] text-read-text-secondary">
@@ -58,6 +69,10 @@ const homeConfig = siteConfig.home;
           <div
             class="p-3 border rounded-[2px] bg-read-bg-surface flex flex-col justify-between space-y-2 border-read-border"
             data-section-card="standalone"
+            data-setting-item="home-section-standalone"
+            data-setting-category="content"
+            data-search-title="Standalone Essays Visibility"
+            data-search-keywords="home page visibility standalone essays articles show hide track section public"
           >
             <div class="flex items-start justify-between gap-2">
               <div>
@@ -83,6 +98,10 @@ const homeConfig = siteConfig.home;
           <div
             class="p-3 border rounded-[2px] bg-read-bg-surface flex flex-col justify-between space-y-2 border-read-border"
             data-section-card="series"
+            data-setting-item="home-section-series"
+            data-setting-category="content"
+            data-search-title="Multi-Part Series Visibility"
+            data-search-keywords="home page visibility series multi-part episodes show hide track section public"
           >
             <div class="flex items-start justify-between gap-2">
               <div>
@@ -114,42 +133,65 @@ const homeConfig = siteConfig.home;
         </div>
       </div>
     </Panel>
+    </div>
   </div>
 
   <!-- Warning & Confirmation Dialog for Disabling Sections with Existing Posts -->
   <dialog
     id="section-disable-confirm-modal"
-    class="p-4 bg-read-bg-surface border-2 border-amber-500 rounded-[2px] shadow-2xl font-mono text-xs max-w-md w-full backdrop:bg-black/70 text-read-text-primary m-auto"
+    class="pg-dialog pg-modal-panel p-0 max-w-md w-[calc(100%-2rem)] m-auto"
+    aria-labelledby="confirm-modal-title"
   >
-    <div class="space-y-3">
-      <div class="flex items-center gap-2 text-amber-400 font-bold text-sm">
-        <span>⚠</span>
-        <span id="confirm-modal-title">Confirm Disabling Section</span>
+    <div class="pg-modal-header">
+      <div class="flex items-start gap-3.5 min-w-0">
+        <div class="pg-modal-icon pg-modal-icon--warning">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path>
+            <line x1="12" y1="9" x2="12" y2="13"></line>
+            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+          </svg>
+        </div>
+        <div class="min-w-0 pt-0.5 space-y-1">
+          <h3 id="confirm-modal-title" class="text-[15px] font-bold text-read-text-primary leading-snug">
+            Turn off section?
+          </h3>
+          <p class="text-[12.5px] text-read-text-secondary leading-relaxed" id="confirm-modal-message">
+            Are you sure you want to disable this section?
+          </p>
+        </div>
       </div>
+      <button
+        type="button"
+        id="btn-close-disable-section"
+        class="pg-modal-close"
+        aria-label="Cancel and close"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
 
-      <p class="text-[11px] text-read-text-secondary leading-relaxed" id="confirm-modal-message">
-        Are you sure you want to disable this section?
-      </p>
+    <div class="px-5 pb-5">
+      <div class="pg-modal-card max-h-40 overflow-y-auto terminal-scrollbar divide-y divide-read-border/60 text-[12px]" id="confirm-modal-posts-list"></div>
+    </div>
 
-      <div class="max-h-36 overflow-y-auto border border-read-border p-2 bg-read-bg-base text-[10px] space-y-1" id="confirm-modal-posts-list">
-      </div>
-
-      <div class="pt-2 flex justify-end gap-2">
-        <button
-          type="button"
-          id="btn-cancel-disable-section"
-          class="px-3 py-1 bg-read-bg-base border border-read-border hover:border-read-accent text-read-text-primary rounded-[2px] cursor-pointer"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          id="btn-confirm-disable-section"
-          class="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-black font-bold rounded-[2px] cursor-pointer"
-        >
-          Turn Off Section
-        </button>
-      </div>
+    <div class="pg-modal-footer">
+      <button
+        type="button"
+        id="btn-cancel-disable-section"
+        class="pg-btn pg-btn-secondary"
+      >
+        Cancel
+      </button>
+      <button
+        type="button"
+        id="btn-confirm-disable-section"
+        class="pg-btn pg-btn-primary"
+      >
+        Turn Off Section
+      </button>
     </div>
   </dialog>
 </section>
@@ -165,6 +207,7 @@ const homeConfig = siteConfig.home;
     const confirmPostsList = document.getElementById('confirm-modal-posts-list');
     const btnConfirmDisable = document.getElementById('btn-confirm-disable-section');
     const btnCancelDisable = document.getElementById('btn-cancel-disable-section');
+    const btnCloseDisable = document.getElementById('btn-close-disable-section');
     let pendingSectionToDisable = null;
 
     // Guard: Standalone & Series cannot both be off
@@ -196,21 +239,42 @@ const homeConfig = siteConfig.home;
       confirmPostsList.innerHTML = '';
       posts.forEach(function (p) {
         const item = document.createElement('div');
-        item.textContent = `• ${p.title}`;
+        item.className = 'px-3 py-2 text-read-text-primary truncate';
+        item.textContent = p.title;
         confirmPostsList.appendChild(item);
       });
 
       confirmModal.showModal();
     }
 
-    if (btnCancelDisable) {
-      btnCancelDisable.onclick = function () {
-        if (pendingSectionToDisable) {
-          pendingSectionToDisable.toggleEl.checked = true;
-          pendingSectionToDisable = null;
-        }
+    function cancelPendingDisable() {
+      if (pendingSectionToDisable) {
+        pendingSectionToDisable.toggleEl.checked = true;
+        pendingSectionToDisable = null;
+      }
+      if (confirmModal && confirmModal.open) {
         confirmModal.close();
-      };
+      }
+    }
+
+    if (btnCancelDisable) {
+      btnCancelDisable.onclick = cancelPendingDisable;
+    }
+
+    if (btnCloseDisable) {
+      btnCloseDisable.onclick = cancelPendingDisable;
+    }
+
+    if (confirmModal) {
+      confirmModal.addEventListener('cancel', function (e) {
+        e.preventDefault();
+        cancelPendingDisable();
+      });
+      confirmModal.addEventListener('click', function (e) {
+        if (e.target === confirmModal) {
+          cancelPendingDisable();
+        }
+      });
     }
 
     if (btnConfirmDisable) {
