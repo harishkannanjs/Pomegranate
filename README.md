@@ -7,7 +7,8 @@
 ## Table of Contents
 
 1. [Features & Design Philosophy](#1-features--design-philosophy)
-2. [Step 1: Local Setup (Zero to Running in 60s)](#step-1-local-setup-zero-to-running-in-60s)
+2. [Run in Codespaces (Zero Local Setup)](#run-in-codespaces)
+3. [Step 1: Local Setup (Zero to Running in 60s)](#step-1-local-setup-zero-to-running-in-60s)
 3. [Step 2: Customizing Your Profile & Branding](#step-2-customizing-your-profile--branding)
 4. [Step 3: Setting Up Giscus Comments (GitHub Discussions)](#step-3-setting-up-giscus-comments-github-discussions)
 5. [Step 4: Writing & Managing Articles](#step-4-writing--managing-articles)
@@ -35,6 +36,21 @@
   - Push all local codebase changes directly to your GitHub repository with one click.
 - **Serverless Comments**: Built on **Giscus** and GitHub Discussions — zero databases, zero tracking, and spam-free.
 - **FlexCarousel WebGL Theme Switcher**: 3D interactive WebGL2 theme carousel showcasing all 7 themes (Pomegranate TUI, Catppuccin, Gruvbox, Solarized, Tokyo Night, Nord, Dracula) with zero third-party requests, on-demand lazy island mounting, accessible list view fallback, and automated preview generation (`bun run theme-previews`). Press `T` or click the palette icon in the navbar.
+
+---
+
+## Run in Codespaces
+
+Launch Pomegranate in a browser-based GitHub Codespace with zero local installation. Each user's Codespace runs on their own GitHub free quota.
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/harishkannanjs/Pomegranate)
+
+- **Pinned runtime**: `mcr.microsoft.com/devcontainers/javascript-node:24-bookworm` (Node.js 24) and Bun `1.4.0`, installed automatically via `.devcontainer/setup.sh` (logged to `.pomegranate/setup.log`).
+- **Auto-start**: The dev server starts automatically on port `4321` (kept **Private** — never set it public) and opens `/settings`.
+- **Publishing**: Click **Push to GitHub** in the Settings panel. On first push, GitHub creates your own public fork automatically — no OAuth app or secrets required.
+- **Returning later**: Use your personal resume link shown in the dashboard (`https://codespaces.new/<your-username>/Pomegranate?quickstart=1`), or visit `https://github.com/codespaces`.
+- **Staying up to date**: In addition to the in-dashboard update notifier, you can click **Watch → Releases only** on this repository, or use GitHub's **Sync fork** banner on your fork page.
+
 ---
 
 ## Step 1: Local Setup (Zero to Running in 60s)
