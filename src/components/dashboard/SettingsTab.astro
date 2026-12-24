@@ -973,122 +973,147 @@ const deployTargets = siteConfig.deployTargets || {};
     </Panel>
     </div>
 
-    <!-- Your Live Site (GitHub Pages Default) + Setup Checklist -->
-    <div
-      data-setting-item="deploy-github-pages"
-      data-setting-category="deploy"
-      data-search-title="Your Live Site (GitHub Pages)"
-      data-search-keywords="github pages live site publish hosting default workflow actions deploy.yml checklist"
-    >
-    <Panel title="Your Live Site">
-      <div class="space-y-4 text-xs">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="space-y-1 min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="font-bold text-sm text-read-text-primary">GitHub Pages</span>
-              <span class="text-[10px] px-2 py-0.5 bg-read-accent/15 border border-read-accent text-read-accent font-bold rounded-[2px]">
-                Default target
-              </span>
-              <span class="text-[10px] text-read-text-tertiary">.github/workflows/deploy.yml</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 pt-0.5">
-              <a
-                id="deploy-target-url"
-                href="#"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-read-accent font-bold hover:underline break-all"
-              >
-                —
-              </a>
-              <button
-                type="button"
-                id="deploy-copy-site-url-btn"
-                class="text-[10px] px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer"
-              >
-                Copy URL
-              </button>
-              <button
-                type="button"
-                id="deploy-check-site-btn"
-                class="text-[10px] px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer"
-              >
-                Check responds
-              </button>
-            </div>
-          </div>
-          <Button variant="primary" data-action="enable-pages" class="shrink-0">
-            Open / Sync Pages
-          </Button>
-        </div>
-
-        <!-- Truthful deploy status line (from GitHub Actions API) -->
-        <div id="gh-pages-timeline-container" class="p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-[11px] font-mono flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <span id="gh-pages-timeline-icon" class="text-read-text-tertiary font-bold">●</span>
-            <span id="gh-pages-timeline-text" class="text-read-text-secondary">Loading GitHub Actions status...</span>
-          </div>
-          <span id="gh-pages-status-badge" class="text-[10px] text-read-text-tertiary shrink-0"></span>
-        </div>
-
-        <div id="deploy-site-reach-note" class="hidden text-[11px] text-read-text-secondary"></div>
-
-        <!-- Detected Setup Checklist -->
-        <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2 text-[11px]">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-bold text-read-text-primary">Setup check</span>
-            <span class="text-[10px] text-read-text-tertiary">detected state</span>
-          </div>
-          <ul id="deploy-setup-checklist" class="space-y-1.5 text-read-text-secondary"></ul>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <a id="deploy-workflow-url" href="#" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline hidden">
-            View GitHub Actions runs ↗
-          </a>
-          <a id="deploy-pages-settings-link" href="#" target="_blank" rel="noopener noreferrer" class="text-read-text-secondary hover:text-read-accent hover:underline hidden">
-            Open Pages settings ↗
-          </a>
-        </div>
-      </div>
-    </Panel>
-    </div>
-
-    <!-- Other Hosting Platforms (Option A: Smooth external setup, zero backend/tokens) -->
+    <!-- Unified Hosting & Live Sites (4 Tiles in one section: GitHub Pages, Netlify, Vercel, Cloudflare Pages) -->
     <div data-setting-panel="deploy-targets">
-    <Panel title="Other Hosting Platforms (Optional)">
+    <Panel title="Hosting &amp; Live Sites">
       <div class="space-y-4 text-xs">
         <p class="text-read-text-secondary leading-relaxed text-[11px]">
-          Connect your repository once using the 3-step flow inside any host below. After that, every <strong>Push to GitHub</strong> updates your site automatically — zero extra clicks.
-          <span class="text-read-text-tertiary">For custom domains and host settings, open that host&rsquo;s dashboard directly.</span>
+          GitHub Pages is the default zero-signup target. Connect Netlify, Vercel, or Cloudflare once — after that, every <strong>Push to GitHub</strong> updates them automatically.
+          <span class="text-read-text-tertiary">Pause &amp; Remove buttons control tracking inside Pomegranate only (no platform API tokens are stored).</span>
         </p>
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <!-- Netlify -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Tile 1: GitHub Pages (Default Target) -->
           <div
+            data-host-tile="github"
+            data-setting-item="deploy-github-pages"
+            data-setting-category="deploy"
+            data-search-title="GitHub Pages (Live Site)"
+            data-search-keywords="github pages live site publish hosting default workflow actions deploy.yml checklist"
+            class="relative p-4 bg-read-bg-base border-2 border-read-accent/70 rounded-xl flex flex-col justify-between gap-3 transition-opacity"
+          >
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span class="font-bold text-sm text-read-text-primary">GitHub Pages</span>
+                  <span class="text-[10px] px-1.5 py-0.5 bg-read-accent/15 border border-read-accent text-read-accent font-bold rounded-[2px]">
+                    Default
+                  </span>
+                </div>
+                <span
+                  data-host-badge="github"
+                  class="text-[10px] font-bold px-2 py-0.5 border border-read-border text-read-text-tertiary bg-read-bg-surface rounded-[2px] shrink-0"
+                >
+                  Checking...
+                </span>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <a
+                    id="deploy-target-url"
+                    href="#"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-read-accent font-bold hover:underline break-all text-[11px]"
+                  >
+                    —
+                  </a>
+                  <button
+                    type="button"
+                    id="deploy-copy-site-url-btn"
+                    class="text-[10px] px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer"
+                  >
+                    Copy URL
+                  </button>
+                  <button
+                    type="button"
+                    id="deploy-check-site-btn"
+                    class="text-[10px] px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer"
+                  >
+                    Check
+                  </button>
+                </div>
+                <div id="deploy-site-reach-note" class="hidden text-[10px] text-read-text-secondary"></div>
+              </div>
+
+              <!-- Truthful deploy status line (from GitHub Actions API) -->
+              <div id="gh-pages-timeline-container" class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[11px] font-mono flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span id="gh-pages-timeline-icon" class="text-read-text-tertiary font-bold">●</span>
+                  <span id="gh-pages-timeline-text" class="text-read-text-secondary">Loading GitHub Actions status...</span>
+                </div>
+                <span id="gh-pages-status-badge" class="text-[10px] text-read-text-tertiary shrink-0"></span>
+              </div>
+
+              <!-- Detected Setup Checklist -->
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] space-y-1.5 text-[11px]">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-read-text-primary">Setup check</span>
+                  <span class="text-[10px] text-read-text-tertiary">.github/workflows/deploy.yml</span>
+                </div>
+                <ul id="deploy-setup-checklist" class="space-y-1 text-read-text-secondary"></ul>
+              </div>
+            </div>
+
+            <div class="space-y-2.5 pt-2.5 border-t border-read-border">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <Button variant="primary" data-action="enable-pages" class="flex-1 justify-center">
+                  Open / Sync Pages
+                </Button>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                <a id="deploy-workflow-url" href="#" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline hidden">
+                  Actions runs ↗
+                </a>
+                <a id="deploy-pages-settings-link" href="#" target="_blank" rel="noopener noreferrer" class="text-read-text-tertiary hover:text-read-accent hover:underline hidden">
+                  Pages settings ↗
+                </a>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
+                <Toggle id="pause-host-github" data-host-pause="github" label="Pause monitoring" checked={false} />
+                <Button variant="danger" data-action="terminate-host" data-host="github">
+                  Turn off on GitHub ↗
+                </Button>
+              </div>
+              <p data-host-pause-note="github" class="hidden text-[10px] text-read-text-tertiary">
+                Monitoring paused in Pomegranate only. To pause auto-deploys, open GitHub Actions settings.
+              </p>
+            </div>
+          </div>
+
+          <!-- Tile 2: Netlify -->
+          <div
+            data-host-tile="netlify"
             data-setting-item="deploy-netlify"
             data-setting-category="deploy"
             data-search-title="Netlify Setup Guide"
             data-search-keywords="netlify deploy publish hosting live url netlify.toml cdn bun"
-            class="relative p-4 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
+            class="relative p-4 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3 transition-opacity"
           >
             <div class="space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-1">
-                <span class="font-bold text-xs text-read-text-primary">Netlify</span>
-                <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide · needs setup check</span>
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span class="font-bold text-sm text-read-text-primary">Netlify</span>
+                  <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide · needs check</span>
+                </div>
+                <span
+                  data-host-badge="netlify"
+                  class="text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0"
+                >
+                  Not setup
+                </span>
               </div>
 
-              <!-- Honest note: no fake name reservation preview -->
               <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed">
                 Pick your site name on Netlify (<code class="text-read-accent">*.netlify.app</code>). Pomegranate cannot reserve a name without a Netlify token.
-                <span class="block mt-1 text-read-text-tertiary">Note: <code class="text-read-accent">netlify.toml</code> sets <code class="text-read-accent">BUN_VERSION=1.4.0</code>; text <code class="text-read-accent">bun.lock</code> detection is unverified live.</span>
+                <span class="block mt-1 text-read-text-tertiary"><code class="text-read-accent">netlify.toml</code> sets <code class="text-read-accent">BUN_VERSION=1.4.0</code>; text <code class="text-read-accent">bun.lock</code> detection is unverified live.</span>
               </div>
 
-              <!-- 3-step progress card -->
               <ol class="space-y-1.5 text-[11px] text-read-text-secondary" data-host-steps="netlify">
                 <li class="flex items-start gap-2" data-host-step="1">
                   <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>1. Open Netlify</strong> — launches with your repo (clones a copy; or import your existing fork below).</span>
+                  <span><strong>1. Open Netlify</strong> — launches with your repo (or import your existing fork below).</span>
                 </li>
                 <li class="flex items-start gap-2" data-host-step="2">
                   <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
@@ -1101,7 +1126,7 @@ const deployTargets = siteConfig.deployTargets || {};
               </ol>
             </div>
 
-            <div class="space-y-2.5 pt-2 border-t border-read-border">
+            <div class="space-y-2.5 pt-2.5 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-netlify" class="w-full justify-center">
                 Open Netlify Setup ↗
               </Button>
@@ -1118,24 +1143,41 @@ const deployTargets = siteConfig.deployTargets || {};
                 <Input id="target-url-netlify" placeholder="https://your-blog.netlify.app" value={deployTargets.netlify || ''} class="text-[11px]" />
                 <div id="live-url-display-netlify" class="pt-1"></div>
               </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
+                <Toggle id="pause-host-netlify" data-host-pause="netlify" label="Pause monitoring" checked={false} />
+                <Button variant="danger" data-action="terminate-host" data-host="netlify">
+                  Remove from Pomegranate
+                </Button>
+              </div>
+              <p data-host-pause-note="netlify" class="hidden text-[10px] text-read-text-tertiary">
+                Monitoring paused in Pomegranate only. Pause or delete the site in Netlify Dashboard.
+              </p>
             </div>
           </div>
 
-          <!-- Vercel -->
+          <!-- Tile 3: Vercel -->
           <div
+            data-host-tile="vercel"
             data-setting-item="deploy-vercel"
             data-setting-category="deploy"
             data-search-title="Vercel Setup Guide"
             data-search-keywords="vercel deploy publish hosting live url vercel.json edge bun project-name"
-            class="relative p-4 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
+            class="relative p-4 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3 transition-opacity"
           >
             <div class="space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-1">
-                <span class="font-bold text-xs text-read-text-primary">Vercel</span>
-                <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide</span>
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span class="font-bold text-sm text-read-text-primary">Vercel</span>
+                  <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide</span>
+                </div>
+                <span
+                  data-host-badge="vercel"
+                  class="text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0"
+                >
+                  Not setup
+                </span>
               </div>
 
-              <!-- Optional project name input -> live preview -> passes project-name into Vercel URL -->
               <div class="space-y-1.5 p-2.5 bg-read-bg-surface border border-read-border rounded-[2px]">
                 <label for="vercel-project-name" class="block text-[10px] text-read-text-tertiary uppercase font-mono">
                   Project name (optional)
@@ -1149,7 +1191,6 @@ const deployTargets = siteConfig.deployTargets || {};
                 </div>
               </div>
 
-              <!-- 3-step progress card -->
               <ol class="space-y-1.5 text-[11px] text-read-text-secondary" data-host-steps="vercel">
                 <li class="flex items-start gap-2" data-host-step="1">
                   <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
@@ -1166,7 +1207,7 @@ const deployTargets = siteConfig.deployTargets || {};
               </ol>
             </div>
 
-            <div class="space-y-2.5 pt-2 border-t border-read-border">
+            <div class="space-y-2.5 pt-2.5 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-vercel" class="w-full justify-center">
                 Open Vercel Setup ↗
               </Button>
@@ -1180,24 +1221,41 @@ const deployTargets = siteConfig.deployTargets || {};
                 <Input id="target-url-vercel" placeholder="https://your-blog.vercel.app" value={deployTargets.vercel || ''} class="text-[11px]" />
                 <div id="live-url-display-vercel" class="pt-1"></div>
               </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
+                <Toggle id="pause-host-vercel" data-host-pause="vercel" label="Pause monitoring" checked={false} />
+                <Button variant="danger" data-action="terminate-host" data-host="vercel">
+                  Remove from Pomegranate
+                </Button>
+              </div>
+              <p data-host-pause-note="vercel" class="hidden text-[10px] text-read-text-tertiary">
+                Monitoring paused in Pomegranate only. Pause or delete the site in Vercel Dashboard.
+              </p>
             </div>
           </div>
 
-          <!-- Cloudflare Pages -->
+          <!-- Tile 4: Cloudflare Pages -->
           <div
+            data-host-tile="cloudflare"
             data-setting-item="deploy-cloudflare"
             data-setting-category="deploy"
             data-search-title="Cloudflare Pages Setup Guide"
             data-search-keywords="cloudflare pages deploy publish hosting live url wrangler.toml edge bun"
-            class="relative p-4 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
+            class="relative p-4 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3 transition-opacity"
           >
             <div class="space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-1">
-                <span class="font-bold text-xs text-read-text-primary">Cloudflare Pages</span>
-                <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide · needs setup</span>
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span class="font-bold text-sm text-read-text-primary">Cloudflare Pages</span>
+                  <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide · needs setup</span>
+                </div>
+                <span
+                  data-host-badge="cloudflare"
+                  class="text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0"
+                >
+                  Not setup
+                </span>
               </div>
 
-              <!-- Honest note: no URL prefill or fake preview -->
               <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed space-y-1.5">
                 <div>Pick your repo and site name on Cloudflare (<code class="text-read-accent">*.pages.dev</code>). Cloudflare has no URL prefill for Pages.</div>
                 <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-read-border/60">
@@ -1215,7 +1273,6 @@ const deployTargets = siteConfig.deployTargets || {};
                 </div>
               </div>
 
-              <!-- 3-step progress card -->
               <ol class="space-y-1.5 text-[11px] text-read-text-secondary" data-host-steps="cloudflare">
                 <li class="flex items-start gap-2" data-host-step="1">
                   <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
@@ -1232,7 +1289,7 @@ const deployTargets = siteConfig.deployTargets || {};
               </ol>
             </div>
 
-            <div class="space-y-2.5 pt-2 border-t border-read-border">
+            <div class="space-y-2.5 pt-2.5 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-cloudflare" class="w-full justify-center">
                 Open Cloudflare Setup ↗
               </Button>
@@ -1246,6 +1303,15 @@ const deployTargets = siteConfig.deployTargets || {};
                 <Input id="target-url-cloudflare" placeholder="https://your-blog.pages.dev" value={deployTargets.cloudflare || ''} class="text-[11px]" />
                 <div id="live-url-display-cloudflare" class="pt-1"></div>
               </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
+                <Toggle id="pause-host-cloudflare" data-host-pause="cloudflare" label="Pause monitoring" checked={false} />
+                <Button variant="danger" data-action="terminate-host" data-host="cloudflare">
+                  Remove from Pomegranate
+                </Button>
+              </div>
+              <p data-host-pause-note="cloudflare" class="hidden text-[10px] text-read-text-tertiary">
+                Monitoring paused in Pomegranate only. Pause or delete the site in Cloudflare Dashboard.
+              </p>
             </div>
           </div>
         </div>
@@ -4070,6 +4136,11 @@ const deployTargets = siteConfig.deployTargets || {};
         syncHostStepProgress('cloudflare');
         window.open('https://dash.cloudflare.com/?to=/:account/pages/new', '_blank', 'noopener,noreferrer');
         notify('Opened Cloudflare Pages setup in new tab ↗');
+      } else if (action === 'terminate-host') {
+        const host = target.getAttribute('data-host') as 'github' | 'netlify' | 'vercel' | 'cloudflare' | null;
+        if (host) {
+          terminateHost(host);
+        }
       }
     }, { signal: settingsSignal });
 
@@ -4352,6 +4423,189 @@ const deployTargets = siteConfig.deployTargets || {};
       }
     }
 
+    type HostKey = 'github' | 'netlify' | 'vercel' | 'cloudflare';
+    const HOST_LABELS: Record<HostKey, string> = {
+      github: 'GitHub Pages',
+      netlify: 'Netlify',
+      vercel: 'Vercel',
+      cloudflare: 'Cloudflare Pages',
+    };
+    const HOST_DASHBOARDS: Record<HostKey, string> = {
+      github: 'https://github.com',
+      netlify: 'https://app.netlify.com/',
+      vercel: 'https://vercel.com/dashboard',
+      cloudflare: 'https://dash.cloudflare.com/',
+    };
+
+    function isHostPaused(host: HostKey): boolean {
+      try {
+        return localStorage.getItem(`pomegranate_deploy_paused_${host}`) === '1';
+      } catch {
+        return false;
+      }
+    }
+
+    function setHostBadge(
+      host: HostKey,
+      tone: 'live' | 'not-setup' | 'paused' | 'neutral',
+      label: string
+    ) {
+      const badge = document.querySelector(`[data-host-badge="${host}"]`);
+      if (!badge) return;
+      badge.textContent = label;
+      if (tone === 'live') {
+        badge.className =
+          'text-[10px] font-bold px-2 py-0.5 border border-chrome-success/60 text-chrome-success bg-chrome-success/10 rounded-[2px] shrink-0';
+      } else if (tone === 'not-setup') {
+        badge.className =
+          'text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0';
+      } else {
+        badge.className =
+          'text-[10px] font-bold px-2 py-0.5 border border-read-border text-read-text-tertiary bg-read-bg-surface rounded-[2px] shrink-0';
+      }
+    }
+
+    function syncHostPauseVisual(host: HostKey) {
+      const paused = isHostPaused(host);
+      const tile = document.querySelector(`[data-host-tile="${host}"]`);
+      const note = document.querySelector(`[data-host-pause-note="${host}"]`);
+      const cb = document.getElementById(`pause-host-${host}`) as HTMLInputElement | null;
+      if (cb) cb.checked = paused;
+      tile?.classList.toggle('opacity-65', paused);
+      note?.classList.toggle('hidden', !paused);
+      if (paused) {
+        setHostBadge(host, 'paused', 'Paused');
+      }
+    }
+
+    async function probeExternalHostBadge(host: 'netlify' | 'vercel' | 'cloudflare', url: string) {
+      if (isHostPaused(host)) {
+        setHostBadge(host, 'paused', 'Paused');
+        return;
+      }
+      if (!url) {
+        setHostBadge(host, 'not-setup', 'Not setup');
+        return;
+      }
+      try {
+        const parsed = new URL(url);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          setHostBadge(host, 'not-setup', 'Not setup');
+          return;
+        }
+      } catch {
+        setHostBadge(host, 'not-setup', 'Not setup');
+        return;
+      }
+      setHostBadge(host, 'neutral', 'Checking...');
+      try {
+        const r = await fetch(`/api/check-site?url=${encodeURIComponent(url)}`);
+        const d = await r.json();
+        if (isHostPaused(host)) return;
+        if (d.reachable) {
+          setHostBadge(host, 'live', 'Live');
+        } else {
+          setHostBadge(host, 'not-setup', 'Unreachable');
+        }
+      } catch {
+        if (!isHostPaused(host)) {
+          setHostBadge(host, 'neutral', 'URL saved');
+        }
+      }
+    }
+
+    let currentPagesSettingsUrl = '';
+
+    async function terminateHost(host: HostKey) {
+      const label = HOST_LABELS[host];
+      if (host === 'github') {
+        const ok = await showConfirmDialog({
+          title: 'Turn off GitHub Pages?',
+          message:
+            'Pomegranate cannot disable GitHub Pages remotely without a GitHub token. Open Settings → Pages on GitHub to unpublish or change the publishing source.',
+          confirmLabel: 'Open GitHub Pages settings',
+          cancelLabel: 'Cancel',
+          variant: 'warning',
+        });
+        if (ok) {
+          window.open(currentPagesSettingsUrl || HOST_DASHBOARDS.github, '_blank', 'noopener,noreferrer');
+        }
+        return;
+      }
+
+      const ok = await showConfirmDialog({
+        title: `Remove ${label} from Pomegranate?`,
+        message: `This clears the saved live URL from profile.json and resets setup progress in Pomegranate. To permanently delete the live site itself, delete it in ${label} Dashboard → Project Settings.`,
+        confirmLabel: `Remove ${label}`,
+        cancelLabel: 'Cancel',
+        variant: 'danger',
+      });
+      if (!ok) return;
+
+      const inputEl = document.getElementById(`target-url-${host}`) as HTMLInputElement | null;
+      if (inputEl) inputEl.value = '';
+      try {
+        localStorage.removeItem(`pomegranate_deploy_opened_${host}`);
+        localStorage.removeItem(`pomegranate_deploy_paused_${host}`);
+      } catch {}
+
+      const nextTargets = {
+        vercel: (document.getElementById('target-url-vercel') as HTMLInputElement | null)?.value.trim() || '',
+        netlify: (document.getElementById('target-url-netlify') as HTMLInputElement | null)?.value.trim() || '',
+        cloudflare: (document.getElementById('target-url-cloudflare') as HTMLInputElement | null)?.value.trim() || '',
+      };
+
+      try {
+        const res = await fetch('/api/save-settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deployTargets: nextTargets }),
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          notify(`Could not remove ${label}: ${d.error || 'save failed'}`, true);
+          return;
+        }
+        updateLiveUrlDisplay(host, '');
+        syncHostPauseVisual(host);
+        syncHostStepProgress(host);
+        setHostBadge(host, 'not-setup', 'Not setup');
+        baselineSettingsState = JSON.stringify(getSettingsFormState());
+        updateDockDirty();
+        notify(`Removed ${label} from Pomegranate. To delete the remote site, visit ${label} Dashboard.`);
+      } catch (err: any) {
+        notify(`Could not remove ${label}: ${err?.message || 'network error'}`, true);
+      }
+    }
+
+    (['github', 'netlify', 'vercel', 'cloudflare'] as const).forEach((host) => {
+      syncHostPauseVisual(host);
+      const cb = document.getElementById(`pause-host-${host}`) as HTMLInputElement | null;
+      cb?.addEventListener('change', () => {
+        try {
+          if (cb.checked) {
+            localStorage.setItem(`pomegranate_deploy_paused_${host}`, '1');
+          } else {
+            localStorage.removeItem(`pomegranate_deploy_paused_${host}`);
+          }
+        } catch {}
+        syncHostPauseVisual(host);
+        if (!cb.checked) {
+          if (host === 'github') {
+            checkDeployStatus();
+          } else {
+            const val = (document.getElementById(`target-url-${host}`) as HTMLInputElement | null)?.value.trim() || '';
+            probeExternalHostBadge(host, val);
+          }
+        }
+        notify(
+          cb.checked
+            ? `Paused monitoring for ${HOST_LABELS[host]} (Pomegranate only).`
+            : `Resumed monitoring for ${HOST_LABELS[host]}.`
+        );
+      }, { signal: settingsSignal });
+    });
+
     function sanitizeVercelProjectSlug(raw: string): string {
       return (raw || '')
         .trim()
@@ -4515,6 +4769,7 @@ const deployTargets = siteConfig.deployTargets || {};
           workflowLinkEl.href = data.workflowUrl;
           workflowLinkEl.classList.remove('hidden');
         }
+        currentPagesSettingsUrl = data.pagesSettingsUrl || '';
         if (pagesSettingsLink && data.pagesSettingsUrl) {
           pagesSettingsLink.href = data.pagesSettingsUrl;
           pagesSettingsLink.classList.remove('hidden');
@@ -4548,6 +4803,19 @@ const deployTargets = siteConfig.deployTargets || {};
         }
         if (statusBadge) {
           statusBadge.textContent = live.commitSha ? `commit ${live.commitSha}` : (live.pagesStatus || '');
+        }
+        if (isHostPaused('github')) {
+          setHostBadge('github', 'paused', 'Paused');
+        } else if (live.state === 'live') {
+          setHostBadge('github', 'live', 'Live');
+        } else if (live.state === 'failed') {
+          setHostBadge('github', 'not-setup', 'Failed');
+        } else if (live.state === 'not_run') {
+          setHostBadge('github', 'not-setup', 'Not setup');
+        } else if (live.state === 'building' || live.state === 'queued') {
+          setHostBadge('github', 'neutral', live.state === 'building' ? 'Building' : 'Queued');
+        } else {
+          setHostBadge('github', 'neutral', 'Unknown');
         }
 
         // Detected Setup Checklist
@@ -4610,21 +4878,17 @@ const deployTargets = siteConfig.deployTargets || {};
         });
 
         if (data.deployTargets) {
-          if (data.deployTargets.vercel) {
-            const el = document.getElementById('target-url-vercel') as HTMLInputElement | null;
-            if (el) el.value = data.deployTargets.vercel;
-            updateLiveUrlDisplay('vercel', data.deployTargets.vercel);
-          }
-          if (data.deployTargets.netlify) {
-            const el = document.getElementById('target-url-netlify') as HTMLInputElement | null;
-            if (el) el.value = data.deployTargets.netlify;
-            updateLiveUrlDisplay('netlify', data.deployTargets.netlify);
-          }
-          if (data.deployTargets.cloudflare) {
-            const el = document.getElementById('target-url-cloudflare') as HTMLInputElement | null;
-            if (el) el.value = data.deployTargets.cloudflare;
-            updateLiveUrlDisplay('cloudflare', data.deployTargets.cloudflare);
-          }
+          (['vercel', 'netlify', 'cloudflare'] as const).forEach((host) => {
+            const val = (data.deployTargets[host] || '').trim();
+            const el = document.getElementById(`target-url-${host}`) as HTMLInputElement | null;
+            if (el && val) el.value = val;
+            updateLiveUrlDisplay(host, val);
+            probeExternalHostBadge(host, val);
+          });
+        } else {
+          (['vercel', 'netlify', 'cloudflare'] as const).forEach((host) => {
+            setHostBadge(host, isHostPaused(host) ? 'paused' : 'not-setup', isHostPaused(host) ? 'Paused' : 'Not setup');
+          });
         }
       } catch {
         if (timelineText) timelineText.textContent = 'Status unavailable right now.';

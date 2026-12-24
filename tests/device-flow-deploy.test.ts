@@ -297,15 +297,23 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       const container = await AstroContainer.create();
       const result = await container.renderToString(SettingsTab);
 
-      // Section 4 Header & Unified Publish/Deploy panels
+      // Section 4 Header & Unified 4-Tile Hosting & Live Sites Panel
       expect(result).toContain('Publish &amp; Deploy');
       expect(result).toContain('GitHub Account (Localhost)');
-      expect(result).toContain('Other Hosting Platforms (Optional)');
+      expect(result).toContain('Hosting &amp; Live Sites');
       expect(result).not.toContain('PIPELINE: ACTIVE');
 
-      // Target 1: GitHub Pages (Emphasized target)
+      // All 4 tiles share top-right Live/Not setup badge, Pause toggle, and Remove/Turn-off CTA
+      for (const host of ['github', 'netlify', 'vercel', 'cloudflare']) {
+        expect(result).toContain(`data-host-tile="${host}"`);
+        expect(result).toContain(`data-host-badge="${host}"`);
+        expect(result).toContain(`data-host-pause="${host}"`);
+        expect(result).toContain(`data-host="${host}"`);
+      }
+
+      // Target 1: GitHub Pages (Default target)
       expect(result).toContain('GitHub Pages');
-      expect(result).toContain('Default target');
+      expect(result).toContain('Default');
       expect(result).toContain('data-action="enable-pages"');
       expect(result).toContain('id="deploy-target-url"');
       expect(result).toContain('id="gh-pages-timeline-container"');
@@ -315,7 +323,7 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       expect(result).toContain('Netlify');
       expect(result).toContain('data-action="deploy-netlify"');
       expect(result).toContain('id="target-url-netlify"');
-      expect(result).toContain('Guide · needs setup check');
+      expect(result).toContain('Guide · needs check');
       expect(result).toContain('data-host-steps="netlify"');
       expect(result).toContain('https://app.netlify.com/start');
 

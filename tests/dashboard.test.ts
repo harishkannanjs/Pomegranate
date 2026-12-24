@@ -112,7 +112,7 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(result).toContain('Publish &amp; Deploy');
     expect(result).toContain('Save &amp; Push to GitHub');
     expect(result).toContain('Latest Changes &amp; History');
-    expect(result).toContain('Your Live Site');
+    expect(result).toContain('Hosting &amp; Live Sites');
     expect(result).toContain('GitHub Pages');
     expect(result).toContain('Vercel');
     expect(result).toContain('Netlify');
