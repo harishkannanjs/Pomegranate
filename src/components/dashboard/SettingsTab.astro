@@ -4698,6 +4698,7 @@ const deployTargets = siteConfig.deployTargets || {};
     let currentBranch = '';
     let currentDefaultBranch = '';
     let currentGhLiveState = '';
+    let currentPagesUrl = '';
     const liveSiteProbeState: Partial<Record<HostKey, { reachable: boolean; paused: boolean; status?: number }>> = {};
     const pendingPollTimers = new Map<HostKey, ReturnType<typeof setTimeout>>();
 
@@ -5548,8 +5549,6 @@ const deployTargets = siteConfig.deployTargets || {};
       displayEl.appendChild(container);
       displayEl.appendChild(resultEl);
     }
-
-    let currentPagesUrl = '';
 
     async function checkDeployStatus() {
       const timelineText = document.getElementById('gh-pages-timeline-text');
