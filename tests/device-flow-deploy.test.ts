@@ -303,13 +303,27 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       expect(result).toContain('Hosting &amp; Live Sites');
       expect(result).not.toContain('PIPELINE: ACTIVE');
 
-      // All 4 tiles share top-right Live/Not setup badge, Pause toggle, and Remove/Turn-off CTA
+      // All 4 tiles share top-right Live/Not setup badge, Pause live site toggle, inline Push to apply, and Remove/Unpublish CTA
       for (const host of ['github', 'netlify', 'vercel', 'cloudflare']) {
         expect(result).toContain(`data-host-tile="${host}"`);
         expect(result).toContain(`data-host-badge="${host}"`);
         expect(result).toContain(`data-host-pause="${host}"`);
+        expect(result).toContain(`data-host-push-apply="${host}"`);
         expect(result).toContain(`data-host="${host}"`);
       }
+      expect(result).toContain('Pause live site');
+      expect(result).not.toContain('Pause monitoring');
+      expect(result).toContain('Unpublish GitHub Pages');
+      expect(result).not.toContain('Turn off on GitHub');
+
+      // Pause & guided Removal modals
+      expect(result).toContain('id="host-pause-modal"');
+      expect(result).toContain('id="host-pause-note-input"');
+      expect(result).toContain('id="host-remove-modal"');
+      expect(result).toContain('id="host-remove-confirm-checkbox"');
+      expect(result).toContain('id="host-remove-pause-instead-btn"');
+      expect(result).toContain('id="host-remove-check-gone-btn"');
+      expect(result).toContain('Also delete the GitHub repository? (optional, destructive)');
 
       // Target 1: GitHub Pages (Default target)
       expect(result).toContain('GitHub Pages');
@@ -325,7 +339,9 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       expect(result).toContain('id="target-url-netlify"');
       expect(result).toContain('Guide · needs check');
       expect(result).toContain('data-host-steps="netlify"');
-      expect(result).toContain('https://app.netlify.com/start');
+      expect(result).toContain('Import existing repo');
+      expect(result).toContain('Pomegranate-9b804');
+      expect(result).not.toContain('app.netlify.com/start/deploy?repository=');
 
       expect(result).toContain('Vercel');
       expect(result).toContain('data-action="deploy-vercel"');

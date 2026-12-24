@@ -415,6 +415,8 @@ function profileDevMiddleware() {
         features: true,
         privacy: true,
         deployTargets: true,
+        deployPaused: true,
+        deployPausedNotes: true,
         home: true,
         onboardingCompleted: true,
       };
@@ -628,6 +630,62 @@ function profileDevMiddleware() {
               merged.deployTargets = { ...existing.deployTargets, ...data.deployTargets };
             } else if (data.deployTargets) {
               merged.deployTargets = data.deployTargets;
+            }
+            if (data.deployPaused !== undefined) {
+              if (!data.deployPaused || typeof data.deployPaused !== 'object' || Array.isArray(data.deployPaused)) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: false, error: 'deployPaused must be an object of booleans.' }));
+                return;
+              }
+              const validHosts = new Set(['github', 'netlify', 'vercel', 'cloudflare']);
+              const nextPaused = {
+                ...(existing.deployPaused && typeof existing.deployPaused === 'object' ? existing.deployPaused : {}),
+              };
+              for (const [k, v] of Object.entries(data.deployPaused)) {
+                if (!validHosts.has(k)) {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, error: `Unknown hosting target in deployPaused: ${k}` }));
+                  return;
+                }
+                if (v === null) {
+                  delete nextPaused[k];
+                } else if (typeof v === 'boolean') {
+                  nextPaused[k] = v;
+                } else {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, error: `deployPaused.${k} must be a boolean.` }));
+                  return;
+                }
+              }
+              merged.deployPaused = nextPaused;
+            }
+            if (data.deployPausedNotes !== undefined) {
+              if (!data.deployPausedNotes || typeof data.deployPausedNotes !== 'object' || Array.isArray(data.deployPausedNotes)) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: false, error: 'deployPausedNotes must be an object of strings.' }));
+                return;
+              }
+              const validHosts = new Set(['github', 'netlify', 'vercel', 'cloudflare']);
+              const nextNotes = {
+                ...(existing.deployPausedNotes && typeof existing.deployPausedNotes === 'object' ? existing.deployPausedNotes : {}),
+              };
+              for (const [k, v] of Object.entries(data.deployPausedNotes)) {
+                if (!validHosts.has(k)) {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, error: `Unknown hosting target in deployPausedNotes: ${k}` }));
+                  return;
+                }
+                if (v === null || v === '') {
+                  delete nextNotes[k];
+                } else if (typeof v === 'string') {
+                  nextNotes[k] = v.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+                } else {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, error: `deployPausedNotes.${k} must be a string.` }));
+                  return;
+                }
+              }
+              merged.deployPausedNotes = nextNotes;
             }
 
             // Atomic file write with retry and copy fallback on Windows

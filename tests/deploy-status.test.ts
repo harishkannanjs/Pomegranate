@@ -411,6 +411,68 @@ describe('deploy-status helpers', () => {
     });
     expect(blocked.reachable).toBe(false);
   });
+
+  it('checkSiteReachable detects paused meta marker, adds cache buster, blocks private redirects, and caps body', async () => {
+    // 1. Detects paused meta marker & sends cache-busting query param
+    let requestedUrl = '';
+    const pausedRes = await checkSiteReachable('https://alice.github.io/blog/', {
+      now: 1234567,
+      forceRefresh: true,
+      fetchFn: (async (url: string, init?: RequestInit) => {
+        requestedUrl = url;
+        expect(init?.method).toBe('GET');
+        expect(init?.redirect).toBe('manual');
+        return new Response(
+          '<!doctype html><html><head><meta name="pomegranate-state" content="paused" /></head><body>Paused</body></html>',
+          { status: 200, headers: { 'Content-Type': 'text/html' } }
+        );
+      }) as any,
+    });
+    expect(requestedUrl).toContain('_pm_check=1234567');
+    expect(pausedRes.reachable).toBe(true);
+    expect(pausedRes.paused).toBe(true);
+    expect(pausedRes.reason).toMatch(/paused/i);
+
+    // 2. Blocks redirect hop to loopback/private IP
+    const ssrfRedirect = await checkSiteReachable('https://alice.github.io/blog/', {
+      forceRefresh: true,
+      fetchFn: (async () =>
+        new Response('', {
+          status: 302,
+          headers: { Location: 'http://127.0.0.1:4321/settings' },
+        })) as any,
+    });
+    expect(ssrfRedirect.reachable).toBe(false);
+    expect(ssrfRedirect.reason).toMatch(/non-public/i);
+
+    // 3. Caps redirects at 3 hops
+    let hops = 0;
+    const loopRedirect = await checkSiteReachable('https://alice.github.io/loop', {
+      forceRefresh: true,
+      fetchFn: (async () => {
+        hops++;
+        return new Response('', {
+          status: 302,
+          headers: { Location: `https://alice.github.io/hop-${hops}` },
+        });
+      }) as any,
+    });
+    expect(hops).toBe(4); // initial + 3 redirect hops
+    expect(loopRedirect.reachable).toBe(false);
+
+    // 4. Caps body reading at 64 KB (marker past 64 KB is ignored)
+    const hugePrefix = 'x'.repeat(70 * 1024);
+    const lateMarker = await checkSiteReachable('https://alice.github.io/huge', {
+      forceRefresh: true,
+      fetchFn: (async () =>
+        new Response(
+          `<!doctype html><html><body>${hugePrefix}<meta name="pomegranate-state" content="paused"></body></html>`,
+          { status: 200, headers: { 'Content-Type': 'text/html' } }
+        )) as any,
+    });
+    expect(lateMarker.reachable).toBe(true);
+    expect(lateMarker.paused).toBe(false);
+  });
 });
 
 describe('deploy-status temp git repo flows', { timeout: 60000 }, () => {

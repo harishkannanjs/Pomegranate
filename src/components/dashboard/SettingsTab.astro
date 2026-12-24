@@ -979,7 +979,7 @@ const deployTargets = siteConfig.deployTargets || {};
       <div class="space-y-4 text-xs">
         <p class="text-read-text-secondary leading-relaxed text-[11px]">
           GitHub Pages is the default zero-signup target. Connect Netlify, Vercel, or Cloudflare once — after that, every <strong>Push to GitHub</strong> updates them automatically.
-          <span class="text-read-text-tertiary">Pause &amp; Remove buttons control tracking inside Pomegranate only (no platform API tokens are stored).</span>
+          <span class="text-read-text-tertiary">Pause live site writes to <code>profile.json</code> and takes effect after you push. Remove opens a guided checklist — no platform API tokens are stored.</span>
         </p>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1071,14 +1071,25 @@ const deployTargets = siteConfig.deployTargets || {};
                 </a>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
-                <Toggle id="pause-host-github" data-host-pause="github" label="Pause monitoring" checked={false} />
+                <Toggle id="pause-host-github" data-host-pause="github" label="Pause live site" checked={false} />
                 <Button variant="danger" data-action="terminate-host" data-host="github">
-                  Turn off on GitHub ↗
+                  Unpublish GitHub Pages
                 </Button>
               </div>
-              <p data-host-pause-note="github" class="hidden text-[10px] text-read-text-tertiary">
-                Monitoring paused in Pomegranate only. To pause auto-deploys, open GitHub Actions settings.
-              </p>
+              <div data-host-status-box="github" class="hidden p-2.5 bg-read-bg-surface border border-read-accent/40 rounded-[2px] space-y-1.5 text-[10px]">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span data-host-pause-note="github" class="text-read-text-secondary"></span>
+                  <button
+                    type="button"
+                    data-host-push-apply="github"
+                    class="hidden px-2 py-0.5 border border-read-accent text-read-accent hover:bg-read-accent/10 font-bold rounded-[2px] cursor-pointer shrink-0"
+                  >
+                    Push to apply
+                  </button>
+                </div>
+                <p data-host-mismatch-hint="github" class="hidden text-read-accent leading-relaxed"></p>
+                <a data-host-mismatch-link="github" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-read-accent underline font-bold"></a>
+              </div>
             </div>
           </div>
 
@@ -1105,34 +1116,37 @@ const deployTargets = siteConfig.deployTargets || {};
                 </span>
               </div>
 
-              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed">
-                Pick your site name on Netlify (<code class="text-read-accent">*.netlify.app</code>). Pomegranate cannot reserve a name without a Netlify token.
-                <span class="block mt-1 text-read-text-tertiary"><code class="text-read-accent">netlify.toml</code> sets <code class="text-read-accent">BUN_VERSION=1.4.0</code>; text <code class="text-read-accent">bun.lock</code> detection is unverified live.</span>
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed space-y-1">
+                <div>Pick your site name on Netlify (<code class="text-read-accent">*.netlify.app</code>). Pomegranate cannot reserve a name without a Netlify token.</div>
+                <div class="text-read-accent">
+                  Avoid Netlify&rsquo;s <code>start/deploy</code> button &mdash; it creates a separate copy repository (for example <code>Pomegranate-9b804</code>) instead of linking your real repo. Use <strong>Import an existing project</strong> below.
+                </div>
+                <div class="text-read-text-tertiary"><code class="text-read-accent">netlify.toml</code> sets <code class="text-read-accent">BUN_VERSION=1.4.0</code>; text <code class="text-read-accent">bun.lock</code> detection is unverified live.</div>
               </div>
 
               <ol class="space-y-1.5 text-[11px] text-read-text-secondary" data-host-steps="netlify">
                 <li class="flex items-start gap-2" data-host-step="1">
                   <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>1. Open Netlify</strong> — launches with your repo (or import your existing fork below).</span>
+                  <span><strong>1. Open Netlify</strong> &mdash; choose <strong>Import an existing project</strong> and select your real repo.</span>
                 </li>
                 <li class="flex items-start gap-2" data-host-step="2">
                   <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>2. Connect GitHub once</strong> — authorize, pick a site name, and click Deploy.</span>
+                  <span><strong>2. Connect GitHub once</strong> &mdash; authorize, pick a site name, and click Deploy.</span>
                 </li>
                 <li class="flex items-start gap-2" data-host-step="3">
                   <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>3. Paste your live URL</strong> — verify it responds below.</span>
+                  <span><strong>3. Paste your live URL</strong> &mdash; verify it responds below.</span>
                 </li>
               </ol>
             </div>
 
             <div class="space-y-2.5 pt-2.5 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-netlify" class="w-full justify-center">
-                Open Netlify Setup ↗
+                Import existing repo ↗
               </Button>
               <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                <a href="https://app.netlify.com/start" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline">
-                  Import existing fork ↗
+                <a href="https://app.netlify.com/sites" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline">
+                  Netlify sites list ↗
                 </a>
                 <a href="https://app.netlify.com/" target="_blank" rel="noopener noreferrer" class="text-read-text-tertiary hover:text-read-accent hover:underline">
                   Netlify dashboard ↗
@@ -1144,14 +1158,25 @@ const deployTargets = siteConfig.deployTargets || {};
                 <div id="live-url-display-netlify" class="pt-1"></div>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
-                <Toggle id="pause-host-netlify" data-host-pause="netlify" label="Pause monitoring" checked={false} />
+                <Toggle id="pause-host-netlify" data-host-pause="netlify" label="Pause live site" checked={false} />
                 <Button variant="danger" data-action="terminate-host" data-host="netlify">
                   Remove from Pomegranate
                 </Button>
               </div>
-              <p data-host-pause-note="netlify" class="hidden text-[10px] text-read-text-tertiary">
-                Monitoring paused in Pomegranate only. Pause or delete the site in Netlify Dashboard.
-              </p>
+              <div data-host-status-box="netlify" class="hidden p-2.5 bg-read-bg-surface border border-read-accent/40 rounded-[2px] space-y-1.5 text-[10px]">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span data-host-pause-note="netlify" class="text-read-text-secondary"></span>
+                  <button
+                    type="button"
+                    data-host-push-apply="netlify"
+                    class="hidden px-2 py-0.5 border border-read-accent text-read-accent hover:bg-read-accent/10 font-bold rounded-[2px] cursor-pointer shrink-0"
+                  >
+                    Push to apply
+                  </button>
+                </div>
+                <p data-host-mismatch-hint="netlify" class="hidden text-read-accent leading-relaxed"></p>
+                <a data-host-mismatch-link="netlify" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-read-accent underline font-bold"></a>
+              </div>
             </div>
           </div>
 
@@ -1222,14 +1247,25 @@ const deployTargets = siteConfig.deployTargets || {};
                 <div id="live-url-display-vercel" class="pt-1"></div>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
-                <Toggle id="pause-host-vercel" data-host-pause="vercel" label="Pause monitoring" checked={false} />
+                <Toggle id="pause-host-vercel" data-host-pause="vercel" label="Pause live site" checked={false} />
                 <Button variant="danger" data-action="terminate-host" data-host="vercel">
                   Remove from Pomegranate
                 </Button>
               </div>
-              <p data-host-pause-note="vercel" class="hidden text-[10px] text-read-text-tertiary">
-                Monitoring paused in Pomegranate only. Pause or delete the site in Vercel Dashboard.
-              </p>
+              <div data-host-status-box="vercel" class="hidden p-2.5 bg-read-bg-surface border border-read-accent/40 rounded-[2px] space-y-1.5 text-[10px]">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span data-host-pause-note="vercel" class="text-read-text-secondary"></span>
+                  <button
+                    type="button"
+                    data-host-push-apply="vercel"
+                    class="hidden px-2 py-0.5 border border-read-accent text-read-accent hover:bg-read-accent/10 font-bold rounded-[2px] cursor-pointer shrink-0"
+                  >
+                    Push to apply
+                  </button>
+                </div>
+                <p data-host-mismatch-hint="vercel" class="hidden text-read-accent leading-relaxed"></p>
+                <a data-host-mismatch-link="vercel" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-read-accent underline font-bold"></a>
+              </div>
             </div>
           </div>
 
@@ -1304,14 +1340,25 @@ const deployTargets = siteConfig.deployTargets || {};
                 <div id="live-url-display-cloudflare" class="pt-1"></div>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
-                <Toggle id="pause-host-cloudflare" data-host-pause="cloudflare" label="Pause monitoring" checked={false} />
+                <Toggle id="pause-host-cloudflare" data-host-pause="cloudflare" label="Pause live site" checked={false} />
                 <Button variant="danger" data-action="terminate-host" data-host="cloudflare">
                   Remove from Pomegranate
                 </Button>
               </div>
-              <p data-host-pause-note="cloudflare" class="hidden text-[10px] text-read-text-tertiary">
-                Monitoring paused in Pomegranate only. Pause or delete the site in Cloudflare Dashboard.
-              </p>
+              <div data-host-status-box="cloudflare" class="hidden p-2.5 bg-read-bg-surface border border-read-accent/40 rounded-[2px] space-y-1.5 text-[10px]">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span data-host-pause-note="cloudflare" class="text-read-text-secondary"></span>
+                  <button
+                    type="button"
+                    data-host-push-apply="cloudflare"
+                    class="hidden px-2 py-0.5 border border-read-accent text-read-accent hover:bg-read-accent/10 font-bold rounded-[2px] cursor-pointer shrink-0"
+                  >
+                    Push to apply
+                  </button>
+                </div>
+                <p data-host-mismatch-hint="cloudflare" class="hidden text-read-accent leading-relaxed"></p>
+                <a data-host-mismatch-link="cloudflare" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-read-accent underline font-bold"></a>
+              </div>
             </div>
           </div>
         </div>
@@ -1844,6 +1891,200 @@ const deployTargets = siteConfig.deployTargets || {};
     </div>
   </div>
 
+  <!-- Pause Live Site Confirmation Modal -->
+  <div
+    id="host-pause-modal"
+    class="hidden pg-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 font-mono"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="host-pause-modal-title"
+    aria-describedby="host-pause-modal-desc"
+  >
+    <div class="pg-modal-panel w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="pg-modal-header border-b pg-modal-divider pb-3">
+        <div class="min-w-0 space-y-0.5">
+          <h3 id="host-pause-modal-title" class="text-[15px] font-bold text-read-text-primary leading-snug">
+            Pause live site
+          </h3>
+          <p id="host-pause-modal-desc" class="text-[11.5px] text-read-text-secondary">
+            Temporarily replaces this hosted site with a calm maintenance screen after you push.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="host-pause-modal-close"
+          class="pg-modal-close"
+          aria-label="Close pause dialog"
+          title="Close (Esc)"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-3.5 overflow-y-auto text-[11.5px] text-read-text-secondary leading-relaxed">
+        <ul class="list-disc pl-4 space-y-1.5">
+          <li><strong>Takes effect after Push:</strong> Saving this toggle only updates <code>profile.json</code>. Nothing is committed or pushed automatically &mdash; click <strong>Push to apply</strong> on the tile when ready.</li>
+          <li><strong>Domain stays online:</strong> Your live domain keeps resolving and returns HTTP 200 with a minimal &ldquo;Temporarily Paused&rdquo; screen (zero JS, no external requests, no links).</li>
+          <li><strong>Search engine impact:</strong> Sitemap and RSS feeds are removed while paused. Search engines may drop pages if a site stays paused for a long time.</li>
+          <li><strong>How to resume:</strong> Turn <strong>Pause live site</strong> off and push again. The host rebuilds the latest repository state.</li>
+        </ul>
+
+        <div class="space-y-1.5 pt-2 border-t border-read-border/60">
+          <label for="host-pause-note-input" class="block text-[10.5px] font-bold uppercase tracking-wider text-read-text-tertiary">
+            Optional note shown on paused page (max 140 chars)
+          </label>
+          <input
+            type="text"
+            id="host-pause-note-input"
+            maxlength="140"
+            placeholder="e.g., Moving domains — back this weekend."
+            class="w-full px-3 py-2 bg-read-bg-base border border-read-border focus:border-read-accent text-read-text-primary rounded-[2px] text-[11.5px] outline-none"
+          />
+          <div class="flex items-center justify-between text-[10px] text-read-text-tertiary">
+            <span>Plain text only. Newlines stripped &amp; HTML-escaped.</span>
+            <span id="host-pause-note-count">0 / 140</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pg-modal-footer justify-end gap-2">
+        <button type="button" id="host-pause-modal-cancel" class="pg-btn pg-btn-secondary">
+          Cancel
+        </button>
+        <button type="button" id="host-pause-modal-confirm" class="pg-btn pg-btn-primary">
+          Save pause flag
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Guided Hosting Removal / Unpublish Modal -->
+  <div
+    id="host-remove-modal"
+    class="hidden pg-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 font-mono"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="host-remove-modal-title"
+    aria-describedby="host-remove-modal-summary"
+  >
+    <div class="pg-modal-panel w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="pg-modal-header border-b pg-modal-divider pb-3">
+        <div class="min-w-0 space-y-1">
+          <h3 id="host-remove-modal-title" class="text-[15px] font-bold text-read-text-primary leading-snug">
+            Remove site
+          </h3>
+          <p id="host-remove-modal-summary" class="text-[11.5px] text-read-text-secondary leading-relaxed"></p>
+        </div>
+        <button
+          type="button"
+          id="host-remove-modal-close"
+          class="pg-modal-close"
+          aria-label="Close removal guide"
+          title="Close (Esc)"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto text-[11.5px] text-read-text-secondary leading-relaxed">
+        <!-- Reversible alternative -->
+        <div class="p-3 bg-read-bg-base border border-read-accent/40 rounded-[2px] flex flex-wrap items-center justify-between gap-2">
+          <span class="text-read-text-primary"><strong>Prefer something reversible?</strong> Keep the domain live with a paused screen.</span>
+          <button
+            type="button"
+            id="host-remove-pause-instead-btn"
+            class="pg-btn pg-btn-secondary !py-1 !px-2.5 !text-[11px] shrink-0"
+          >
+            Pause this site instead
+          </button>
+        </div>
+
+        <!-- Numbered platform steps (populated safely via DOM nodes from hosting-removal-guides.ts) -->
+        <div class="space-y-2">
+          <div class="text-[10.5px] font-bold uppercase tracking-wider text-read-text-tertiary">
+            Steps on the platform
+          </div>
+          <ol id="host-remove-steps" class="list-decimal pl-5 space-y-2 text-read-text-primary"></ol>
+        </div>
+
+        <!-- Copy-repo warning (Netlify & Vercel) -->
+        <div
+          id="host-remove-copy-warning"
+          class="hidden p-3 bg-read-bg-base border border-read-accent/60 rounded-[2px] text-[11px] text-read-text-secondary"
+        ></div>
+
+        <!-- Extra notes -->
+        <ul id="host-remove-notes" class="list-disc pl-4 space-y-1 text-[10.5px] text-read-text-tertiary"></ul>
+
+        <!-- Action links -->
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <a
+            id="host-remove-open-link"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="pg-btn pg-btn-primary !py-2 !px-3.5"
+          >
+            Open platform
+          </a>
+          <button
+            type="button"
+            id="host-remove-copy-link-btn"
+            class="pg-btn pg-btn-secondary !py-2 !px-3"
+          >
+            Copy link
+          </button>
+          <button
+            type="button"
+            id="host-remove-check-gone-btn"
+            class="pg-btn pg-btn-secondary !py-2 !px-3"
+          >
+            Check if it is gone
+          </button>
+        </div>
+        <div id="host-remove-check-result" class="hidden text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px]"></div>
+
+        <!-- Confirmation checkbox -->
+        <label class="flex items-start gap-2.5 p-3 bg-read-bg-base border border-read-border rounded-[2px] cursor-pointer select-none">
+          <input type="checkbox" id="host-remove-confirm-checkbox" class="mt-0.5 accent-read-accent" />
+          <span id="host-remove-confirm-label" class="text-[11px] text-read-text-primary">
+            I deleted it on this platform (or I only want Pomegranate to stop tracking it)
+          </span>
+        </label>
+
+        <!-- Separate collapsed red optional warning for GitHub repository deletion -->
+        <details class="p-3 bg-read-bg-base border border-chrome-danger/50 rounded-[2px] text-[10.5px]">
+          <summary class="cursor-pointer font-bold text-chrome-danger select-none">
+            Also delete the GitHub repository? (optional, destructive)
+          </summary>
+          <p class="mt-2 text-read-text-secondary leading-relaxed">
+            Deleting your GitHub repository permanently destroys your writing, history, and configuration.
+            Before ever deleting a repository on GitHub, download a full backup from
+            <strong>Settings &rarr; Privacy &amp; Advanced &rarr; Export Site Archive (ZIP)</strong>.
+          </p>
+        </details>
+
+        <!-- Verified docs footer -->
+        <div id="host-remove-doc-footer" class="text-[10px] text-read-text-tertiary border-t border-read-border/60 pt-2.5"></div>
+      </div>
+
+      <div class="pg-modal-footer justify-between gap-2">
+        <button type="button" id="host-remove-modal-cancel" class="pg-btn pg-btn-secondary">
+          Cancel
+        </button>
+        <button type="button" id="host-remove-confirm-btn" disabled class="pg-btn pg-btn-danger disabled:opacity-40 disabled:cursor-not-allowed">
+          Remove from Pomegranate
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Floating Settings Action Dock (Fixed at bottom center, adapts to theme) -->
   <div
     id="settings-floating-dock"
@@ -1958,6 +2199,11 @@ const deployTargets = siteConfig.deployTargets || {};
     type SettingsDirtyCategorySummary,
     type SettingsSearchEntry,
   } from '@/lib/settings-search';
+  import {
+    HOSTING_REMOVAL_GUIDES,
+    isAllowedGuideUrl,
+    type HostingPlatformId,
+  } from '@/lib/hosting-removal-guides';
 
   function initSettingsTab() {
     const settingsRoot = document.querySelector('.settings-tab-container') as HTMLElement | null;
@@ -4115,20 +4361,16 @@ const deployTargets = siteConfig.deployTargets || {};
             : 'Opened Vercel setup in new tab ↗'
         );
       } else if (action === 'deploy-netlify') {
-        if (!remoteRepoWebUrl) {
-          notify('Connect your GitHub repository first so Netlify knows which repo to import.', true);
-          return;
-        }
         try {
           localStorage.setItem('pomegranate_deploy_opened_netlify', '1');
         } catch {}
         syncHostStepProgress('netlify');
         window.open(
-          `https://app.netlify.com/start/deploy?repository=${encodeURIComponent(remoteRepoWebUrl)}`,
+          'https://app.netlify.com/start',
           '_blank',
           'noopener,noreferrer'
         );
-        notify('Opened Netlify setup in new tab ↗');
+        notify('Opened Netlify Import an existing project in new tab ↗');
       } else if (action === 'deploy-cloudflare') {
         try {
           localStorage.setItem('pomegranate_deploy_opened_cloudflare', '1');
@@ -4137,9 +4379,9 @@ const deployTargets = siteConfig.deployTargets || {};
         window.open('https://dash.cloudflare.com/?to=/:account/pages/new', '_blank', 'noopener,noreferrer');
         notify('Opened Cloudflare Pages setup in new tab ↗');
       } else if (action === 'terminate-host') {
-        const host = target.getAttribute('data-host') as 'github' | 'netlify' | 'vercel' | 'cloudflare' | null;
-        if (host) {
-          terminateHost(host);
+        const host = target.getAttribute('data-host') as HostingPlatformId | null;
+        if (host && HOSTING_REMOVAL_GUIDES[host]) {
+          openRemoveHostModal(host, target);
         }
       }
     }, { signal: settingsSignal });
@@ -4423,7 +4665,7 @@ const deployTargets = siteConfig.deployTargets || {};
       }
     }
 
-    type HostKey = 'github' | 'netlify' | 'vercel' | 'cloudflare';
+    type HostKey = HostingPlatformId;
     const HOST_LABELS: Record<HostKey, string> = {
       github: 'GitHub Pages',
       netlify: 'Netlify',
@@ -4431,23 +4673,43 @@ const deployTargets = siteConfig.deployTargets || {};
       cloudflare: 'Cloudflare Pages',
     };
     const HOST_DASHBOARDS: Record<HostKey, string> = {
-      github: 'https://github.com',
-      netlify: 'https://app.netlify.com/',
+      github: 'https://github.com/',
+      netlify: 'https://app.netlify.com/sites',
       vercel: 'https://vercel.com/dashboard',
       cloudflare: 'https://dash.cloudflare.com/',
     };
 
-    function isHostPaused(host: HostKey): boolean {
-      try {
-        return localStorage.getItem(`pomegranate_deploy_paused_${host}`) === '1';
-      } catch {
-        return false;
-      }
+    const ALL_HOSTS: readonly HostKey[] = ['github', 'netlify', 'vercel', 'cloudflare'];
+    let deployPausedFlags: Partial<Record<HostKey, boolean>> = {};
+    let deployPausedNotesMap: Partial<Record<HostKey, string>> = {};
+    let currentRepoOwner = '';
+    let currentRepoName = '';
+    let currentBranch = '';
+    let currentDefaultBranch = '';
+    let currentGhLiveState = '';
+    const liveSiteProbeState: Partial<Record<HostKey, { reachable: boolean; paused: boolean; status?: number }>> = {};
+    const pendingPollTimers = new Map<HostKey, ReturnType<typeof setTimeout>>();
+
+    function getHostLiveUrl(host: HostKey): string {
+      if (host === 'github') return currentPagesUrl;
+      return (document.getElementById(`target-url-${host}`) as HTMLInputElement | null)?.value.trim() || '';
+    }
+
+    function isHostPauseFlagOn(host: HostKey): boolean {
+      return deployPausedFlags[host] === true;
+    }
+
+    function isHostPendingTransition(host: HostKey): boolean {
+      const flag = isHostPauseFlagOn(host);
+      const probe = liveSiteProbeState[host];
+      if (!getHostLiveUrl(host)) return false;
+      if (flag) return !(probe && probe.paused);
+      return Boolean(probe && probe.paused);
     }
 
     function setHostBadge(
       host: HostKey,
-      tone: 'live' | 'not-setup' | 'paused' | 'neutral',
+      tone: 'live' | 'not-setup' | 'paused' | 'pending' | 'neutral',
       label: string
     ) {
       const badge = document.querySelector(`[data-host-badge="${host}"]`);
@@ -4459,32 +4721,304 @@ const deployTargets = siteConfig.deployTargets || {};
       } else if (tone === 'not-setup') {
         badge.className =
           'text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0';
+      } else if (tone === 'paused') {
+        badge.className =
+          'text-[10px] font-bold px-2 py-0.5 border border-read-accent/70 text-read-accent bg-read-accent/10 rounded-[2px] shrink-0';
+      } else if (tone === 'pending') {
+        badge.className =
+          'text-[10px] font-bold px-2 py-0.5 border border-read-accent text-read-accent bg-read-accent/10 rounded-[2px] shrink-0';
       } else {
         badge.className =
           'text-[10px] font-bold px-2 py-0.5 border border-read-border text-read-text-tertiary bg-read-bg-surface rounded-[2px] shrink-0';
       }
     }
 
-    function syncHostPauseVisual(host: HostKey) {
-      const paused = isHostPaused(host);
-      const tile = document.querySelector(`[data-host-tile="${host}"]`);
-      const note = document.querySelector(`[data-host-pause-note="${host}"]`);
-      const cb = document.getElementById(`pause-host-${host}`) as HTMLInputElement | null;
-      if (cb) cb.checked = paused;
-      tile?.classList.toggle('opacity-65', paused);
-      note?.classList.toggle('hidden', !paused);
-      if (paused) {
-        setHostBadge(host, 'paused', 'Paused');
+    function renderFormattedInline(parent: HTMLElement, text: string) {
+      // Safe DOM-only parser for **bold**, `code`, and *italic* (zero innerHTML).
+      const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+      let lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = pattern.exec(text)) !== null) {
+        if (match.index > lastIndex) {
+          parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+        }
+        const token = match[0];
+        if (token.startsWith('**') && token.endsWith('**')) {
+          const strong = document.createElement('strong');
+          strong.textContent = token.slice(2, -2);
+          parent.appendChild(strong);
+        } else if (token.startsWith('`') && token.endsWith('`')) {
+          const code = document.createElement('code');
+          code.className = 'text-read-accent px-1 py-0.5 bg-read-bg-base border border-read-border/60 rounded-[2px] text-[10.5px]';
+          code.textContent = token.slice(1, -1);
+          parent.appendChild(code);
+        } else if (token.startsWith('*') && token.endsWith('*')) {
+          const em = document.createElement('em');
+          em.textContent = token.slice(1, -1);
+          parent.appendChild(em);
+        }
+        lastIndex = pattern.lastIndex;
+      }
+      if (lastIndex < text.length) {
+        parent.appendChild(document.createTextNode(text.slice(lastIndex)));
       }
     }
 
-    async function probeExternalHostBadge(host: 'netlify' | 'vercel' | 'cloudflare', url: string) {
-      if (isHostPaused(host)) {
+    function syncHostPauseVisual(host: HostKey, mismatchHint?: string) {
+      const flag = isHostPauseFlagOn(host);
+      const probe = liveSiteProbeState[host];
+      const livePaused = Boolean(probe?.paused);
+      const pending = isHostPendingTransition(host);
+      const tile = document.querySelector(`[data-host-tile="${host}"]`);
+      const box = document.querySelector(`[data-host-status-box="${host}"]`);
+      const noteEl = document.querySelector(`[data-host-pause-note="${host}"]`);
+      const pushBtn = document.querySelector(`[data-host-push-apply="${host}"]`) as HTMLButtonElement | null;
+      const hintEl = document.querySelector(`[data-host-mismatch-hint="${host}"]`);
+      const hintLink = document.querySelector(`[data-host-mismatch-link="${host}"]`) as HTMLAnchorElement | null;
+      const cb = document.getElementById(`pause-host-${host}`) as HTMLInputElement | null;
+
+      if (cb) cb.checked = flag;
+      tile?.classList.toggle('opacity-80', flag && livePaused);
+
+      let statusMsg = '';
+      if (flag && livePaused) {
         setHostBadge(host, 'paused', 'Paused');
-        return;
+        statusMsg = 'Live site is serving the paused maintenance page. Turn off and push to resume.';
+      } else if (flag && !livePaused) {
+        setHostBadge(host, 'pending', 'Pause pending');
+        statusMsg = 'Pause saved to profile.json — click Push to apply. CDN cache can take a few minutes.';
+      } else if (!flag && livePaused) {
+        setHostBadge(host, 'pending', 'Resume pending');
+        statusMsg = 'Resume saved to profile.json — click Push to apply. CDN cache can take a few minutes.';
       }
+
+      const branchMismatch =
+        pending &&
+        currentBranch &&
+        currentDefaultBranch &&
+        currentBranch !== currentDefaultBranch
+          ? `You are on branch "${currentBranch}"; ${HOST_LABELS[host]} deploys from "${currentDefaultBranch}". Changes apply after this reaches "${currentDefaultBranch}".`
+          : '';
+      const ghActionsOff =
+        host === 'github' && pending && currentGhLiveState === 'not_run'
+          ? 'GitHub Actions has not run on this fork yet. Enable Actions on your fork so Pause/Resume can deploy.'
+          : '';
+      const combinedHint = mismatchHint || branchMismatch || ghActionsOff;
+
+      const showBox = Boolean(statusMsg || combinedHint);
+      box?.classList.toggle('hidden', !showBox);
+      if (noteEl) noteEl.textContent = statusMsg;
+      pushBtn?.classList.toggle('hidden', !pending);
+
+      if (hintEl) {
+        hintEl.textContent = combinedHint;
+        hintEl.classList.toggle('hidden', !combinedHint);
+      }
+      if (hintLink) {
+        if (mismatchHint) {
+          hintLink.href =
+            host === 'github' && currentPagesSettingsUrl
+              ? currentPagesSettingsUrl
+              : HOST_DASHBOARDS[host];
+          hintLink.textContent = `Open ${HOST_LABELS[host]} settings ↗`;
+          hintLink.classList.remove('hidden');
+        } else {
+          hintLink.classList.add('hidden');
+        }
+      }
+    }
+
+    function getFocusableElements(container: HTMLElement): HTMLElement[] {
+      return Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+    }
+
+    function trapFocus(e: KeyboardEvent, modal: HTMLElement) {
+      if (e.key !== 'Tab') return;
+      const items = getFocusableElements(modal);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
+    async function savePauseFlag(host: HostKey, paused: boolean, note?: string) {
+      const payload: Record<string, any> = {
+        deployPaused: { [host]: paused },
+      };
+      if (note !== undefined) {
+        const cleaned = note.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+        payload.deployPausedNotes = { [host]: cleaned };
+      }
+      const res = await fetch('/api/save-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || 'Could not save pause setting.');
+      }
+      deployPausedFlags[host] = paused;
+      if (note !== undefined) {
+        const cleaned = note.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+        if (cleaned) deployPausedNotesMap[host] = cleaned;
+        else delete deployPausedNotesMap[host];
+      }
+      syncHostPauseVisual(host);
+      window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+    }
+
+    // ---- Pause confirmation modal ----
+    const pauseModal = document.getElementById('host-pause-modal');
+    const pauseModalTitle = document.getElementById('host-pause-modal-title');
+    const pauseNoteInput = document.getElementById('host-pause-note-input') as HTMLInputElement | null;
+    const pauseNoteCount = document.getElementById('host-pause-note-count');
+    const pauseConfirmBtn = document.getElementById('host-pause-modal-confirm') as HTMLButtonElement | null;
+    const pauseCancelBtn = document.getElementById('host-pause-modal-cancel');
+    const pauseCloseBtn = document.getElementById('host-pause-modal-close');
+    let pauseTargetHost: HostKey | null = null;
+    let pauseModalReturnFocus: HTMLElement | null = null;
+
+    function syncPauseNoteCount() {
+      if (pauseNoteCount && pauseNoteInput) {
+        pauseNoteCount.textContent = `${pauseNoteInput.value.length} / 140`;
+      }
+    }
+    pauseNoteInput?.addEventListener('input', syncPauseNoteCount, { signal: settingsSignal });
+
+    function openPauseHostModal(host: HostKey, triggerEl?: HTMLElement | null) {
+      pauseTargetHost = host;
+      pauseModalReturnFocus = triggerEl || (document.activeElement as HTMLElement | null);
+      if (pauseModalTitle) pauseModalTitle.textContent = `Pause ${HOST_LABELS[host]} live site`;
+      if (pauseNoteInput) {
+        pauseNoteInput.value = deployPausedNotesMap[host] || '';
+        syncPauseNoteCount();
+      }
+      pauseModal?.classList.remove('hidden');
+      pauseNoteInput?.focus();
+    }
+
+    function closePauseHostModal(revertToggle = true) {
+      const host = pauseTargetHost;
+      pauseTargetHost = null;
+      pauseModal?.classList.add('hidden');
+      if (revertToggle && host) {
+        const cb = document.getElementById(`pause-host-${host}`) as HTMLInputElement | null;
+        if (cb) cb.checked = isHostPauseFlagOn(host);
+      }
+      pauseModalReturnFocus?.focus?.();
+      pauseModalReturnFocus = null;
+    }
+
+    pauseCancelBtn?.addEventListener('click', () => closePauseHostModal(true), { signal: settingsSignal });
+    pauseCloseBtn?.addEventListener('click', () => closePauseHostModal(true), { signal: settingsSignal });
+    pauseModal?.addEventListener('click', (e) => {
+      if (e.target === pauseModal) closePauseHostModal(true);
+    }, { signal: settingsSignal });
+    pauseModal?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closePauseHostModal(true);
+      } else {
+        trapFocus(e, pauseModal);
+      }
+    }, { signal: settingsSignal });
+
+    pauseConfirmBtn?.addEventListener('click', async () => {
+      const host = pauseTargetHost;
+      if (!host) return;
+      pauseConfirmBtn.disabled = true;
+      try {
+        await savePauseFlag(host, true, pauseNoteInput?.value || '');
+        closePauseHostModal(false);
+        notify(`Pause saved for ${HOST_LABELS[host]} in profile.json. Click "Push to apply".`);
+      } catch (err: any) {
+        notify(`Could not pause ${HOST_LABELS[host]}: ${err?.message || 'save failed'}`, true);
+      } finally {
+        pauseConfirmBtn.disabled = false;
+      }
+    }, { signal: settingsSignal });
+
+    // ---- Post-push polling loop (20s x 15 = 5 min) for pending pause/resume ----
+    function stopPendingPoll(host: HostKey) {
+      const t = pendingPollTimers.get(host);
+      if (t) {
+        clearTimeout(t);
+        pendingPollTimers.delete(host);
+      }
+    }
+
+    function startPendingPoll(host: HostKey) {
+      stopPendingPoll(host);
+      const url = getHostLiveUrl(host);
+      if (!url) return;
+      let attempts = 0;
+      const maxAttempts = 15;
+      const intervalMs = 20000;
+
+      const tick = async () => {
+        attempts++;
+        try {
+          const r = await fetch(`/api/check-site?url=${encodeURIComponent(url)}&refresh=true`);
+          const d = await r.json();
+          liveSiteProbeState[host] = {
+            reachable: Boolean(d.reachable),
+            paused: Boolean(d.paused),
+            status: d.status,
+          };
+          syncHostPauseVisual(host);
+          if (!isHostPendingTransition(host)) {
+            stopPendingPoll(host);
+            notify(`${HOST_LABELS[host]} updated: ${d.paused ? 'Paused' : 'Live'}.`);
+            return;
+          }
+        } catch {}
+
+        if (attempts >= maxAttempts) {
+          stopPendingPoll(host);
+          const expectedRepo =
+            currentRepoOwner && currentRepoName ? `${currentRepoOwner}/${currentRepoName}` : 'your repository';
+          const expectedBranch = currentDefaultBranch || currentBranch || 'master';
+          const hint = `The live site did not change after 5 minutes. Your ${HOST_LABELS[host]} site may be connected to a different repository or branch. Open ${HOST_LABELS[host]} → Site settings → Build & deploy and check the connected repository and branch (expected: ${expectedRepo}, branch ${expectedBranch}).`;
+          syncHostPauseVisual(host, hint);
+          return;
+        }
+        pendingPollTimers.set(host, setTimeout(tick, intervalMs));
+      };
+
+      pendingPollTimers.set(host, setTimeout(tick, intervalMs));
+    }
+
+    window.addEventListener('pomegranate:push-succeeded', () => {
+      ALL_HOSTS.forEach((host) => {
+        if (isHostPendingTransition(host)) {
+          startPendingPoll(host);
+        }
+      });
+    }, { signal: settingsSignal });
+
+    // Inline "Push to apply" buttons route through shared push engine
+    document.querySelectorAll('[data-host-push-apply]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('pomegranate:request-push'));
+      }, { signal: settingsSignal });
+    });
+
+    async function probeExternalHostBadge(host: 'netlify' | 'vercel' | 'cloudflare', url: string) {
       if (!url) {
+        delete liveSiteProbeState[host];
         setHostBadge(host, 'not-setup', 'Not setup');
+        syncHostPauseVisual(host);
         return;
       }
       try {
@@ -4501,108 +5035,306 @@ const deployTargets = siteConfig.deployTargets || {};
       try {
         const r = await fetch(`/api/check-site?url=${encodeURIComponent(url)}`);
         const d = await r.json();
-        if (isHostPaused(host)) return;
-        if (d.reachable) {
+        liveSiteProbeState[host] = {
+          reachable: Boolean(d.reachable),
+          paused: Boolean(d.paused),
+          status: d.status,
+        };
+        if (d.paused) {
+          setHostBadge(host, 'paused', 'Paused');
+        } else if (d.reachable) {
           setHostBadge(host, 'live', 'Live');
         } else {
           setHostBadge(host, 'not-setup', 'Unreachable');
         }
+        syncHostPauseVisual(host);
       } catch {
-        if (!isHostPaused(host)) {
-          setHostBadge(host, 'neutral', 'URL saved');
-        }
+        setHostBadge(host, 'neutral', 'URL saved');
+        syncHostPauseVisual(host);
       }
     }
 
     let currentPagesSettingsUrl = '';
 
-    async function terminateHost(host: HostKey) {
-      const label = HOST_LABELS[host];
-      if (host === 'github') {
-        const ok = await showConfirmDialog({
-          title: 'Turn off GitHub Pages?',
-          message:
-            'Pomegranate cannot disable GitHub Pages remotely without a GitHub token. Open Settings → Pages on GitHub to unpublish or change the publishing source.',
-          confirmLabel: 'Open GitHub Pages settings',
-          cancelLabel: 'Cancel',
-          variant: 'warning',
+    // ---- Guided Removal / Unpublish Popup Modal ----
+    const removeModal = document.getElementById('host-remove-modal');
+    const removeTitle = document.getElementById('host-remove-modal-title');
+    const removeSummary = document.getElementById('host-remove-modal-summary');
+    const removeSteps = document.getElementById('host-remove-steps');
+    const removeCopyWarning = document.getElementById('host-remove-copy-warning');
+    const removeNotes = document.getElementById('host-remove-notes');
+    const removeOpenLink = document.getElementById('host-remove-open-link') as HTMLAnchorElement | null;
+    const removeCopyLinkBtn = document.getElementById('host-remove-copy-link-btn');
+    const removeCheckGoneBtn = document.getElementById('host-remove-check-gone-btn') as HTMLButtonElement | null;
+    const removeCheckResult = document.getElementById('host-remove-check-result');
+    const removeCheckbox = document.getElementById('host-remove-confirm-checkbox') as HTMLInputElement | null;
+    const removeConfirmLabel = document.getElementById('host-remove-confirm-label');
+    const removeConfirmBtn = document.getElementById('host-remove-confirm-btn') as HTMLButtonElement | null;
+    const removeCancelBtn = document.getElementById('host-remove-modal-cancel');
+    const removeCloseBtn = document.getElementById('host-remove-modal-close');
+    const removePauseInsteadBtn = document.getElementById('host-remove-pause-instead-btn');
+    const removeDocFooter = document.getElementById('host-remove-doc-footer');
+
+    let removeTargetHost: HostKey | null = null;
+    let removeTargetUrl = '';
+    let removeModalReturnFocus: HTMLElement | null = null;
+
+    function openRemoveHostModal(host: HostKey, triggerEl?: HTMLElement | null) {
+      const guide = HOSTING_REMOVAL_GUIDES[host];
+      if (!guide || !removeModal) return;
+
+      removeTargetHost = host;
+      removeModalReturnFocus = triggerEl || (document.activeElement as HTMLElement | null);
+
+      const savedUrl = getHostLiveUrl(host);
+      const builtUrl = guide.buildUrl({
+        owner: currentRepoOwner,
+        repo: currentRepoName,
+        savedUrl,
+      });
+      removeTargetUrl = isAllowedGuideUrl(builtUrl) ? builtUrl : HOST_DASHBOARDS[host];
+
+      if (removeTitle) removeTitle.textContent = guide.modalTitle;
+      if (removeSummary) removeSummary.textContent = guide.summary;
+
+      if (removeSteps) {
+        removeSteps.replaceChildren();
+        guide.steps.forEach((stepText) => {
+          const li = document.createElement('li');
+          renderFormattedInline(li, stepText);
+          removeSteps.appendChild(li);
         });
-        if (ok) {
-          window.open(currentPagesSettingsUrl || HOST_DASHBOARDS.github, '_blank', 'noopener,noreferrer');
-        }
-        return;
       }
 
-      const ok = await showConfirmDialog({
-        title: `Remove ${label} from Pomegranate?`,
-        message: `This clears the saved live URL from profile.json and resets setup progress in Pomegranate. To permanently delete the live site itself, delete it in ${label} Dashboard → Project Settings.`,
-        confirmLabel: `Remove ${label}`,
-        cancelLabel: 'Cancel',
-        variant: 'danger',
-      });
-      if (!ok) return;
+      if (removeCopyWarning) {
+        removeCopyWarning.replaceChildren();
+        if (guide.copyRepoWarning) {
+          const strong = document.createElement('strong');
+          strong.className = 'text-read-accent';
+          strong.textContent = 'Copy repository warning: ';
+          removeCopyWarning.appendChild(strong);
+          renderFormattedInline(removeCopyWarning, guide.copyRepoWarning);
+          removeCopyWarning.classList.remove('hidden');
+        } else {
+          removeCopyWarning.classList.add('hidden');
+        }
+      }
 
-      const inputEl = document.getElementById(`target-url-${host}`) as HTMLInputElement | null;
-      if (inputEl) inputEl.value = '';
+      if (removeNotes) {
+        removeNotes.replaceChildren();
+        guide.notes.forEach((noteText) => {
+          const li = document.createElement('li');
+          renderFormattedInline(li, noteText);
+          removeNotes.appendChild(li);
+        });
+      }
+
+      if (removeOpenLink) {
+        removeOpenLink.href = removeTargetUrl;
+        removeOpenLink.textContent = `${guide.primaryButtonLabel} ↗`;
+      }
+
+      if (removeCheckResult) {
+        removeCheckResult.textContent = '';
+        removeCheckResult.classList.add('hidden');
+      }
+
+      if (removeCheckbox) removeCheckbox.checked = false;
+      if (removeConfirmLabel) {
+        removeConfirmLabel.textContent = `I deleted it on ${guide.name} (or I only want Pomegranate to stop tracking it)`;
+      }
+      if (removeConfirmBtn) removeConfirmBtn.disabled = true;
+
+      if (removeDocFooter) {
+        removeDocFooter.replaceChildren();
+        removeDocFooter.appendChild(
+          document.createTextNode(`Last checked against `)
+        );
+        if (isAllowedGuideUrl(guide.docUrl)) {
+          const docA = document.createElement('a');
+          docA.href = guide.docUrl;
+          docA.target = '_blank';
+          docA.rel = 'noopener noreferrer';
+          docA.className = 'text-read-accent underline hover:opacity-80';
+          docA.textContent = guide.docLabel;
+          removeDocFooter.appendChild(docA);
+        } else {
+          removeDocFooter.appendChild(document.createTextNode(guide.docLabel));
+        }
+        removeDocFooter.appendChild(
+          document.createTextNode(
+            ` on ${guide.lastVerified}. Menus can change; if a step does not match, use the platform's help.`
+          )
+        );
+      }
+
+      removeModal.classList.remove('hidden');
+      removeCloseBtn?.focus();
+    }
+
+    function closeRemoveHostModal(restoreFocus = true) {
+      removeTargetHost = null;
+      removeModal?.classList.add('hidden');
+      if (restoreFocus) {
+        removeModalReturnFocus?.focus?.();
+      }
+      removeModalReturnFocus = null;
+    }
+
+    removeCheckbox?.addEventListener('change', () => {
+      if (removeConfirmBtn) removeConfirmBtn.disabled = !removeCheckbox.checked;
+    }, { signal: settingsSignal });
+
+    removeCancelBtn?.addEventListener('click', () => closeRemoveHostModal(true), { signal: settingsSignal });
+    removeCloseBtn?.addEventListener('click', () => closeRemoveHostModal(true), { signal: settingsSignal });
+    removeModal?.addEventListener('click', (e) => {
+      if (e.target === removeModal) closeRemoveHostModal(true);
+    }, { signal: settingsSignal });
+    removeModal?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeRemoveHostModal(true);
+      } else if (e.key === 'Enter' && removeCheckbox?.checked && document.activeElement === removeCheckbox) {
+        e.preventDefault();
+        removeConfirmBtn?.click();
+      } else {
+        trapFocus(e, removeModal);
+      }
+    }, { signal: settingsSignal });
+
+    removePauseInsteadBtn?.addEventListener('click', () => {
+      const host = removeTargetHost;
+      const trigger = removeModalReturnFocus;
+      closeRemoveHostModal(false);
+      if (host) openPauseHostModal(host, trigger);
+    }, { signal: settingsSignal });
+
+    removeCopyLinkBtn?.addEventListener('click', async () => {
+      if (!removeTargetUrl) return;
+      try {
+        await navigator.clipboard.writeText(removeTargetUrl);
+        notify('Copied platform removal link!');
+      } catch {}
+    }, { signal: settingsSignal });
+
+    removeCheckGoneBtn?.addEventListener('click', async () => {
+      const host = removeTargetHost;
+      if (!host || !removeCheckResult) return;
+      const url = getHostLiveUrl(host);
+      if (!url) {
+        removeCheckResult.textContent = 'Cannot tell — no saved live URL is set for this host.';
+        removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-secondary';
+        removeCheckResult.classList.remove('hidden');
+        return;
+      }
+      removeCheckGoneBtn.disabled = true;
+      removeCheckResult.textContent = 'Checking live URL...';
+      removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-secondary';
+      removeCheckResult.classList.remove('hidden');
+      try {
+        const r = await fetch(`/api/check-site?url=${encodeURIComponent(url)}&refresh=true`);
+        const d = await r.json();
+        if (d.paused) {
+          removeCheckResult.textContent = 'Paused page is still being served — the project still exists on the host.';
+          removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-accent/60 rounded-[2px] text-read-accent';
+        } else if (d.reachable) {
+          removeCheckResult.textContent = `Still online (HTTP ${d.status}). It may be cached — wait a few minutes and check again.`;
+          removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-accent/60 rounded-[2px] text-read-accent';
+        } else if (d.status === 404 || d.status === 410 || !d.status) {
+          removeCheckResult.textContent = `Looks gone (${d.reason || 'unreachable / 404'}).`;
+          removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-chrome-success/60 rounded-[2px] text-chrome-success';
+        } else {
+          removeCheckResult.textContent = `Cannot tell right now (${d.reason || `HTTP ${d.status}`}).`;
+          removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-secondary';
+        }
+      } catch {
+        removeCheckResult.textContent = 'Cannot tell right now (check failed).';
+        removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-secondary';
+      } finally {
+        removeCheckGoneBtn.disabled = false;
+      }
+    }, { signal: settingsSignal });
+
+    removeConfirmBtn?.addEventListener('click', async () => {
+      const host = removeTargetHost;
+      if (!host || !removeCheckbox?.checked) return;
+      const label = HOST_LABELS[host];
+      removeConfirmBtn.disabled = true;
+
       try {
         localStorage.removeItem(`pomegranate_deploy_opened_${host}`);
         localStorage.removeItem(`pomegranate_deploy_paused_${host}`);
       } catch {}
+      stopPendingPoll(host);
 
-      const nextTargets = {
-        vercel: (document.getElementById('target-url-vercel') as HTMLInputElement | null)?.value.trim() || '',
-        netlify: (document.getElementById('target-url-netlify') as HTMLInputElement | null)?.value.trim() || '',
-        cloudflare: (document.getElementById('target-url-cloudflare') as HTMLInputElement | null)?.value.trim() || '',
+      const inputEl = document.getElementById(`target-url-${host}`) as HTMLInputElement | null;
+      const prevUrl = inputEl?.value || '';
+      if (host !== 'github' && inputEl) inputEl.value = '';
+
+      const payload: Record<string, any> = {
+        deployPaused: { [host]: null },
+        deployPausedNotes: { [host]: null },
       };
+      if (host !== 'github') {
+        payload.deployTargets = {
+          vercel: (document.getElementById('target-url-vercel') as HTMLInputElement | null)?.value.trim() || '',
+          netlify: (document.getElementById('target-url-netlify') as HTMLInputElement | null)?.value.trim() || '',
+          cloudflare: (document.getElementById('target-url-cloudflare') as HTMLInputElement | null)?.value.trim() || '',
+        };
+      }
 
       try {
         const res = await fetch('/api/save-settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ deployTargets: nextTargets }),
+          body: JSON.stringify(payload),
         });
         if (!res.ok) {
+          if (host !== 'github' && inputEl) inputEl.value = prevUrl;
           const d = await res.json().catch(() => ({}));
           notify(`Could not remove ${label}: ${d.error || 'save failed'}`, true);
           return;
         }
-        updateLiveUrlDisplay(host, '');
+        delete deployPausedFlags[host];
+        delete deployPausedNotesMap[host];
+        delete liveSiteProbeState[host];
+        if (host !== 'github') {
+          updateLiveUrlDisplay(host, '');
+          syncHostStepProgress(host);
+        }
         syncHostPauseVisual(host);
-        syncHostStepProgress(host);
         setHostBadge(host, 'not-setup', 'Not setup');
         baselineSettingsState = JSON.stringify(getSettingsFormState());
         updateDockDirty();
-        notify(`Removed ${label} from Pomegranate. To delete the remote site, visit ${label} Dashboard.`);
+        window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+        closeRemoveHostModal(true);
+        notify(`Removed ${label} from Pomegranate. Push to GitHub to save this change.`);
       } catch (err: any) {
+        if (host !== 'github' && inputEl) inputEl.value = prevUrl;
         notify(`Could not remove ${label}: ${err?.message || 'network error'}`, true);
+      } finally {
+        if (removeConfirmBtn) removeConfirmBtn.disabled = !removeCheckbox?.checked;
       }
-    }
+    }, { signal: settingsSignal });
 
-    (['github', 'netlify', 'vercel', 'cloudflare'] as const).forEach((host) => {
+    ALL_HOSTS.forEach((host) => {
       syncHostPauseVisual(host);
       const cb = document.getElementById(`pause-host-${host}`) as HTMLInputElement | null;
-      cb?.addEventListener('change', () => {
-        try {
-          if (cb.checked) {
-            localStorage.setItem(`pomegranate_deploy_paused_${host}`, '1');
-          } else {
-            localStorage.removeItem(`pomegranate_deploy_paused_${host}`);
-          }
-        } catch {}
-        syncHostPauseVisual(host);
-        if (!cb.checked) {
-          if (host === 'github') {
-            checkDeployStatus();
-          } else {
-            const val = (document.getElementById(`target-url-${host}`) as HTMLInputElement | null)?.value.trim() || '';
-            probeExternalHostBadge(host, val);
+      cb?.addEventListener('change', async () => {
+        if (cb.checked) {
+          openPauseHostModal(host, cb);
+        } else {
+          cb.disabled = true;
+          try {
+            await savePauseFlag(host, false);
+            notify(`Resume saved for ${HOST_LABELS[host]} in profile.json. Click "Push to apply".`);
+          } catch (err: any) {
+            cb.checked = true;
+            notify(`Could not resume ${HOST_LABELS[host]}: ${err?.message || 'save failed'}`, true);
+          } finally {
+            cb.disabled = false;
           }
         }
-        notify(
-          cb.checked
-            ? `Paused monitoring for ${HOST_LABELS[host]} (Pomegranate only).`
-            : `Resumed monitoring for ${HOST_LABELS[host]}.`
-        );
       }, { signal: settingsSignal });
     });
 
@@ -4717,8 +5449,24 @@ const deployTargets = siteConfig.deployTargets || {};
         try {
           const r = await fetch(`/api/check-site?url=${encodeURIComponent(url)}&refresh=true`);
           const d = await r.json();
-          resultEl.textContent = d.reachable ? `Responds (${d.status})` : (d.reason || 'Unreachable');
-          resultEl.className = d.reachable ? 'text-[10px] text-chrome-success' : 'text-[10px] text-chrome-danger';
+          if (target === 'netlify' || target === 'vercel' || target === 'cloudflare') {
+            liveSiteProbeState[target] = {
+              reachable: Boolean(d.reachable),
+              paused: Boolean(d.paused),
+              status: d.status,
+            };
+            if (d.paused) setHostBadge(target, 'paused', 'Paused');
+            else if (d.reachable) setHostBadge(target, 'live', 'Live');
+            else setHostBadge(target, 'not-setup', 'Unreachable');
+            syncHostPauseVisual(target);
+          }
+          if (d.paused) {
+            resultEl.textContent = `Serving paused page (HTTP ${d.status})`;
+            resultEl.className = 'text-[10px] text-read-accent';
+          } else {
+            resultEl.textContent = d.reachable ? `Responds (${d.status})` : (d.reason || 'Unreachable');
+            resultEl.className = d.reachable ? 'text-[10px] text-chrome-success' : 'text-[10px] text-chrome-danger';
+          }
         } catch {
           resultEl.textContent = 'Check failed';
           resultEl.className = 'text-[10px] text-chrome-danger';
@@ -4759,6 +5507,17 @@ const deployTargets = siteConfig.deployTargets || {};
         const targetUrlEl = document.getElementById('deploy-target-url') as HTMLAnchorElement | null;
         const workflowLinkEl = document.getElementById('deploy-workflow-url') as HTMLAnchorElement | null;
 
+        currentRepoOwner = data.owner || '';
+        currentRepoName = data.repo || '';
+        currentBranch = data.branch || '';
+        currentDefaultBranch = data.defaultBranch || '';
+        deployPausedFlags =
+          data.deployPaused && typeof data.deployPaused === 'object' ? { ...data.deployPaused } : {};
+        deployPausedNotesMap =
+          data.deployPausedNotes && typeof data.deployPausedNotes === 'object'
+            ? { ...data.deployPausedNotes }
+            : {};
+
         currentPagesUrl = data.pagesUrl || '';
         if (targetUrlEl) {
           targetUrlEl.href = currentPagesUrl || '#';
@@ -4789,6 +5548,7 @@ const deployTargets = siteConfig.deployTargets || {};
         }
 
         const live = data.liveDeploy || {};
+        currentGhLiveState = live.state || '';
         if (timelineText && timelineIcon) {
           timelineText.textContent = live.summary || 'Status unavailable right now.';
           if (live.state === 'live') {
@@ -4804,9 +5564,7 @@ const deployTargets = siteConfig.deployTargets || {};
         if (statusBadge) {
           statusBadge.textContent = live.commitSha ? `commit ${live.commitSha}` : (live.pagesStatus || '');
         }
-        if (isHostPaused('github')) {
-          setHostBadge('github', 'paused', 'Paused');
-        } else if (live.state === 'live') {
+        if (live.state === 'live') {
           setHostBadge('github', 'live', 'Live');
         } else if (live.state === 'failed') {
           setHostBadge('github', 'not-setup', 'Failed');
@@ -4817,6 +5575,18 @@ const deployTargets = siteConfig.deployTargets || {};
         } else {
           setHostBadge('github', 'neutral', 'Unknown');
         }
+        if (currentPagesUrl) {
+          try {
+            const ghRes = await fetch(`/api/check-site?url=${encodeURIComponent(currentPagesUrl)}`);
+            const ghData = await ghRes.json();
+            liveSiteProbeState.github = {
+              reachable: Boolean(ghData.reachable),
+              paused: Boolean(ghData.paused),
+              status: ghData.status,
+            };
+          } catch {}
+        }
+        syncHostPauseVisual('github');
 
         // Detected Setup Checklist
         if (checklistEl) {
@@ -4887,7 +5657,8 @@ const deployTargets = siteConfig.deployTargets || {};
           });
         } else {
           (['vercel', 'netlify', 'cloudflare'] as const).forEach((host) => {
-            setHostBadge(host, isHostPaused(host) ? 'paused' : 'not-setup', isHostPaused(host) ? 'Paused' : 'Not setup');
+            setHostBadge(host, 'not-setup', 'Not setup');
+            syncHostPauseVisual(host);
           });
         }
       } catch {
@@ -4911,12 +5682,23 @@ const deployTargets = siteConfig.deployTargets || {};
       try {
         const r = await fetch(`/api/check-site?url=${encodeURIComponent(currentPagesUrl)}&refresh=true`);
         const d = await r.json();
-        note.textContent = d.reachable
-          ? `Live site responded (HTTP ${d.status}).`
-          : (d.reason || 'Site did not respond yet.');
-        note.className = d.reachable
-          ? 'text-[11px] text-chrome-success'
-          : 'text-[11px] text-chrome-danger';
+        liveSiteProbeState.github = {
+          reachable: Boolean(d.reachable),
+          paused: Boolean(d.paused),
+          status: d.status,
+        };
+        syncHostPauseVisual('github');
+        if (d.paused) {
+          note.textContent = `Live site is serving the paused maintenance page (HTTP ${d.status}).`;
+          note.className = 'text-[11px] text-read-accent';
+        } else {
+          note.textContent = d.reachable
+            ? `Live site responded (HTTP ${d.status}).`
+            : (d.reason || 'Site did not respond yet.');
+          note.className = d.reachable
+            ? 'text-[11px] text-chrome-success'
+            : 'text-[11px] text-chrome-danger';
+        }
       } catch {
         note.textContent = 'Could not check site right now.';
         note.className = 'text-[11px] text-read-text-tertiary';
@@ -5017,7 +5799,7 @@ const deployTargets = siteConfig.deployTargets || {};
     let currentSearchQuery = '';
 
     function isAnySettingsModalOpen(): boolean {
-      const overlayIds = ['device-flow-modal', 'delete-terminal-modal', 'trash-preview-modal'];
+      const overlayIds = ['device-flow-modal', 'delete-terminal-modal', 'trash-preview-modal', 'host-pause-modal', 'host-remove-modal'];
       if (overlayIds.some((id) => {
         const el = document.getElementById(id);
         return el && !el.classList.contains('hidden');

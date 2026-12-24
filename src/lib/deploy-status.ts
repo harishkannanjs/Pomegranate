@@ -101,6 +101,7 @@ export interface LiveDeployStatus {
 
 export interface SiteReachabilityResult {
   reachable: boolean;
+  paused?: boolean;
   status?: number;
   checkedAt: string;
   reason?: string;
@@ -119,6 +120,7 @@ export interface UnifiedDeployStatus {
   canonicalRemoteUrl: string | null;
   renameCommand: string | null;
   upstreamRenamed: boolean;
+  defaultBranch: string | null;
   branch: string;
   branches: string[];
   remote: string;
@@ -148,6 +150,8 @@ export interface UnifiedDeployStatus {
   mergeInProgress: boolean;
   revertEligibility: RevertEligibility;
   deployTargets: { vercel?: string; netlify?: string; cloudflare?: string };
+  deployPaused: { github?: boolean; netlify?: boolean; vercel?: boolean; cloudflare?: boolean };
+  deployPausedNotes: { github?: string; netlify?: string; vercel?: string; cloudflare?: string };
   version: string;
 }
 
@@ -788,12 +792,20 @@ export async function getUnifiedDeployStatus(options: {
 
   let profileSiteUrl = '';
   let deployTargets: { vercel?: string; netlify?: string; cloudflare?: string } = {};
+  let deployPaused: { github?: boolean; netlify?: boolean; vercel?: boolean; cloudflare?: boolean } = {};
+  let deployPausedNotes: { github?: string; netlify?: string; vercel?: string; cloudflare?: string } = {};
   try {
     const pRaw = fs.readFileSync(path.resolve(cwd, 'profile.json'), 'utf-8');
     const pData = JSON.parse(pRaw);
     profileSiteUrl = typeof pData.siteUrl === 'string' ? pData.siteUrl : '';
     if (pData.deployTargets && typeof pData.deployTargets === 'object') {
       deployTargets = pData.deployTargets;
+    }
+    if (pData.deployPaused && typeof pData.deployPaused === 'object' && !Array.isArray(pData.deployPaused)) {
+      deployPaused = pData.deployPaused;
+    }
+    if (pData.deployPausedNotes && typeof pData.deployPausedNotes === 'object' && !Array.isArray(pData.deployPausedNotes)) {
+      deployPausedNotes = pData.deployPausedNotes;
     }
   } catch {}
 
@@ -854,6 +866,7 @@ export async function getUnifiedDeployStatus(options: {
     canonicalRemoteUrl: canonicalOrigin?.canonicalRemoteUrl || null,
     renameCommand,
     upstreamRenamed: Boolean(canonicalUpstream?.renamed),
+    defaultBranch: canonicalOrigin?.defaultBranch || null,
     branch,
     branches,
     remote: remotes.origin || '',
@@ -883,6 +896,8 @@ export async function getUnifiedDeployStatus(options: {
     mergeInProgress: mergeActive,
     revertEligibility,
     deployTargets,
+    deployPaused,
+    deployPausedNotes,
     version: readLocalVersion(cwd),
   };
 }
@@ -1239,6 +1254,44 @@ export async function checkLiveDeployStatus(options: {
   }
 }
 
+export const MAX_CHECK_BODY_BYTES = 64 * 1024;
+export const MAX_CHECK_REDIRECTS = 3;
+export const SITE_CHECK_CACHE_TTL_MS = 15 * 1000;
+const PAUSED_META_REGEX = /<meta\s+[^>]*name\s*=\s*["']pomegranate-state["'][^>]*content\s*=\s*["']paused["'][^>]*>|<meta\s+[^>]*content\s*=\s*["']paused["'][^>]*name\s*=\s*["']pomegranate-state["'][^>]*>/i;
+
+async function readBodyCapped(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) {
+    try {
+      const txt = await res.text();
+      return txt.slice(0, maxBytes);
+    } catch {
+      return '';
+    }
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let total = 0;
+  let out = '';
+  try {
+    while (total < maxBytes) {
+      const { value, done } = await reader.read();
+      if (done || !value) break;
+      const remaining = maxBytes - total;
+      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      total += slice.byteLength;
+      out += decoder.decode(slice, { stream: true });
+      if (value.byteLength >= remaining) {
+        try {
+          await reader.cancel();
+        } catch {}
+        break;
+      }
+    }
+    out += decoder.decode();
+  } catch {}
+  return out;
+}
+
 export async function checkSiteReachable(
   urlStr: string,
   options: { fetchFn?: typeof fetch; now?: number; forceRefresh?: boolean } = {}
@@ -1249,6 +1302,7 @@ export async function checkSiteReachable(
   if (!isSafePublicHttpUrl(urlStr)) {
     return {
       reachable: false,
+      paused: false,
       checkedAt,
       reason: 'Only public http:// or https:// URLs can be checked.',
     };
@@ -1257,36 +1311,76 @@ export async function checkSiteReachable(
   const key = urlStr.trim().toLowerCase();
   if (!options.forceRefresh) {
     const hit = siteReachCache.get(key);
-    if (hit && now - hit.at < STATUS_CACHE_TTL_MS) {
+    if (hit && now - hit.at < SITE_CHECK_CACHE_TTL_MS) {
       return hit.data;
     }
   }
 
   const fetchFn = options.fetchFn || globalThis.fetch;
   try {
-    let res = await fetchFn(urlStr, {
-      method: 'HEAD',
-      redirect: 'follow',
-      signal: AbortSignal.timeout(5000),
-    });
-    if (res.status === 405 || res.status === 403) {
-      res = await fetchFn(urlStr, {
+    let currentUrl = new URL(urlStr.trim());
+    currentUrl.searchParams.set('_pm_check', String(now));
+    let res: Response | null = null;
+
+    for (let hop = 0; hop <= MAX_CHECK_REDIRECTS; hop++) {
+      if (!isSafePublicHttpUrl(currentUrl.toString())) {
+        return {
+          reachable: false,
+          paused: false,
+          checkedAt,
+          reason: 'Blocked redirect to a non-public address.',
+        };
+      }
+      res = await fetchFn(currentUrl.toString(), {
         method: 'GET',
-        redirect: 'follow',
+        redirect: 'manual',
+        headers: {
+          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+          'Cache-Control': 'no-cache',
+        },
         signal: AbortSignal.timeout(5000),
       });
+
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get('location');
+        if (!loc || hop === MAX_CHECK_REDIRECTS) {
+          break;
+        }
+        currentUrl = new URL(loc, currentUrl);
+        continue;
+      }
+      break;
     }
+
+    if (!res) {
+      return {
+        reachable: false,
+        paused: false,
+        checkedAt,
+        reason: 'Could not reach site.',
+      };
+    }
+
+    const bodySnippet = await readBodyCapped(res, MAX_CHECK_BODY_BYTES);
+    const isPaused = PAUSED_META_REGEX.test(bodySnippet);
+
     const data: SiteReachabilityResult = {
       reachable: res.ok,
+      paused: isPaused,
       status: res.status,
       checkedAt,
-      reason: res.ok ? `Responded (HTTP ${res.status})` : `Returned HTTP ${res.status}`,
+      reason: isPaused
+        ? `Serving paused maintenance page (HTTP ${res.status})`
+        : res.ok
+          ? `Responded (HTTP ${res.status})`
+          : `Returned HTTP ${res.status}`,
     };
     siteReachCache.set(key, { at: now, data });
     return data;
   } catch {
     const data: SiteReachabilityResult = {
       reachable: false,
+      paused: false,
       checkedAt,
       reason: 'Could not reach site (offline, DNS not ready, or timed out).',
     };
