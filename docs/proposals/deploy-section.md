@@ -374,3 +374,53 @@ Also update `tests/device-flow-deploy.test.ts:303` (which asserts `'Multi-Target
 1. **Localhost:** Open `/settings` → Deploy; confirm no stuck `"Checking..."` badges; confirm unsaved post titles appear; inspect Diff and Discard (confirm backup in `.trash/`); click top banner `"Save to GitHub →"` and confirm it scrolls to the visible Publish card; test `File Upload → Ctrl+G` push updates Deploy tab live.
 2. **Real GitHub Codespace:** Launch fresh Codespace → create/edit a post → click `Push to GitHub` → verify fork/align/push, Resume link, Setup Checklist links, and real Actions run status transitioning `Queued → Building → Live`.
 3. **Platform imports (optional):** Click Netlify / Vercel / Cloudflare cards from a forked repo and confirm whether Netlify/Vercel clone vs import the existing fork, and whether `bun.lock` installs cleanly on each.
+
+---
+
+## Follow-up (Post-Phase B)
+
+### Problem 1 — Wrong Repository Name After Repo Rename (`glyph.sh` → `Pomegranate`)
+
+#### Live Verification (2026-12-24)
+- `GET https://api.github.com/repos/harishkannanjs/glyph.sh` (unauthenticated, follows GitHub redirect) returned:
+  - `full_name`: **`harishkannanjs/Pomegranate`**
+  - `default_branch`: **`master`**
+  - `has_pages`: **`true`**
+  - `html_url`: **`https://github.com/harishkannanjs/Pomegranate`**
+  - `is_template`: **`false`**, `private`: **`false`**
+- Local `git remote -v` in this workspace currently reads `https://github.com/harishkannanjs/Pomegranate.git`, though older clones/forks can still point to `harishkannanjs/glyph.sh.git`.
+
+#### Where Repository Names & URLs Were Derived
+- `src/lib/codespaces-git.ts`: `UPSTREAM_REPO = 'harishkannanjs/Pomegranate'`, plus the hard-coded `UPSTREAM_REPOS` alias containing `'harishkannanjs/glyph.sh'`, `parseGitHubRemote()`, `isForkRemote()`, `buildGitHubRepoUrls()`.
+- `src/lib/deploy-status.ts`: `getUnifiedDeployStatus()` parsed `remotes.origin` directly and built `owner`, `repo`, `repoUrl`, `actionsUrl`, `workflowUrl`, `pagesSettingsUrl`, `pagesUrl`, `syncForkUrl`, `resumeUrl`, `recentCommits[].url`, and `checkLiveDeployStatus()` from that raw remote without following GitHub renames.
+- `astro.config.mjs`: `/api/enable-pages` and localhost `/api/git-push` parsed `origin` directly without canonical lookup.
+
+#### Decision & Plan
+1. **Add `resolveCanonicalGitHubRepo(owner, repo, options)`** in `src/lib/deploy-status.ts`:
+   - Calls fixed-host `GET https://api.github.com/repos/{owner}/{repo}` (unauthenticated, 5s timeout, SSRF-safe: validates input segments and re-validates returned `full_name` through `parseGitHubRemote()`).
+   - Caches on disk at gitignored `.pomegranate/repo-cache.json` with a **6-hour TTL**, keyed by the local `owner/repo`.
+   - Falls back silently to the parsed local remote on offline, timeout, rate limit (403/429), 404, invalid JSON, or non-GitHub remotes.
+   - Uses canonical `owner/repo` for **every** display label and derived URL (`repoUrl`, `actionsUrl`, `workflowUrl`, `pagesSettingsUrl`, `pagesUrl`, `syncForkUrl`, `resumeUrl`, `recentCommits[].url`, Actions polling, `/api/enable-pages`).
+2. **Non-destructive rename hint:** When canonical `full_name` differs from local remote `owner/repo`, expose `repoRenamed`, `localRemoteSlug`, `canonicalRemoteUrl`, and `renameCommand` (`git remote set-url origin <canonical-url>`). Display a small plain-language hint + **Copy command** button under `Repository:` in `CodespacesPublishPanel.astro`. Never modify git config automatically.
+3. **Remove the hard-coded `glyph.sh` alias (`UPSTREAM_REPOS`):** Once `resolveCanonicalGitHubRepo()` resolves renames dynamically for *any* repository (including forks whose upstream was renamed), hard-coding `'harishkannanjs/glyph.sh'` is redundant and leaves stale legacy branding. Passing the canonical slug into `isForkRemote()` handles all renames generically.
+
+---
+
+### Problem 2 — Duplicate "Advanced" Section (`Privacy & Advanced` vs Deploy's `Advanced` fold)
+
+#### Decision Table (One Home Per Item)
+
+| Item | Old place | New place | Reason |
+|---|---|---|---|
+| Visitor Data Explainer (`localStorage`, zero telemetry, `profile.json`) | Privacy & Advanced | **Privacy & Advanced** (stay) | Pure visitor privacy explanation. |
+| Opt-in Cookie-Free Analytics toggle | Privacy & Advanced | **Privacy & Advanced** (stay) | Visitor privacy setting. |
+| Footer Privacy Notice toggle | Privacy & Advanced | **Privacy & Advanced** (stay) | Visitor privacy notice. |
+| Where data lives (`dist/` exclusion, `.pomegranate/`, no hosted backend) | Deploy → `Advanced` fold | **Privacy & Advanced** (merged into `Visitor Data Explainer`) | Author/local data storage belongs with privacy & data handling, not buried in Deploy. |
+| **Undo last push** (`git revert HEAD`, with eligibility guard) | **Both** Deploy → `Advanced` **and** Privacy & Advanced → `Data Tools & Recovery` | **Deploy → `More publishing tools` fold** (single home; searchable) | Undoes a pushed commit — a publishing action; eliminates the duplicate button. |
+| **Export Site Archive (ZIP)** | **Both** Deploy → `Advanced` **and** Privacy & Advanced → `Data Tools & Recovery` | **Privacy & Advanced → `Data & Config Tools`** (single home; searchable) | Full-site backup/archive is a data tool, not hosting/deploy. |
+| **Sync fork on GitHub ↗** | Deploy → `Advanced` fold | **Deploy → `More publishing tools` fold** (stay; searchable) | Fork syncing belongs with publishing. |
+| **Custom domain help** (`CNAME` · DNS) | Deploy → `Advanced` fold | **Deploy → `More publishing tools` fold** (stay; searchable) | Domain/DNS configuration belongs with hosting/deploy. |
+| BYOK API Integrations (Groq Whisper) | Privacy & Advanced | **Privacy & Advanced** (stay) | Audio transcription key, unrelated to Deploy. |
+| Raw Configuration (`profile.json`) | Privacy & Advanced | **Privacy & Advanced** (stay) | Raw JSON editor, unrelated to Deploy. |
+| Deploy fold title | `"Advanced"` | **`"More publishing tools"`** | Removes duplicate `"Advanced"` heading across tabs. |
+

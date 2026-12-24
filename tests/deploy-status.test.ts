@@ -16,6 +16,7 @@ import {
   getUnifiedDeployStatus,
   isPlaceholderUrl,
   isSafePublicHttpUrl,
+  resolveCanonicalGitHubRepo,
   resolveLiveSiteUrl,
   resolveRootHostSiteUrl,
   resolveSafeRepoFile,
@@ -81,11 +82,149 @@ afterEach(() => {
 });
 
 describe('deploy-status helpers', () => {
-  it('treats both harishkannanjs/Pomegranate and harishkannanjs/glyph.sh as upstream', () => {
+  it('isForkRemote compares strictly against canonical upstream (no hard-coded glyph.sh alias)', () => {
     expect(isForkRemote('https://github.com/harishkannanjs/Pomegranate.git')).toBe(false);
-    expect(isForkRemote('https://github.com/harishkannanjs/glyph.sh.git')).toBe(false);
-    expect(isForkRemote('https://github.com/alice/glyph.sh.git')).toBe(true);
+    expect(isForkRemote('https://github.com/harishkannanjs/glyph.sh.git')).toBe(true);
     expect(isForkRemote('https://github.com/alice/Pomegranate.git')).toBe(true);
+    expect(
+      isForkRemote(
+        'https://github.com/alice/Pomegranate.git',
+        'https://github.com/alice/Pomegranate.git'
+      )
+    ).toBe(false);
+  });
+
+  it('resolveCanonicalGitHubRepo handles renamed repos, caching, rate limits, offline, and invalid responses', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pm-repo-cache-'));
+    tempDirs.push(dir);
+
+    let calls = 0;
+    const renamedFetch = async () => {
+      calls++;
+      return new Response(
+        JSON.stringify({
+          full_name: 'harishkannanjs/Pomegranate',
+          default_branch: 'master',
+          has_pages: true,
+        }),
+        { status: 200 }
+      );
+    };
+
+    const first = await resolveCanonicalGitHubRepo('harishkannanjs', 'glyph.sh', {
+      cwd: dir,
+      fetchFn: renamedFetch as any,
+      now: 1000,
+    });
+    expect(first.fullName).toBe('harishkannanjs/Pomegranate');
+    expect(first.owner).toBe('harishkannanjs');
+    expect(first.repo).toBe('Pomegranate');
+    expect(first.renamed).toBe(true);
+    expect(first.canonicalRemoteUrl).toBe('https://github.com/harishkannanjs/Pomegranate.git');
+    expect(first.defaultBranch).toBe('master');
+    expect(first.hasPages).toBe(true);
+    expect(first.fromCache).toBe(false);
+    expect(calls).toBe(1);
+
+    // Second call within 6h uses disk cache
+    const cached = await resolveCanonicalGitHubRepo('harishkannanjs', 'glyph.sh', {
+      cwd: dir,
+      fetchFn: renamedFetch as any,
+      now: 2000,
+    });
+    expect(cached.fromCache).toBe(true);
+    expect(cached.renamed).toBe(true);
+    expect(calls).toBe(1);
+
+    // Rate limit (403) falls back silently to local remote
+    const limited = await resolveCanonicalGitHubRepo('alice', 'old-name', {
+      cwd: dir,
+      fetchFn: (async () => new Response('rate limit', { status: 403 })) as any,
+      forceRefresh: true,
+    });
+    expect(limited.fullName).toBe('alice/old-name');
+    expect(limited.renamed).toBe(false);
+
+    // Offline / network throw falls back silently
+    const offline = await resolveCanonicalGitHubRepo('alice', 'old-name', {
+      cwd: dir,
+      fetchFn: (async () => {
+        throw new Error('ENOTFOUND');
+      }) as any,
+      forceRefresh: true,
+    });
+    expect(offline.fullName).toBe('alice/old-name');
+    expect(offline.renamed).toBe(false);
+
+    // Unsafe segment rejected before fetch
+    const unsafe = await resolveCanonicalGitHubRepo('..', 'etc', {
+      cwd: dir,
+      fetchFn: (async () => {
+        throw new Error('should not call fetch');
+      }) as any,
+    });
+    expect(unsafe.renamed).toBe(false);
+  });
+
+  it('uses canonical owner/repo for fork whose upstream was renamed and builds canonical URLs', async () => {
+    const { work, g } = makeTempRepo();
+    g('remote set-url origin https://github.com/harishkannanjs/glyph.sh.git', work);
+
+    const status = await getUnifiedDeployStatus({
+      cwd: work,
+      env: {},
+      fetchFn: (async (url: string) => {
+        if (url.includes('/harishkannanjs/glyph.sh')) {
+          return new Response(
+            JSON.stringify({
+              full_name: 'harishkannanjs/Pomegranate',
+              default_branch: 'master',
+              has_pages: true,
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response('not found', { status: 404 });
+      }) as any,
+      forceRefreshRepo: true,
+    });
+
+    expect(status.owner).toBe('harishkannanjs');
+    expect(status.repo).toBe('Pomegranate');
+    expect(status.isFork).toBe(false);
+    expect(status.repoRenamed).toBe(true);
+    expect(status.localRemoteSlug).toBe('harishkannanjs/glyph.sh');
+    expect(status.renameCommand).toBe(
+      'git remote set-url origin https://github.com/harishkannanjs/Pomegranate.git'
+    );
+    expect(status.pagesUrl).toBe('https://harishkannanjs.github.io/Pomegranate/');
+    expect(status.repoUrl).toBe('https://github.com/harishkannanjs/Pomegranate');
+    expect(status.workflowUrl).toBe(
+      'https://github.com/harishkannanjs/Pomegranate/actions/workflows/deploy.yml'
+    );
+
+    // Fork whose upstream was renamed
+    g('remote set-url origin https://github.com/alice/my-blog.git', work);
+    g('remote add upstream https://github.com/harishkannanjs/glyph.sh.git', work);
+    const forkStatus = await getUnifiedDeployStatus({
+      cwd: work,
+      env: {},
+      fetchFn: (async (url: string) => {
+        if (url.includes('/alice/my-blog')) {
+          return new Response(JSON.stringify({ full_name: 'alice/my-blog' }), { status: 200 });
+        }
+        if (url.includes('/harishkannanjs/glyph.sh')) {
+          return new Response(JSON.stringify({ full_name: 'harishkannanjs/Pomegranate' }), {
+            status: 200,
+          });
+        }
+        return new Response('not found', { status: 404 });
+      }) as any,
+      forceRefreshRepo: true,
+    });
+    expect(forkStatus.isFork).toBe(true);
+    expect(forkStatus.upstreamRenamed).toBe(true);
+    expect(forkStatus.upstream).toBe('harishkannanjs/Pomegranate');
   });
 
   it('detects placeholder client ID and blocks default Device Flow start cleanly', async () => {

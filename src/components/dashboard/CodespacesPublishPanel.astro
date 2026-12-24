@@ -60,6 +60,20 @@ import Button from '@/components/chrome/Button.astro';
                 —
               </span>
             </div>
+            <!-- Non-destructive hint when local git remote points to an old renamed repository -->
+            <div
+              id="deploy-rename-hint"
+              class="hidden mt-1.5 p-2 bg-read-bg-base border border-read-accent/40 rounded-[2px] text-[10px] text-read-text-secondary flex flex-wrap items-center justify-between gap-2"
+            >
+              <span id="deploy-rename-hint-text"></span>
+              <button
+                type="button"
+                id="deploy-copy-rename-cmd-btn"
+                class="px-2 py-0.5 border border-read-accent text-read-accent rounded-[2px] hover:bg-read-accent/10 cursor-pointer shrink-0"
+              >
+                Copy command
+              </button>
+            </div>
           </div>
           <Button variant="primary" id="cs-push-btn" class="shrink-0">
             <span id="cs-push-btn-label">Push to GitHub</span>
@@ -487,6 +501,10 @@ import Button from '@/components/chrome/Button.astro';
     isFork?: boolean;
     owner?: string | null;
     repo?: string | null;
+    repoRenamed?: boolean;
+    localRemoteSlug?: string | null;
+    canonicalRemoteUrl?: string | null;
+    renameCommand?: string | null;
     branch?: string;
     remote?: string;
     repoUrl?: string | null;
@@ -906,6 +924,17 @@ import Button from '@/components/chrome/Button.astro';
         branchPill.textContent = st.branch ? `branch: ${st.branch}` : '—';
       }
 
+      const renameHint = document.getElementById('deploy-rename-hint');
+      const renameHintText = document.getElementById('deploy-rename-hint-text');
+      if (renameHint && renameHintText) {
+        if (st.repoRenamed && st.renameCommand) {
+          renameHintText.textContent = `Your remote uses an old repository name (${st.localRemoteSlug}). Update it with: ${st.renameCommand}`;
+          renameHint.classList.remove('hidden');
+        } else {
+          renameHint.classList.add('hidden');
+        }
+      }
+
       // Update commit message placeholder based on environment
       if (commitInput) {
         commitInput.placeholder = st.isCodespaces
@@ -1222,6 +1251,19 @@ import Button from '@/components/chrome/Button.astro';
       try {
         await fetch('/api/acknowledge-public', { method: 'POST' });
         window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+      } catch {}
+    });
+
+    const copyRenameBtn = document.getElementById('deploy-copy-rename-cmd-btn');
+    copyRenameBtn?.addEventListener('click', async () => {
+      if (!csState.renameCommand) return;
+      try {
+        await navigator.clipboard.writeText(csState.renameCommand);
+        const orig = copyRenameBtn.textContent;
+        copyRenameBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          copyRenameBtn.textContent = orig || 'Copy command';
+        }, 1500);
       } catch {}
     });
 

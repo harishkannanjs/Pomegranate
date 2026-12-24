@@ -7,7 +7,6 @@ const execAsync = promisify(execCb);
 const execFileAsync = promisify(execFileCb);
 
 export const UPSTREAM_REPO = 'harishkannanjs/Pomegranate';
-export const UPSTREAM_REPOS = ['harishkannanjs/Pomegranate', 'harishkannanjs/glyph.sh'] as const;
 export const FALLBACK_RESUME_URL = 'https://github.com/codespaces';
 export const DEFAULT_CONNECT_MESSAGE = 'Connect to GitHub from Pomegranate';
 
@@ -213,17 +212,11 @@ export function isForkRemote(
 
   const originSlug = `${origin.owner}/${origin.repo}`.toLowerCase();
   const upstream = upstreamUrl ? parseGitHubRemote(upstreamUrl) : null;
+  const compareSlug = upstream
+    ? `${upstream.owner}/${upstream.repo}`.toLowerCase()
+    : (defaultUpstreamSlug || UPSTREAM_REPO).toLowerCase();
 
-  if (upstream) {
-    const upstreamSlug = `${upstream.owner}/${upstream.repo}`.toLowerCase();
-    if (originSlug === upstreamSlug) return false;
-  }
-
-  if (defaultUpstreamSlug && defaultUpstreamSlug !== UPSTREAM_REPO) {
-    return originSlug !== defaultUpstreamSlug.toLowerCase();
-  }
-
-  return !UPSTREAM_REPOS.some((slug) => slug.toLowerCase() === originSlug);
+  return originSlug !== compareSlug;
 }
 
 /**

@@ -43,6 +43,7 @@ import {
   getGitDiffForFile,
   getRevertEligibility,
   getUnifiedDeployStatus,
+  resolveCanonicalGitHubRepo,
   resolveRootHostSiteUrl,
 } from './src/lib/deploy-status.ts';
 import {
@@ -2049,11 +2050,11 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
               let owner = payload.owner || '';
               let repo = payload.repo || '';
               if ((!owner || !repo) && remote) {
-                const clean = remote.replace(/\.git$/i, '').replace(/\/+$/, '');
-                const parts = clean.split(/[\/:]/);
-                if (parts.length >= 2) {
-                  repo = parts[parts.length - 1];
-                  owner = parts[parts.length - 2];
+                const parsed = parseGitHubRemote(remote);
+                if (parsed) {
+                  const canonical = await resolveCanonicalGitHubRepo(parsed.owner, parsed.repo, { cwd });
+                  owner = canonical.owner;
+                  repo = canonical.repo;
                 }
               }
               if (!owner || !repo) {
@@ -2086,7 +2087,8 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
                   );
                   return;
                 }
-                const urls = buildGitHubRepoUrls(parsedOrigin.owner, parsedOrigin.repo);
+                const canonical = await resolveCanonicalGitHubRepo(parsedOrigin.owner, parsedOrigin.repo, { cwd });
+                const urls = buildGitHubRepoUrls(canonical.owner, canonical.repo);
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(
                   JSON.stringify({
@@ -2094,8 +2096,8 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
                     manual: true,
                     url: urls.pagesSettingsUrl,
                     pagesUrl: urls.pagesUrl,
-                    owner: parsedOrigin.owner,
-                    repo: parsedOrigin.repo,
+                    owner: canonical.owner,
+                    repo: canonical.repo,
                   })
                 );
                 return;

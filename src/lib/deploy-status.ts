@@ -37,6 +37,19 @@ export const WARN_FILE_BYTES = 50 * 1024 * 1024; // 50 MB GitHub warning thresho
 export const BLOCK_FILE_BYTES = 100 * 1024 * 1024; // 100 MB GitHub hard limit
 export const MAX_DIFF_LINES = 300;
 export const STATUS_CACHE_TTL_MS = 60 * 1000;
+export const REPO_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+export interface CanonicalGitHubRepo {
+  owner: string;
+  repo: string;
+  fullName: string;
+  localFullName: string;
+  renamed: boolean;
+  canonicalRemoteUrl: string;
+  defaultBranch?: string;
+  hasPages?: boolean;
+  fromCache?: boolean;
+}
 
 export type ChangeCategory = 'post' | 'settings' | 'asset' | 'other';
 export type ChangeStatus = 'new' | 'edited' | 'deleted' | 'renamed';
@@ -101,6 +114,11 @@ export interface UnifiedDeployStatus {
   owner: string | null;
   repo: string | null;
   repoName: string | null;
+  repoRenamed: boolean;
+  localRemoteSlug: string | null;
+  canonicalRemoteUrl: string | null;
+  renameCommand: string | null;
+  upstreamRenamed: boolean;
   branch: string;
   branches: string[];
   remote: string;
@@ -584,11 +602,157 @@ export async function getRevertEligibility(
   };
 }
 
+export function getRepoCachePath(cwd: string = process.cwd()): string {
+  return path.resolve(cwd, '.pomegranate', 'repo-cache.json');
+}
+
+interface RepoCacheEntry {
+  checkedAt: number;
+  owner: string;
+  repo: string;
+  defaultBranch?: string;
+  hasPages?: boolean;
+}
+
+const SAFE_GH_SEG = /^[a-zA-Z0-9._-]+$/;
+
+/**
+ * Resolves a GitHub repository's canonical `owner/repo` using the public
+ * unauthenticated REST API (follows GitHub's rename redirects).
+ * - Fixed host (`https://api.github.com`) and strict segment validation (SSRF-safe).
+ * - Disk-cached at gitignored `.pomegranate/repo-cache.json` for 6 hours.
+ * - Silently falls back to the parsed local `owner/repo` on any error/offline/rate limit.
+ */
+export async function resolveCanonicalGitHubRepo(
+  owner: string,
+  repo: string,
+  options: {
+    cwd?: string;
+    fetchFn?: typeof fetch;
+    now?: number;
+    forceRefresh?: boolean;
+  } = {}
+): Promise<CanonicalGitHubRepo> {
+  const localFullName = `${owner}/${repo}`;
+  const fallback: CanonicalGitHubRepo = {
+    owner,
+    repo,
+    fullName: localFullName,
+    localFullName,
+    renamed: false,
+    canonicalRemoteUrl: `https://github.com/${owner}/${repo}.git`,
+    fromCache: false,
+  };
+
+  if (
+    !owner ||
+    !repo ||
+    owner === '.' ||
+    owner === '..' ||
+    repo === '.' ||
+    repo === '..' ||
+    !SAFE_GH_SEG.test(owner) ||
+    !SAFE_GH_SEG.test(repo)
+  ) {
+    return fallback;
+  }
+
+  const cwd = options.cwd || process.cwd();
+  const now = options.now ?? Date.now();
+  const cacheKey = localFullName.toLowerCase();
+  const cachePath = getRepoCachePath(cwd);
+
+  let cacheMap: Record<string, RepoCacheEntry> = {};
+  if (fs.existsSync(cachePath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(cachePath, 'utf-8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        cacheMap = parsed as Record<string, RepoCacheEntry>;
+      }
+    } catch {}
+  }
+
+  if (!options.forceRefresh) {
+    const hit = cacheMap[cacheKey];
+    if (hit && typeof hit.checkedAt === 'number' && now - hit.checkedAt < REPO_CACHE_TTL_MS) {
+      const fullName = `${hit.owner}/${hit.repo}`;
+      return {
+        owner: hit.owner,
+        repo: hit.repo,
+        fullName,
+        localFullName,
+        renamed: fullName.toLowerCase() !== localFullName.toLowerCase(),
+        canonicalRemoteUrl: `https://github.com/${hit.owner}/${hit.repo}.git`,
+        defaultBranch: hit.defaultBranch,
+        hasPages: hit.hasPages,
+        fromCache: true,
+      };
+    }
+  }
+
+  const fetchFn = options.fetchFn || globalThis.fetch;
+  try {
+    const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
+    const res = await fetchFn(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'Pomegranate-Dashboard/1.0',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!res.ok) {
+      return fallback;
+    }
+
+    const data = (await res.json()) as any;
+    const rawFullName = typeof data?.full_name === 'string' ? data.full_name.trim() : '';
+    const validated = rawFullName ? parseGitHubRemote(`https://github.com/${rawFullName}`) : null;
+    if (!validated) {
+      return fallback;
+    }
+
+    const entry: RepoCacheEntry = {
+      checkedAt: now,
+      owner: validated.owner,
+      repo: validated.repo,
+      defaultBranch: typeof data?.default_branch === 'string' ? data.default_branch : undefined,
+      hasPages: typeof data?.has_pages === 'boolean' ? data.has_pages : undefined,
+    };
+
+    try {
+      const dir = path.resolve(cwd, '.pomegranate');
+      fs.mkdirSync(dir, { recursive: true });
+      cacheMap[cacheKey] = entry;
+      fs.writeFileSync(cachePath, JSON.stringify(cacheMap, null, 2) + '\n', 'utf-8');
+    } catch {}
+
+    const fullName = `${validated.owner}/${validated.repo}`;
+    return {
+      owner: validated.owner,
+      repo: validated.repo,
+      fullName,
+      localFullName,
+      renamed: fullName.toLowerCase() !== localFullName.toLowerCase(),
+      canonicalRemoteUrl: `https://github.com/${validated.owner}/${validated.repo}.git`,
+      defaultBranch: entry.defaultBranch,
+      hasPages: entry.hasPages,
+      fromCache: false,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export async function getUnifiedDeployStatus(options: {
   cwd?: string;
   env?: Record<string, string | undefined>;
   codespaceHost?: string | null;
   execFn?: ExecFn;
+  fetchFn?: typeof fetch;
+  forceRefreshRepo?: boolean;
 } = {}): Promise<UnifiedDeployStatus> {
   const cwd = options.cwd || process.cwd();
   const env = options.env || process.env;
@@ -597,9 +761,30 @@ export async function getUnifiedDeployStatus(options: {
   const isCodespaces = env.CODESPACES === 'true';
   const remotes = await getGitRemotes(cwd, execFn);
   const branch = await getCurrentBranch(cwd, execFn);
-  const isFork = isForkRemote(remotes.origin, remotes.upstream, UPSTREAM_REPO);
   const parsedOrigin = remotes.origin ? parseGitHubRemote(remotes.origin) : null;
-  const urls = parsedOrigin ? buildGitHubRepoUrls(parsedOrigin.owner, parsedOrigin.repo) : null;
+  const parsedUpstream = remotes.upstream ? parseGitHubRemote(remotes.upstream) : null;
+
+  const canonicalOrigin = parsedOrigin
+    ? await resolveCanonicalGitHubRepo(parsedOrigin.owner, parsedOrigin.repo, {
+        cwd,
+        fetchFn: options.fetchFn,
+        forceRefresh: options.forceRefreshRepo,
+      })
+    : null;
+  const canonicalUpstream = parsedUpstream
+    ? await resolveCanonicalGitHubRepo(parsedUpstream.owner, parsedUpstream.repo, {
+        cwd,
+        fetchFn: options.fetchFn,
+        forceRefresh: options.forceRefreshRepo,
+      })
+    : null;
+
+  const effectiveOwner = canonicalOrigin?.owner || null;
+  const effectiveRepo = canonicalOrigin?.repo || null;
+  const effectiveOriginUrl = canonicalOrigin?.canonicalRemoteUrl || remotes.origin;
+  const effectiveUpstreamUrl = canonicalUpstream?.canonicalRemoteUrl || remotes.upstream;
+  const isFork = isForkRemote(effectiveOriginUrl, effectiveUpstreamUrl, UPSTREAM_REPO);
+  const urls = effectiveOwner && effectiveRepo ? buildGitHubRepoUrls(effectiveOwner, effectiveRepo) : null;
 
   let profileSiteUrl = '';
   let deployTargets: { vercel?: string; netlify?: string; cloudflare?: string } = {};
@@ -613,8 +798,8 @@ export async function getUnifiedDeployStatus(options: {
   } catch {}
 
   const pagesUrl = resolveLiveSiteUrl({
-    owner: parsedOrigin?.owner,
-    repo: parsedOrigin?.repo,
+    owner: effectiveOwner,
+    repo: effectiveRepo,
     profileSiteUrl,
   });
 
@@ -650,18 +835,29 @@ export async function getUnifiedDeployStatus(options: {
   const mergeActive = await isMergeInProgress(cwd);
   const revertEligibility = await getRevertEligibility(cwd, branch, changes.length, execFn);
 
+  const repoRenamed = Boolean(canonicalOrigin?.renamed);
+  const renameCommand =
+    repoRenamed && canonicalOrigin
+      ? `git remote set-url origin ${canonicalOrigin.canonicalRemoteUrl}`
+      : null;
+
   return {
     success: true,
     isCodespaces,
     codespaceHost: options.codespaceHost ?? null,
     isFork,
-    owner: parsedOrigin?.owner || null,
-    repo: parsedOrigin?.repo || null,
-    repoName: parsedOrigin?.repo || null,
+    owner: effectiveOwner,
+    repo: effectiveRepo,
+    repoName: effectiveRepo,
+    repoRenamed,
+    localRemoteSlug: canonicalOrigin?.localFullName || null,
+    canonicalRemoteUrl: canonicalOrigin?.canonicalRemoteUrl || null,
+    renameCommand,
+    upstreamRenamed: Boolean(canonicalUpstream?.renamed),
     branch,
     branches,
     remote: remotes.origin || '',
-    upstream: remotes.upstream || UPSTREAM_REPO,
+    upstream: canonicalUpstream?.fullName || remotes.upstream || UPSTREAM_REPO,
     repoUrl: urls?.repoUrl || null,
     actionsUrl: urls?.actionsUrl || null,
     workflowUrl: urls ? `${urls.repoUrl}/actions/workflows/deploy.yml` : null,
