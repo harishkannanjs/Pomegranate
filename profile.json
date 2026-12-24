@@ -10,7 +10,7 @@
   "siteUrl": "https://username.github.io/Pomegranate",
   "githubUrl": "https://github.com/harishkannanjs",
   "twitterUrl": "https://x.com/harishkannanjs",
-  "instagramUrl": "https://instagram.com/harishkannanjs",
+  "instagramUrl": "https://instagram.com/harishkannanjs/",
   "facebookUrl": "https://facebook.com/harishkannanjs",
   "linkedinUrl": "https://linkedin.com/in/harishkannanjs",
   "youtubeUrl": "https://youtube.com/@harishkannanjs",
@@ -48,5 +48,50 @@
     "analytics": true,
     "footerNote": true
   },
-  "deployTargets": {}
+  "deployTargets": {
+    "vercel": "",
+    "netlify": "",
+    "cloudflare": ""
+  },
+  "home": {
+    "social": {
+      "github": {
+        "value": "https://github.com/harishkannanjs"
+      },
+      "twitter": {
+        "value": "https://x.com/harishkannanjs"
+      },
+      "instagram": {
+        "value": "https://instagram.com/harishkannanjs/"
+      },
+      "facebook": {
+        "value": "https://facebook.com/harishkannanjs"
+      },
+      "linkedin": {
+        "value": "https://linkedin.com/in/harishkannanjs"
+      },
+      "youtube": {
+        "value": "https://youtube.com/@harishkannanjs"
+      },
+      "email": {
+        "value": "harishkannanjs@gmail.com"
+      }
+    },
+    "sections": {
+      "standalone": {
+        "enabled": true
+      },
+      "series": {
+        "enabled": true
+      }
+    },
+    "counts": {
+      "articles": {
+        "enabled": true
+      },
+      "series": {
+        "enabled": true
+      }
+    }
+  }
 }
