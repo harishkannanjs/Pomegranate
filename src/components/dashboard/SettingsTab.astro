@@ -1158,19 +1158,25 @@ const deployTargets = siteConfig.deployTargets || {};
     </Panel>
     </div>
 
-    <!-- Advanced Fold (collapsed by default) -->
+    <!-- More publishing tools (collapsed by default; distinct from Privacy & Advanced tab) -->
     <details
-      id="deploy-advanced-details"
+      id="deploy-more-tools-details"
       class="bg-read-bg-surface border border-read-border rounded-xl p-4 text-xs font-mono"
     >
       <summary class="cursor-pointer font-bold text-read-text-primary select-none flex flex-wrap items-center justify-between gap-2">
-        <span>Advanced</span>
-        <span class="text-[10px] font-normal text-read-text-tertiary">sync fork · undo last push · backup ZIP · custom domain · security notes</span>
+        <span>More publishing tools</span>
+        <span class="text-[10px] font-normal text-read-text-tertiary">undo last push · sync fork · custom domain</span>
       </summary>
       <div class="pt-4 mt-3 border-t border-read-border space-y-4 text-[11px]">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <!-- Undo last push (safe revert commit) -->
-          <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2">
+          <!-- Undo last push (safe revert commit — single home) -->
+          <div
+            data-setting-item="advanced-git-revert"
+            data-setting-category="deploy"
+            data-search-title="Undo last push (Git Revert)"
+            data-search-keywords="undo last push change git revert rollback commit history recovery"
+            class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2"
+          >
             <div class="font-bold text-read-text-primary">Undo last push <span class="text-[10px] font-normal text-read-text-tertiary">git revert HEAD</span></div>
             <p id="deploy-revert-reason" class="text-read-text-secondary leading-relaxed">
               Checking if the latest commit can be reverted safely...
@@ -1180,42 +1186,43 @@ const deployTargets = siteConfig.deployTargets || {};
             </Button>
           </div>
 
-          <!-- Backup ZIP & Sync fork -->
-          <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2">
-            <div class="font-bold text-read-text-primary">Backup &amp; fork sync</div>
+          <!-- Sync fork shortcut -->
+          <div
+            data-setting-item="deploy-sync-fork"
+            data-setting-category="deploy"
+            data-search-title="Sync fork on GitHub"
+            data-search-keywords="sync fork upstream updates github"
+            class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2"
+          >
+            <div class="font-bold text-read-text-primary">Sync fork <span class="text-[10px] font-normal text-read-text-tertiary">upstream updates</span></div>
             <p class="text-read-text-secondary leading-relaxed">
-              Download your writing and config as a ZIP, or open GitHub to sync your fork with upstream updates.
+              Open your GitHub repository to pull upstream Pomegranate updates into your fork.
             </p>
-            <div class="flex flex-wrap items-center gap-2">
-              <Button variant="secondary" data-action="export-site-zip">Export ZIP</Button>
-              <a
-                id="deploy-sync-fork-link"
-                href="#"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-[11px] text-read-accent underline font-bold hover:opacity-80 hidden"
-              >
-                Sync fork on GitHub ↗
-              </a>
-            </div>
+            <a
+              id="deploy-sync-fork-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-block text-[11px] text-read-accent underline font-bold hover:opacity-80 hidden"
+            >
+              Sync fork on GitHub ↗
+            </a>
           </div>
         </div>
 
         <!-- Custom domain help -->
-        <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-1.5">
+        <div
+          data-setting-item="deploy-custom-domain"
+          data-setting-category="deploy"
+          data-search-title="Custom domain help"
+          data-search-keywords="custom domain cname dns https github pages netlify vercel cloudflare"
+          class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-1.5"
+        >
           <div class="font-bold text-read-text-primary">Custom domain help <span class="text-[10px] font-normal text-read-text-tertiary">CNAME · DNS</span></div>
           <ul class="list-disc pl-4 space-y-1 text-read-text-secondary">
             <li><strong>GitHub Pages:</strong> Settings → Pages → Custom domain, then add the DNS records GitHub shows. Also set your domain in <em>Profile / raw config</em> (<code class="text-read-accent">siteUrl</code>) so sitemap and RSS use it.</li>
             <li><strong>Netlify / Vercel / Cloudflare:</strong> Add the domain in that host&rsquo;s dashboard; platform build env vars automatically populate canonical sitemap and RSS URLs.</li>
           </ul>
-        </div>
-
-        <!-- Honest factual security notes -->
-        <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-1 text-read-text-secondary">
-          <div class="font-bold text-read-text-primary">Where data lives</div>
-          <div>• This dashboard is excluded from production builds (<code class="text-read-accent">dist/</code>).</div>
-          <div>• Local state and any optional OAuth token live in gitignored <code class="text-read-accent">.pomegranate/</code> (not committed, not encrypted).</div>
-          <div>• No hosted Pomegranate server receives your writing or credentials.</div>
         </div>
       </div>
     </details>
@@ -1253,6 +1260,7 @@ const deployTargets = siteConfig.deployTargets || {};
           <li><strong>Visitor Preferences</strong> (theme mode, active font, reading position, and highlights) live exclusively in the visitor's local browser (<code class="text-read-accent">localStorage</code>).</li>
           <li><strong>Zero Tracking Telemetry:</strong> No remote logging servers, third-party analytics cookies, or behavioral trackers are loaded.</li>
           <li><strong>Author Identity:</strong> Contained entirely in <code class="text-read-accent">profile.json</code> within your repository.</li>
+          <li><strong>Author Dashboard &amp; Local State:</strong> This dashboard is excluded from production builds (<code class="text-read-accent">dist/</code>); local state and any optional OAuth token live in gitignored <code class="text-read-accent">.pomegranate/</code> (not committed, not encrypted), and no hosted Pomegranate server receives your writing or credentials.</li>
         </ul>
 
         <div class="pt-3 border-t border-read-border space-y-3">
@@ -1303,9 +1311,9 @@ const deployTargets = siteConfig.deployTargets || {};
     </div>
 
     <div data-setting-panel="advanced-tools">
-    <Panel title="Data Tools &amp; Recovery">
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-        <!-- Export Site ZIP -->
+    <Panel title="Data &amp; Config Tools">
+      <div class="grid grid-cols-1 gap-4 text-xs">
+        <!-- Export Site ZIP (single home) -->
         <div
           data-setting-item="advanced-export-zip"
           data-setting-category="system"
@@ -1316,19 +1324,6 @@ const deployTargets = siteConfig.deployTargets || {};
           <div class="font-bold text-read-text-primary">Export Site Archive</div>
           <p class="text-[11px] text-read-text-secondary">Download a compressed ZIP containing your entire blog posts, configuration, and assets.</p>
           <Button variant="secondary" data-action="export-site-zip">Export Site as ZIP</Button>
-        </div>
-
-        <!-- Undo Last Change (Git Revert) -->
-        <div
-          data-setting-item="advanced-git-revert"
-          data-setting-category="system"
-          data-search-title="Undo Last Change (Git Revert)"
-          data-search-keywords="undo last change git revert rollback commit history recovery"
-          class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2"
-        >
-          <div class="font-bold text-read-text-primary">Undo Last Change (Git Revert)</div>
-          <p class="text-[11px] text-read-text-secondary">Create a safe revert commit for the most recent repository commit.</p>
-          <Button variant="secondary" data-action="undo-last-change">Revert Last Commit</Button>
         </div>
       </div>
 

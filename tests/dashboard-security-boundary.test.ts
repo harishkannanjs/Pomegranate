@@ -99,7 +99,7 @@ describe('Security Boundary: Local-Only Dashboard Isolation', () => {
       'deploy-diff-modal',
       'deploy-discard-modal',
       'deploy-setup-checklist',
-      'deploy-advanced-details',
+      'deploy-more-tools-details',
       'gh-auth-system-git-view',
       'cs-warnings-panel',
       'cs-resume-box',

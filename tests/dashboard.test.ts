@@ -125,13 +125,18 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(result).toContain('data-privacy-key="analytics"');
     expect(result).toContain('data-privacy-key="footerNote"');
 
-    // 6. Advanced section
+    // 6. Advanced section & deduplicated single homes
     expect(result).toContain('Advanced Operations');
+    expect(result).toContain('More publishing tools');
     expect(result).toContain('Export Site as ZIP');
-    expect(result).toContain('Undo Last Change (Git Revert)');
+    expect(result).toContain('Undo last push (Git Revert)');
     expect(result).toContain('id="raw-config-editor"');
     expect(result).toContain('data-action="disconnect-github"');
     expect(result).toContain('Disconnect GitHub');
+    // Each <Button> renders 1 TUI + 1 Standard sub-template (length 2 == single control)
+    expect(result.match(/data-action="export-site-zip"/g) || []).toHaveLength(2);
+    expect(result.match(/data-action="undo-last-change"/g) || []).toHaveLength(2);
+    expect(result).not.toContain('id="deploy-advanced-details"');
   });
 
   it('exposes features and privacy configurations in siteConfig', () => {
