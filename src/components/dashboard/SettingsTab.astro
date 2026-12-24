@@ -2263,6 +2263,10 @@ const deployTargets = siteConfig.deployTargets || {};
     isAllowedGuideUrl,
     type HostingPlatformId,
   } from '@/lib/hosting-removal-guides';
+  import {
+    deriveHostTileState,
+    type HostProbeSnapshot,
+  } from '@/lib/host-state';
 
   function initSettingsTab() {
     const settingsRoot = document.querySelector('.settings-tab-container') as HTMLElement | null;
@@ -4683,6 +4687,18 @@ const deployTargets = siteConfig.deployTargets || {};
         const data = await res.json();
 
         if (data.manual && data.url) {
+          // If the user previously removed GitHub Pages tracking and re-opens setup, restore tracking cleanly
+          if (deployHiddenFlags.github) {
+            try {
+              await fetch('/api/save-settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ deployHidden: { github: null } }),
+              });
+              delete deployHiddenFlags.github;
+              renderHostTile('github');
+            } catch {}
+          }
           window.open(data.url, '_blank', 'noopener,noreferrer');
           if (timelineText) timelineText.textContent = 'Opened GitHub Pages settings in a new tab — set Source to GitHub Actions.';
           if (timelineIcon) timelineIcon.className = 'text-read-accent font-bold';
@@ -4691,9 +4707,12 @@ const deployTargets = siteConfig.deployTargets || {};
         }
 
         if (data.needsAuth || res.status === 401) {
-          if (timelineText) timelineText.textContent = 'Sign in with GitHub or open Settings → Pages on GitHub manually.';
-          if (timelineIcon) timelineIcon.className = 'text-read-text-tertiary font-bold';
-          notify('Open GitHub Settings → Pages to set Source to GitHub Actions.', true);
+          if (currentPagesSettingsUrl) {
+            window.open(currentPagesSettingsUrl, '_blank', 'noopener,noreferrer');
+          }
+          if (timelineText) timelineText.textContent = 'Opened GitHub Pages settings — set Source to GitHub Actions.';
+          if (timelineIcon) timelineIcon.className = 'text-read-accent font-bold';
+          notify('Opened GitHub Settings → Pages ↗');
           return;
         }
 
@@ -4741,13 +4760,16 @@ const deployTargets = siteConfig.deployTargets || {};
     const ALL_HOSTS: readonly HostKey[] = ['github', 'netlify', 'vercel', 'cloudflare'];
     let deployPausedFlags: Partial<Record<HostKey, boolean>> = {};
     let deployPausedNotesMap: Partial<Record<HostKey, string>> = {};
+    let deployHiddenFlags: { github?: boolean } = {};
     let currentRepoOwner = '';
     let currentRepoName = '';
     let currentBranch = '';
     let currentDefaultBranch = '';
     let currentGhLiveState = '';
+    let currentGhLiveSummary = '';
+    let currentGhHasPages: boolean | null = null;
     let currentPagesUrl = '';
-    const liveSiteProbeState: Partial<Record<HostKey, { reachable: boolean; paused: boolean; status?: number }>> = {};
+    const liveSiteProbeState: Partial<Record<HostKey, HostProbeSnapshot>> = {};
     const pendingPollTimers = new Map<HostKey, ReturnType<typeof setTimeout>>();
 
     function getHostLiveUrl(host: HostKey): string {
@@ -4759,12 +4781,19 @@ const deployTargets = siteConfig.deployTargets || {};
       return deployPausedFlags[host] === true;
     }
 
+    function computeHostState(host: HostKey) {
+      return deriveHostTileState({
+        host,
+        liveUrl: getHostLiveUrl(host),
+        hidden: host === 'github' ? Boolean(deployHiddenFlags.github) : false,
+        pauseFlag: isHostPauseFlagOn(host),
+        ghWorkflowState: host === 'github' ? currentGhLiveState : '',
+        probe: liveSiteProbeState[host] || null,
+      });
+    }
+
     function isHostPendingTransition(host: HostKey): boolean {
-      const flag = isHostPauseFlagOn(host);
-      const probe = liveSiteProbeState[host];
-      if (!getHostLiveUrl(host)) return false;
-      if (flag) return !(probe && probe.paused);
-      return Boolean(probe && probe.paused);
+      return computeHostState(host).pending;
     }
 
     function setHostBadge(
@@ -4824,11 +4853,96 @@ const deployTargets = siteConfig.deployTargets || {};
       }
     }
 
-    function syncHostPauseVisual(host: HostKey, mismatchHint?: string) {
+    function renderGitHubTimelineAndChecklist() {
+      const timelineText = document.getElementById('gh-pages-timeline-text');
+      const timelineIcon = document.getElementById('gh-pages-timeline-icon');
+      const checklistEl = document.getElementById('deploy-setup-checklist');
+      const st = computeHostState('github');
+      const probe = liveSiteProbeState.github;
+
+      if (timelineText && timelineIcon) {
+        if (deployHiddenFlags.github) {
+          timelineText.textContent = 'GitHub Pages tracking removed in Pomegranate.';
+          timelineIcon.className = 'text-read-text-tertiary font-bold';
+        } else if (st.isOffline404) {
+          const wfNote = currentGhLiveSummary ? ` (${currentGhLiveSummary})` : '';
+          timelineText.textContent = `Live site is offline / unpublished (HTTP ${probe?.status}).${wfNote}`;
+          timelineIcon.className = 'text-chrome-danger font-bold';
+        } else if (probe?.paused) {
+          timelineText.textContent = 'Live site is serving the paused maintenance page.';
+          timelineIcon.className = 'text-read-accent font-bold';
+        } else if (probe?.reachable) {
+          timelineText.textContent = currentGhLiveSummary || 'Live site is online.';
+          timelineIcon.className = 'text-chrome-success font-bold';
+        } else if (currentGhLiveSummary) {
+          timelineText.textContent = currentGhLiveSummary;
+          timelineIcon.className =
+            currentGhLiveState === 'failed'
+              ? 'text-chrome-danger font-bold'
+              : currentGhLiveState === 'building' || currentGhLiveState === 'queued'
+                ? 'text-read-accent font-bold'
+                : 'text-read-text-tertiary font-bold';
+        }
+      }
+
+      if (checklistEl) {
+        checklistEl.replaceChildren();
+        const items: Array<{ ok: boolean; label: string }> = [
+          {
+            ok: Boolean(currentRepoOwner && currentRepoName),
+            label:
+              currentRepoOwner && currentRepoName
+                ? `Connected to ${currentRepoOwner}/${currentRepoName}`
+                : 'Connect your GitHub repository',
+          },
+          {
+            ok:
+              currentGhLiveState === 'live' ||
+              currentGhLiveState === 'building' ||
+              currentGhLiveState === 'queued' ||
+              currentGhLiveState === 'failed',
+            label:
+              currentGhLiveState === 'not_run'
+                ? 'Enable Actions on your fork (no runs detected yet)'
+                : currentGhLiveState === 'unavailable'
+                  ? 'Workflow status unavailable right now'
+                  : 'GitHub Actions workflow detected',
+          },
+          {
+            ok: Boolean(probe?.reachable && !probe?.paused && !deployHiddenFlags.github),
+            label: deployHiddenFlags.github
+              ? 'Tracking removed in Pomegranate'
+              : st.isOffline404
+                ? currentGhHasPages === true
+                  ? `Site is offline (HTTP ${probe?.status}) — Source may still be GitHub Actions`
+                  : `Site is offline / unpublished (HTTP ${probe?.status})`
+                : probe?.paused
+                  ? 'Site is serving paused maintenance page'
+                  : probe?.reachable
+                    ? 'Live site is online (HTTP 200)'
+                    : currentGhLiveState === 'failed'
+                      ? 'Latest deploy failed — check Actions run log'
+                      : 'Waiting to confirm live site reachability',
+          },
+        ];
+        items.forEach((item) => {
+          const li = document.createElement('li');
+          li.className = 'flex items-center gap-2';
+          const icon = document.createElement('span');
+          icon.className = item.ok ? 'text-chrome-success font-bold' : 'text-read-text-tertiary font-bold';
+          icon.textContent = item.ok ? '[✓]' : '[ ]';
+          const text = document.createElement('span');
+          text.textContent = item.label;
+          li.appendChild(icon);
+          li.appendChild(text);
+          checklistEl.appendChild(li);
+        });
+      }
+    }
+
+    function renderHostTile(host: HostKey, mismatchHint?: string) {
+      const state = computeHostState(host);
       const flag = isHostPauseFlagOn(host);
-      const probe = liveSiteProbeState[host];
-      const livePaused = Boolean(probe?.paused);
-      const pending = isHostPendingTransition(host);
       const tile = document.querySelector(`[data-host-tile="${host}"]`);
       const box = document.querySelector(`[data-host-status-box="${host}"]`);
       const noteEl = document.querySelector(`[data-host-pause-note="${host}"]`);
@@ -4837,38 +4951,31 @@ const deployTargets = siteConfig.deployTargets || {};
       const hintLink = document.querySelector(`[data-host-mismatch-link="${host}"]`) as HTMLAnchorElement | null;
       const cb = document.getElementById(`pause-host-${host}`) as HTMLInputElement | null;
 
-      if (cb) cb.checked = flag;
-      tile?.classList.toggle('opacity-80', flag && livePaused);
-
-      let statusMsg = '';
-      if (flag && livePaused) {
-        setHostBadge(host, 'paused', 'Paused');
-        statusMsg = 'Live site is serving the paused maintenance page. Turn off and push to resume.';
-      } else if (flag && !livePaused) {
-        setHostBadge(host, 'pending', 'Pause pending');
-        statusMsg = 'Pause saved to profile.json — click Push to apply. CDN cache can take a few minutes.';
-      } else if (!flag && livePaused) {
-        setHostBadge(host, 'pending', 'Resume pending');
-        statusMsg = 'Resume saved to profile.json — click Push to apply. CDN cache can take a few minutes.';
+      setHostBadge(host, state.tone, state.label);
+      if (cb) {
+        cb.checked = flag;
+        cb.disabled = !state.canPause;
+        cb.title = state.pauseDisabledReason || '';
       }
+      tile?.classList.toggle('opacity-80', state.dimTile);
 
       const branchMismatch =
-        pending &&
+        state.pending &&
         currentBranch &&
         currentDefaultBranch &&
         currentBranch !== currentDefaultBranch
           ? `You are on branch "${currentBranch}"; ${HOST_LABELS[host]} deploys from "${currentDefaultBranch}". Changes apply after this reaches "${currentDefaultBranch}".`
           : '';
       const ghActionsOff =
-        host === 'github' && pending && currentGhLiveState === 'not_run'
+        host === 'github' && state.pending && currentGhLiveState === 'not_run'
           ? 'GitHub Actions has not run on this fork yet. Enable Actions on your fork so Pause/Resume can deploy.'
           : '';
       const combinedHint = mismatchHint || branchMismatch || ghActionsOff;
 
-      const showBox = Boolean(statusMsg || combinedHint);
+      const showBox = Boolean(state.statusMsg || combinedHint);
       box?.classList.toggle('hidden', !showBox);
-      if (noteEl) noteEl.textContent = statusMsg;
-      pushBtn?.classList.toggle('hidden', !pending);
+      if (noteEl) noteEl.textContent = state.statusMsg;
+      pushBtn?.classList.toggle('hidden', !state.showPushApply);
 
       if (hintEl) {
         hintEl.textContent = combinedHint;
@@ -4886,6 +4993,14 @@ const deployTargets = siteConfig.deployTargets || {};
           hintLink.classList.add('hidden');
         }
       }
+
+      if (host === 'github') {
+        renderGitHubTimelineAndChecklist();
+      }
+    }
+
+    function syncHostPauseVisual(host: HostKey, mismatchHint?: string) {
+      renderHostTile(host, mismatchHint);
     }
 
     function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -5035,8 +5150,11 @@ const deployTargets = siteConfig.deployTargets || {};
             reachable: Boolean(d.reachable),
             paused: Boolean(d.paused),
             status: d.status,
+            reason: d.reason,
+            cacheAgeSeconds: d.cacheAgeSeconds,
+            cacheStatus: d.cacheStatus,
           };
-          syncHostPauseVisual(host);
+          renderHostTile(host);
           if (!isHostPendingTransition(host)) {
             stopPendingPoll(host);
             notify(`${HOST_LABELS[host]} updated: ${d.paused ? 'Paused' : 'Live'}.`);
@@ -5077,21 +5195,23 @@ const deployTargets = siteConfig.deployTargets || {};
     async function probeExternalHostBadge(host: 'netlify' | 'vercel' | 'cloudflare', url: string) {
       if (!url) {
         delete liveSiteProbeState[host];
-        setHostBadge(host, 'not-setup', 'Not setup');
-        syncHostPauseVisual(host);
+        renderHostTile(host);
         return;
       }
       try {
         const parsed = new URL(url);
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-          setHostBadge(host, 'not-setup', 'Not setup');
+          delete liveSiteProbeState[host];
+          renderHostTile(host);
           return;
         }
       } catch {
-        setHostBadge(host, 'not-setup', 'Not setup');
+        delete liveSiteProbeState[host];
+        renderHostTile(host);
         return;
       }
-      setHostBadge(host, 'neutral', 'Checking...');
+      delete liveSiteProbeState[host];
+      renderHostTile(host);
       try {
         const r = await fetch(`/api/check-site?url=${encodeURIComponent(url)}`);
         const d = await r.json();
@@ -5099,18 +5219,18 @@ const deployTargets = siteConfig.deployTargets || {};
           reachable: Boolean(d.reachable),
           paused: Boolean(d.paused),
           status: d.status,
+          reason: d.reason,
+          cacheAgeSeconds: d.cacheAgeSeconds,
+          cacheStatus: d.cacheStatus,
         };
-        if (d.paused) {
-          setHostBadge(host, 'paused', 'Paused');
-        } else if (d.reachable) {
-          setHostBadge(host, 'live', 'Live');
-        } else {
-          setHostBadge(host, 'not-setup', 'Unreachable');
-        }
-        syncHostPauseVisual(host);
+        renderHostTile(host);
       } catch {
-        setHostBadge(host, 'neutral', 'URL saved');
-        syncHostPauseVisual(host);
+        liveSiteProbeState[host] = {
+          reachable: false,
+          paused: false,
+          reason: 'Could not check URL right now.',
+        };
+        renderHostTile(host);
       }
     }
 
@@ -5294,14 +5414,35 @@ const deployTargets = siteConfig.deployTargets || {};
       try {
         const r = await fetch(`/api/check-site?url=${encodeURIComponent(url)}&refresh=true`);
         const d = await r.json();
+        liveSiteProbeState[host] = {
+          reachable: Boolean(d.reachable),
+          paused: Boolean(d.paused),
+          status: d.status,
+          reason: d.reason,
+          cacheAgeSeconds: d.cacheAgeSeconds,
+          cacheStatus: d.cacheStatus,
+        };
+        renderHostTile(host);
+        const cacheParts: string[] = [];
+        if (typeof d.cacheAgeSeconds === 'number' && d.cacheAgeSeconds > 0) {
+          cacheParts.push(`age ~${d.cacheAgeSeconds}s`);
+        }
+        if (d.cacheStatus) {
+          cacheParts.push(d.cacheStatus);
+        }
+        const cacheNote = cacheParts.length > 0 ? ` [${cacheParts.join(', ')}]` : '';
         if (d.paused) {
-          removeCheckResult.textContent = 'Paused page is still being served — the project still exists on the host.';
+          removeCheckResult.textContent = `Paused page is still being served${cacheNote} — the project still exists on the host.`;
           removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-accent/60 rounded-[2px] text-read-accent';
         } else if (d.reachable) {
-          removeCheckResult.textContent = `Still online (HTTP ${d.status}). It may be cached — wait a few minutes and check again.`;
+          removeCheckResult.textContent = `Still online (HTTP ${d.status})${cacheNote}. CDN cache can keep serving the site for a few minutes after deletion or unpublishing — wait briefly and check again.`;
           removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-accent/60 rounded-[2px] text-read-accent';
         } else if (d.status === 404 || d.status === 410 || !d.status) {
-          removeCheckResult.textContent = `Looks gone (${d.reason || 'unreachable / 404'}).`;
+          const pagesNote =
+            host === 'github' && currentGhHasPages === true
+              ? ' Note: GitHub Pages Source may still be set to GitHub Actions — future pushes can republish unless you change Source to None or disable the deploy workflow.'
+              : '';
+          removeCheckResult.textContent = `Looks gone (${d.reason || 'unreachable / 404'}).${pagesNote}`;
           removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-chrome-success/60 rounded-[2px] text-chrome-success';
         } else {
           removeCheckResult.textContent = `Cannot tell right now (${d.reason || `HTTP ${d.status}`}).`;
@@ -5335,12 +5476,11 @@ const deployTargets = siteConfig.deployTargets || {};
         deployPaused: { [host]: null },
         deployPausedNotes: { [host]: null },
       };
-      if (host !== 'github') {
-        payload.deployTargets = {
-          vercel: (document.getElementById('target-url-vercel') as HTMLInputElement | null)?.value.trim() || '',
-          netlify: (document.getElementById('target-url-netlify') as HTMLInputElement | null)?.value.trim() || '',
-          cloudflare: (document.getElementById('target-url-cloudflare') as HTMLInputElement | null)?.value.trim() || '',
-        };
+      if (host === 'github') {
+        payload.deployHidden = { github: true };
+      } else {
+        // Send ONLY the removed host's URL so unsaved edits on other hosts are never leaked
+        payload.deployTargets = { [host]: '' };
       }
 
       try {
@@ -5358,13 +5498,21 @@ const deployTargets = siteConfig.deployTargets || {};
         delete deployPausedFlags[host];
         delete deployPausedNotesMap[host];
         delete liveSiteProbeState[host];
-        if (host !== 'github') {
+        if (host === 'github') {
+          deployHiddenFlags.github = true;
+        } else {
           updateLiveUrlDisplay(host, '');
           syncHostStepProgress(host);
+          // Update ONLY this single host field in baselineSettingsState so unrelated dirty edits stay intact
+          try {
+            const parsedBase = JSON.parse(baselineSettingsState);
+            if (parsedBase?.deployTargets && typeof parsedBase.deployTargets === 'object') {
+              parsedBase.deployTargets[host] = '';
+              baselineSettingsState = JSON.stringify(parsedBase);
+            }
+          } catch {}
         }
-        syncHostPauseVisual(host);
-        setHostBadge(host, 'not-setup', 'Not setup');
-        baselineSettingsState = JSON.stringify(getSettingsFormState());
+        renderHostTile(host);
         updateDockDirty();
         window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
         closeRemoveHostModal(true);
@@ -5514,11 +5662,11 @@ const deployTargets = siteConfig.deployTargets || {};
               reachable: Boolean(d.reachable),
               paused: Boolean(d.paused),
               status: d.status,
+              reason: d.reason,
+              cacheAgeSeconds: d.cacheAgeSeconds,
+              cacheStatus: d.cacheStatus,
             };
-            if (d.paused) setHostBadge(target, 'paused', 'Paused');
-            else if (d.reachable) setHostBadge(target, 'live', 'Live');
-            else setHostBadge(target, 'not-setup', 'Unreachable');
-            syncHostPauseVisual(target);
+            renderHostTile(target);
           }
           if (d.paused) {
             resultEl.textContent = `Serving paused page (HTTP ${d.status})`;
@@ -5543,9 +5691,7 @@ const deployTargets = siteConfig.deployTargets || {};
 
     async function checkDeployStatus() {
       const timelineText = document.getElementById('gh-pages-timeline-text');
-      const timelineIcon = document.getElementById('gh-pages-timeline-icon');
       const statusBadge = document.getElementById('gh-pages-status-badge');
-      const checklistEl = document.getElementById('deploy-setup-checklist');
       const headerBadge = document.getElementById('github-auth-header-badge');
       const pagesSettingsLink = document.getElementById('deploy-pages-settings-link') as HTMLAnchorElement | null;
       const syncForkLink = document.getElementById('deploy-sync-fork-link') as HTMLAnchorElement | null;
@@ -5575,6 +5721,11 @@ const deployTargets = siteConfig.deployTargets || {};
           data.deployPausedNotes && typeof data.deployPausedNotes === 'object'
             ? { ...data.deployPausedNotes }
             : {};
+        deployHiddenFlags =
+          data.deployHidden && typeof data.deployHidden === 'object'
+            ? { github: data.deployHidden.github === true }
+            : {};
+        currentGhHasPages = typeof data.hasPages === 'boolean' ? data.hasPages : null;
 
         currentPagesUrl = data.pagesUrl || '';
         if (targetUrlEl) {
@@ -5607,33 +5758,12 @@ const deployTargets = siteConfig.deployTargets || {};
 
         const live = data.liveDeploy || {};
         currentGhLiveState = live.state || '';
-        if (timelineText && timelineIcon) {
-          timelineText.textContent = live.summary || 'Status unavailable right now.';
-          if (live.state === 'live') {
-            timelineIcon.className = 'text-chrome-success font-bold';
-          } else if (live.state === 'failed') {
-            timelineIcon.className = 'text-chrome-danger font-bold';
-          } else if (live.state === 'building' || live.state === 'queued') {
-            timelineIcon.className = 'text-read-accent font-bold';
-          } else {
-            timelineIcon.className = 'text-read-text-tertiary font-bold';
-          }
-        }
+        currentGhLiveSummary = live.summary || 'Status unavailable right now.';
         if (statusBadge) {
           statusBadge.textContent = live.commitSha ? `commit ${live.commitSha}` : (live.pagesStatus || '');
         }
-        if (live.state === 'live') {
-          setHostBadge('github', 'live', 'Live');
-        } else if (live.state === 'failed') {
-          setHostBadge('github', 'not-setup', 'Failed');
-        } else if (live.state === 'not_run') {
-          setHostBadge('github', 'not-setup', 'Not setup');
-        } else if (live.state === 'building' || live.state === 'queued') {
-          setHostBadge('github', 'neutral', live.state === 'building' ? 'Building' : 'Queued');
-        } else {
-          setHostBadge('github', 'neutral', 'Unknown');
-        }
-        if (currentPagesUrl) {
+        renderHostTile('github');
+        if (currentPagesUrl && !deployHiddenFlags.github) {
           try {
             const ghRes = await fetch(`/api/check-site?url=${encodeURIComponent(currentPagesUrl)}`);
             const ghData = await ghRes.json();
@@ -5641,58 +5771,21 @@ const deployTargets = siteConfig.deployTargets || {};
               reachable: Boolean(ghData.reachable),
               paused: Boolean(ghData.paused),
               status: ghData.status,
+              reason: ghData.reason,
+              cacheAgeSeconds: ghData.cacheAgeSeconds,
+              cacheStatus: ghData.cacheStatus,
             };
-          } catch {}
+          } catch {
+            liveSiteProbeState.github = {
+              reachable: false,
+              paused: false,
+              reason: 'Could not reach live URL right now.',
+            };
+          }
+        } else {
+          delete liveSiteProbeState.github;
         }
-        syncHostPauseVisual('github');
-
-        // Detected Setup Checklist
-        if (checklistEl) {
-          checklistEl.replaceChildren();
-          const items: Array<{ ok: boolean | null; label: string; hint?: string }> = [
-            {
-              ok: Boolean(data.owner && data.repo),
-              label:
-                data.owner && data.repo
-                  ? `Connected to ${data.owner}/${data.repo}`
-                  : 'Connect your GitHub repository',
-            },
-            {
-              ok:
-                live.state === 'live' ||
-                live.state === 'building' ||
-                live.state === 'queued' ||
-                live.state === 'failed',
-              label:
-                live.state === 'not_run'
-                  ? 'Enable Actions on your fork (no runs detected yet)'
-                  : live.state === 'unavailable'
-                    ? 'Workflow status unavailable right now'
-                    : 'GitHub Actions workflow detected',
-            },
-            {
-              ok: live.state === 'live',
-              label:
-                live.state === 'live'
-                  ? 'Latest GitHub Pages deploy succeeded'
-                  : live.state === 'failed'
-                    ? 'Latest deploy failed — check Actions run log'
-                    : 'Waiting for first successful GitHub Pages deploy',
-            },
-          ];
-          items.forEach((item) => {
-            const li = document.createElement('li');
-            li.className = 'flex items-center gap-2';
-            const icon = document.createElement('span');
-            icon.className = item.ok ? 'text-chrome-success font-bold' : 'text-read-text-tertiary font-bold';
-            icon.textContent = item.ok ? '[✓]' : '[ ]';
-            const text = document.createElement('span');
-            text.textContent = item.label;
-            li.appendChild(icon);
-            li.appendChild(text);
-            checklistEl.appendChild(li);
-          });
-        }
+        renderHostTile('github');
 
         // Undo last push eligibility
         const elig = data.revertEligibility || { allowed: false, reason: 'Unavailable.' };
@@ -5706,17 +5799,23 @@ const deployTargets = siteConfig.deployTargets || {};
         });
 
         if (data.deployTargets) {
+          let baseTargets: Record<string, string> = {};
+          try {
+            baseTargets = JSON.parse(baselineSettingsState)?.deployTargets || {};
+          } catch {}
           (['vercel', 'netlify', 'cloudflare'] as const).forEach((host) => {
             const val = (data.deployTargets[host] || '').trim();
             const el = document.getElementById(`target-url-${host}`) as HTMLInputElement | null;
-            if (el && val) el.value = val;
+            if (el && document.activeElement !== el && el.value.trim() === (baseTargets[host] || '').trim()) {
+              el.value = val;
+            }
             updateLiveUrlDisplay(host, val);
             probeExternalHostBadge(host, val);
           });
         } else {
           (['vercel', 'netlify', 'cloudflare'] as const).forEach((host) => {
-            setHostBadge(host, 'not-setup', 'Not setup');
-            syncHostPauseVisual(host);
+            delete liveSiteProbeState[host];
+            renderHostTile(host);
           });
         }
       } catch {
@@ -5744,8 +5843,11 @@ const deployTargets = siteConfig.deployTargets || {};
           reachable: Boolean(d.reachable),
           paused: Boolean(d.paused),
           status: d.status,
+          reason: d.reason,
+          cacheAgeSeconds: d.cacheAgeSeconds,
+          cacheStatus: d.cacheStatus,
         };
-        syncHostPauseVisual('github');
+        renderHostTile('github');
         if (d.paused) {
           note.textContent = `Live site is serving the paused maintenance page (HTTP ${d.status}).`;
           note.className = 'text-[11px] text-read-accent';

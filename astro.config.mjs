@@ -417,6 +417,7 @@ function profileDevMiddleware() {
         deployTargets: true,
         deployPaused: true,
         deployPausedNotes: true,
+        deployHidden: true,
         home: true,
         onboardingCompleted: true,
       };
@@ -686,6 +687,33 @@ function profileDevMiddleware() {
                 }
               }
               merged.deployPausedNotes = nextNotes;
+            }
+            if (data.deployHidden !== undefined) {
+              if (!data.deployHidden || typeof data.deployHidden !== 'object' || Array.isArray(data.deployHidden)) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: false, error: 'deployHidden must be an object of booleans.' }));
+                return;
+              }
+              const nextHidden = {
+                ...(existing.deployHidden && typeof existing.deployHidden === 'object' ? existing.deployHidden : {}),
+              };
+              for (const [k, v] of Object.entries(data.deployHidden)) {
+                if (k !== 'github') {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, error: `Unknown hosting target in deployHidden: ${k}` }));
+                  return;
+                }
+                if (v === null || v === false) {
+                  delete nextHidden[k];
+                } else if (v === true) {
+                  nextHidden[k] = true;
+                } else {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, error: `deployHidden.${k} must be a boolean.` }));
+                  return;
+                }
+              }
+              merged.deployHidden = nextHidden;
             }
 
             // Atomic file write with retry and copy fallback on Windows
@@ -2132,7 +2160,10 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
                 res.end(JSON.stringify({ success: false, error: 'Could not determine repository owner and name.' }));
                 return;
               }
-              if (process.env.CODESPACES === 'true') {
+              const deviceFlowPath = path.resolve(process.cwd(), 'src', 'lib', 'github-device-flow.ts');
+              const { setupOrCheckGitHubPages, getStoredToken } = await server.ssrLoadModule(deviceFlowPath);
+              // Zero-OAuth / no-token default: always open GitHub Pages settings cleanly in the browser
+              if (process.env.CODESPACES === 'true' || !getStoredToken()) {
                 const parsedOrigin = remote ? parseGitHubRemote(remote) : null;
                 if (!parsedOrigin) {
                   res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -2160,8 +2191,6 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
                 );
                 return;
               }
-              const deviceFlowPath = path.resolve(process.cwd(), 'src', 'lib', 'github-device-flow.ts');
-              const { setupOrCheckGitHubPages } = await server.ssrLoadModule(deviceFlowPath);
               const result = await setupOrCheckGitHubPages(owner, repo);
               res.writeHead(result.success ? 200 : result.needsAuth ? 401 : 500, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({ ...result, pagesStatus: result.status || null }));

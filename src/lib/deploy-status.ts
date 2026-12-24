@@ -105,6 +105,8 @@ export interface SiteReachabilityResult {
   status?: number;
   checkedAt: string;
   reason?: string;
+  cacheAgeSeconds?: number;
+  cacheStatus?: string;
 }
 
 export interface UnifiedDeployStatus {
@@ -152,6 +154,8 @@ export interface UnifiedDeployStatus {
   deployTargets: { vercel?: string; netlify?: string; cloudflare?: string };
   deployPaused: { github?: boolean; netlify?: boolean; vercel?: boolean; cloudflare?: boolean };
   deployPausedNotes: { github?: string; netlify?: string; vercel?: string; cloudflare?: string };
+  deployHidden: { github?: boolean };
+  hasPages: boolean | null;
   version: string;
 }
 
@@ -794,6 +798,7 @@ export async function getUnifiedDeployStatus(options: {
   let deployTargets: { vercel?: string; netlify?: string; cloudflare?: string } = {};
   let deployPaused: { github?: boolean; netlify?: boolean; vercel?: boolean; cloudflare?: boolean } = {};
   let deployPausedNotes: { github?: string; netlify?: string; vercel?: string; cloudflare?: string } = {};
+  let deployHidden: { github?: boolean } = {};
   try {
     const pRaw = fs.readFileSync(path.resolve(cwd, 'profile.json'), 'utf-8');
     const pData = JSON.parse(pRaw);
@@ -806,6 +811,9 @@ export async function getUnifiedDeployStatus(options: {
     }
     if (pData.deployPausedNotes && typeof pData.deployPausedNotes === 'object' && !Array.isArray(pData.deployPausedNotes)) {
       deployPausedNotes = pData.deployPausedNotes;
+    }
+    if (pData.deployHidden && typeof pData.deployHidden === 'object' && !Array.isArray(pData.deployHidden)) {
+      deployHidden = { github: pData.deployHidden.github === true };
     }
   } catch {}
 
@@ -898,6 +906,8 @@ export async function getUnifiedDeployStatus(options: {
     deployTargets,
     deployPaused,
     deployPausedNotes,
+    deployHidden,
+    hasPages: typeof canonicalOrigin?.hasPages === 'boolean' ? canonicalOrigin.hasPages : null,
     version: readLocalVersion(cwd),
   };
 }
@@ -1336,7 +1346,8 @@ export async function checkSiteReachable(
         redirect: 'manual',
         headers: {
           Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
-          'Cache-Control': 'no-cache',
+          'Cache-Control': 'no-cache, no-store',
+          Pragma: 'no-cache',
         },
         signal: AbortSignal.timeout(5000),
       });
@@ -1363,12 +1374,22 @@ export async function checkSiteReachable(
 
     const bodySnippet = await readBodyCapped(res, MAX_CHECK_BODY_BYTES);
     const isPaused = PAUSED_META_REGEX.test(bodySnippet);
+    const rawAge = res.headers.get('age');
+    const parsedAge = rawAge !== null ? Number.parseInt(rawAge, 10) : NaN;
+    const cacheAgeSeconds = Number.isFinite(parsedAge) && parsedAge >= 0 ? parsedAge : undefined;
+    const cacheStatus =
+      res.headers.get('x-cache') ||
+      res.headers.get('cf-cache-status') ||
+      res.headers.get('x-vercel-cache') ||
+      undefined;
 
     const data: SiteReachabilityResult = {
       reachable: res.ok,
       paused: isPaused,
       status: res.status,
       checkedAt,
+      cacheAgeSeconds,
+      cacheStatus: cacheStatus ? cacheStatus.slice(0, 48) : undefined,
       reason: isPaused
         ? `Serving paused maintenance page (HTTP ${res.status})`
         : res.ok

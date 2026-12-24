@@ -472,6 +472,23 @@ describe('deploy-status helpers', () => {
     });
     expect(lateMarker.reachable).toBe(true);
     expect(lateMarker.paused).toBe(false);
+
+    // 5. Sends no-store/no-cache request headers and surfaces CDN cache metadata
+    const cachedRes = await checkSiteReachable('https://alice.github.io/cached', {
+      forceRefresh: true,
+      fetchFn: (async (_url: string, init?: RequestInit) => {
+        const hdrs = init?.headers as Record<string, string>;
+        expect(hdrs['Cache-Control']).toBe('no-cache, no-store');
+        expect(hdrs['Pragma']).toBe('no-cache');
+        return new Response('<html><body>Hello</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html', Age: '95', 'X-Cache': 'HIT' },
+        });
+      }) as any,
+    });
+    expect(cachedRes.reachable).toBe(true);
+    expect(cachedRes.cacheAgeSeconds).toBe(95);
+    expect(cachedRes.cacheStatus).toBe('HIT');
   });
 });
 
