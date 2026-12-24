@@ -37,15 +37,26 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Check Deploy Pause Gate
+        id: gate
+        run: node scripts/deploy-gate.mjs --check-only --target=github >> "$GITHUB_OUTPUT"
+
+      - name: Emit Paused Maintenance Page
+        if: steps.gate.outputs.paused == 'true'
+        run: node scripts/deploy-gate.mjs --write-paused --target=github
+
       - name: Verify Types and Content Schema
+        if: steps.gate.outputs.paused != 'true'
         run: bun run astro check
 
       - name: Build Static Site & OG Images
+        if: steps.gate.outputs.paused != 'true'
         run: bun run build:astro
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
       - name: Build Pagefind Static Search Index
+        if: steps.gate.outputs.paused != 'true'
         run: bun run pagefind
 
       - name: Upload Pages Artifact
