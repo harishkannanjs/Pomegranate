@@ -69,7 +69,7 @@ describe('Dock Features and Sections Visibility Unification Tests', () => {
       expect(html).toContain('id="toolbar-toc-toggle-btn"');
       expect(html).toContain('id="toolbar-toc-popover"');
       expect(html).toContain('id="toolbar-table-of-contents"');
-      expect(html).toContain('[No subheadings in this article]');
+      expect(html).toContain('No subheadings in this article');
     });
 
     it('renders TOC headings properly when headings are present (depths 1 to 4)', async () => {

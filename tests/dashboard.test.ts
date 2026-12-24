@@ -115,7 +115,7 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(result).toContain('Vercel');
     expect(result).toContain('Netlify');
     expect(result).toContain('Cloudflare Pages');
-    expect(result).toContain('Connect GitHub (Device Flow)');
+    expect(result).toContain('GitHub Account Connection (Device Flow)');
 
     // 5. Privacy section
     expect(result).toContain('Privacy &amp; Data Storage');
@@ -227,26 +227,23 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(gitPushHandlerBlock).toContain('git-commit-msg-inp');
   });
 
-  it('renders terminal query delete modal with [y] confirm and [n] decline options and comprehensive asset removal', async () => {
+  it('renders modern Move post to Trash confirmation modal', async () => {
     const container = await AstroContainer.create();
     const result = await container.renderToString(SettingsTab);
 
-    // Terminal query delete modal elements
+    // Modern Trash confirmation modal elements
     expect(result).toContain('id="delete-terminal-modal"');
-    expect(result).toContain('pomegranate rm --purge');
-    expect(result).toContain('id="delete-terminal-input"');
+    expect(result).toContain('Move post to Trash?');
     expect(result).toContain('id="delete-modal-confirm-btn"');
     expect(result).toContain('id="delete-modal-decline-btn"');
-    expect(result).toContain('[y] Confirm Deletion');
-    expect(result).toContain('[n] Decline');
+    expect(result).toContain('Move to Trash');
+    expect(result).toContain('Cancel');
 
-    // SettingsTab script contains terminal query validation and keyboard handling
+    // SettingsTab script keeps Escape handling and avoids native window.confirm
     const settingsSource = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/dashboard/SettingsTab.astro'),
       'utf-8'
     );
-    expect(settingsSource).toContain("val === 'y' || val === 'yes'");
-    expect(settingsSource).toContain("val === 'n' || val === 'no'");
     expect(settingsSource).not.toContain('if (!confirm(`Are you sure you want to delete');
   });
 

@@ -205,19 +205,21 @@ describe('Settings Browser-Tab Categories & Dedicated Search UI', () => {
     expect(homeIdx).toBeLessThan(deployStart);
   });
 
-  it('consolidates Disconnect GitHub to a single button inside the Deploy tab', async () => {
+  it('consolidates Disconnect GitHub to a single Button pair inside the Deploy tab', async () => {
     const container = await AstroContainer.create();
     const html = await container.renderToString(SettingsTab, { props: { posts: [] } });
 
+    // <Button> renders one TUI sub-template and one Standard sub-template per control
     const matches = html.match(/data-action="disconnect-github"/g) || [];
-    expect(matches).toHaveLength(1);
+    expect(matches).toHaveLength(2);
 
     const deployStart = html.indexOf('id="settings-cat-panel-deploy"');
     const systemStart = html.indexOf('id="settings-cat-panel-system"');
-    const disconnectIdx = html.indexOf('data-action="disconnect-github"');
+    const firstIdx = html.indexOf('data-action="disconnect-github"');
+    const lastIdx = html.lastIndexOf('data-action="disconnect-github"');
 
-    expect(disconnectIdx).toBeGreaterThan(deployStart);
-    expect(disconnectIdx).toBeLessThan(systemStart);
+    expect(firstIdx).toBeGreaterThan(deployStart);
+    expect(lastIdx).toBeLessThan(systemStart);
     expect(html).toContain('Disconnect GitHub');
     expect(html).toContain('https://github.com/settings/connections/applications');
   });

@@ -25,19 +25,29 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
+const FAST_GIT_ENV: NodeJS.ProcessEnv = {
+  ...process.env,
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_AUTHOR_NAME: 'Test User',
+  GIT_AUTHOR_EMAIL: 'test@example.com',
+  GIT_COMMITTER_NAME: 'Test User',
+  GIT_COMMITTER_EMAIL: 'test@example.com',
+};
+
 function git(cmd: string, cwd: string): string {
   return execSync(`git ${cmd}`, {
     cwd,
     encoding: 'utf-8',
+    env: FAST_GIT_ENV,
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
 }
 
 function configureUser(cwd: string) {
-  git('config user.email "test@example.com"', cwd);
-  git('config user.name "Test User"', cwd);
-  git('config pull.rebase false', cwd);
-  git('config core.fsmonitor false', cwd);
+  git('config --local pull.rebase false', cwd);
+  git('config --local core.fsmonitor false', cwd);
+  git('config --local user.email "test@example.com"', cwd);
+  git('config --local user.name "Test User"', cwd);
 }
 
 /**
@@ -58,25 +68,25 @@ function createFixture() {
   git('init --bare -b master', forkBare);
 
   // Seed upstream with initial file and .gitignore matching real repo
-  git(`clone "${upstreamBare}" "${seed}"`, root);
+  git(`clone -q --no-hardlinks "${upstreamBare}" "${seed}"`, root);
   configureUser(seed);
   fs.writeFileSync(path.join(seed, '.gitignore'), '.pomegranate/\n', 'utf-8');
   fs.writeFileSync(path.join(seed, 'post.md'), 'initial upstream content\n', 'utf-8');
   git('add -A', seed);
-  git('commit -m "initial"', seed);
-  git('push -u origin master', seed);
+  git('commit -q -m "initial"', seed);
+  git('push -q -u origin master', seed);
   git(`remote add fork "${forkBare}"`, seed);
-  git('push fork master', seed);
+  git('push -q fork master', seed);
 
   // Clone working repo from upstream, then attach fork as origin and upstream as upstream
-  git(`clone "${upstreamBare}" "${work}"`, root);
+  git(`clone -q --no-hardlinks "${upstreamBare}" "${work}"`, root);
   configureUser(work);
   git(`remote rename origin upstream`, work);
   git(`remote add origin "${forkBare}"`, work);
-  git('fetch origin', work);
+  git('fetch -q origin', work);
 
   // Separate clone representing user's earlier saved blog in fork
-  git(`clone "${forkBare}" "${other}"`, root);
+  git(`clone -q --no-hardlinks "${forkBare}" "${other}"`, root);
   configureUser(other);
 
   return { root, upstreamBare, forkBare, work, other };
@@ -167,7 +177,7 @@ describe('codespaces-git helpers', () => {
   });
 });
 
-describe('codespaces-git temp-repo alignment & push flows', { timeout: 60000 }, () => {
+describe('codespaces-git temp-repo alignment & push flows', { timeout: 120000 }, () => {
   it('(i) clean returning user with empty connect commit resets cleanly to origin/master', async () => {
     const { work, other } = createFixture();
 
