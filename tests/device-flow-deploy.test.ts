@@ -311,20 +311,27 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       expect(result).toContain('id="gh-pages-timeline-container"');
       expect(result).toContain('id="deploy-setup-checklist"');
 
-      // External Hosting Guides
+      // External Hosting Guides (Option A: smooth external setup, 3-step cards)
       expect(result).toContain('Netlify');
       expect(result).toContain('data-action="deploy-netlify"');
       expect(result).toContain('id="target-url-netlify"');
       expect(result).toContain('Guide · needs setup check');
+      expect(result).toContain('data-host-steps="netlify"');
+      expect(result).toContain('https://app.netlify.com/start');
 
       expect(result).toContain('Vercel');
       expect(result).toContain('data-action="deploy-vercel"');
       expect(result).toContain('id="target-url-vercel"');
+      expect(result).toContain('id="vercel-project-name"');
+      expect(result).toContain('id="vercel-url-preview"');
+      expect(result).toContain('data-host-steps="vercel"');
 
       expect(result).toContain('Cloudflare Pages');
       expect(result).toContain('data-action="deploy-cloudflare"');
       expect(result).toContain('id="target-url-cloudflare"');
       expect(result).toContain('Guide · needs setup');
+      expect(result).toContain('id="cf-copy-build-cmd-btn"');
+      expect(result).toContain('data-host-steps="cloudflare"');
 
       // Unified floating action dock handles saving all target URLs
       expect(result).toContain('id="settings-floating-dock"');

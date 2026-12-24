@@ -1054,13 +1054,13 @@ const deployTargets = siteConfig.deployTargets || {};
     </Panel>
     </div>
 
-    <!-- Other Hosting Platforms (Guide — not yet verified live) -->
+    <!-- Other Hosting Platforms (Option A: Smooth external setup, zero backend/tokens) -->
     <div data-setting-panel="deploy-targets">
     <Panel title="Other Hosting Platforms (Optional)">
       <div class="space-y-4 text-xs">
         <p class="text-read-text-secondary leading-relaxed text-[11px]">
-          Prefer another host? Connect your repository once using a setup guide below — after that, every <strong>Push to GitHub</strong> updates your site automatically.
-          <span class="text-read-text-tertiary">Live fork imports are not yet verified; each card is labelled as a guide.</span>
+          Connect your repository once using the 3-step flow inside any host below. After that, every <strong>Push to GitHub</strong> updates your site automatically — zero extra clicks.
+          <span class="text-read-text-tertiary">For custom domains and host settings, open that host&rsquo;s dashboard directly.</span>
         </p>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -1070,22 +1070,49 @@ const deployTargets = siteConfig.deployTargets || {};
             data-setting-category="deploy"
             data-search-title="Netlify Setup Guide"
             data-search-keywords="netlify deploy publish hosting live url netlify.toml cdn bun"
-            class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
+            class="relative p-4 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
           >
-            <div class="space-y-2">
+            <div class="space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-1">
                 <span class="font-bold text-xs text-read-text-primary">Netlify</span>
                 <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide · needs setup check</span>
               </div>
-              <p class="text-[11px] text-read-text-secondary leading-relaxed">
-                Uses <code class="text-read-accent">netlify.toml</code> (pins <code class="text-read-accent">BUN_VERSION = 1.4.0</code>). Note: text <code class="text-read-accent">bun.lock</code> detection is unverified on Netlify.
-              </p>
+
+              <!-- Honest note: no fake name reservation preview -->
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed">
+                Pick your site name on Netlify (<code class="text-read-accent">*.netlify.app</code>). Pomegranate cannot reserve a name without a Netlify token.
+                <span class="block mt-1 text-read-text-tertiary">Note: <code class="text-read-accent">netlify.toml</code> sets <code class="text-read-accent">BUN_VERSION=1.4.0</code>; text <code class="text-read-accent">bun.lock</code> detection is unverified live.</span>
+              </div>
+
+              <!-- 3-step progress card -->
+              <ol class="space-y-1.5 text-[11px] text-read-text-secondary" data-host-steps="netlify">
+                <li class="flex items-start gap-2" data-host-step="1">
+                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                  <span><strong>1. Open Netlify</strong> — launches with your repo (clones a copy; or import your existing fork below).</span>
+                </li>
+                <li class="flex items-start gap-2" data-host-step="2">
+                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                  <span><strong>2. Connect GitHub once</strong> — authorize, pick a site name, and click Deploy.</span>
+                </li>
+                <li class="flex items-start gap-2" data-host-step="3">
+                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                  <span><strong>3. Paste your live URL</strong> — verify it responds below.</span>
+                </li>
+              </ol>
             </div>
 
             <div class="space-y-2.5 pt-2 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-netlify" class="w-full justify-center">
-                Open Netlify Guide ↗
+                Open Netlify Setup ↗
               </Button>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                <a href="https://app.netlify.com/start" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline">
+                  Import existing fork ↗
+                </a>
+                <a href="https://app.netlify.com/" target="_blank" rel="noopener noreferrer" class="text-read-text-tertiary hover:text-read-accent hover:underline">
+                  Netlify dashboard ↗
+                </a>
+              </div>
               <div class="space-y-1.5 pt-1">
                 <label for="target-url-netlify" class="text-[10px] text-read-text-tertiary uppercase font-mono">Saved Live URL:</label>
                 <Input id="target-url-netlify" placeholder="https://your-blog.netlify.app" value={deployTargets.netlify || ''} class="text-[11px]" />
@@ -1099,23 +1126,55 @@ const deployTargets = siteConfig.deployTargets || {};
             data-setting-item="deploy-vercel"
             data-setting-category="deploy"
             data-search-title="Vercel Setup Guide"
-            data-search-keywords="vercel deploy publish hosting live url vercel.json edge bun"
-            class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
+            data-search-keywords="vercel deploy publish hosting live url vercel.json edge bun project-name"
+            class="relative p-4 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
           >
-            <div class="space-y-2">
+            <div class="space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-1">
                 <span class="font-bold text-xs text-read-text-primary">Vercel</span>
                 <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide</span>
               </div>
-              <p class="text-[11px] text-read-text-secondary leading-relaxed">
-                Uses <code class="text-read-accent">vercel.json</code> with <code class="text-read-accent">bun install --frozen-lockfile</code>. Vercel docs confirm <code class="text-read-accent">bun.lock</code> auto-detection.
-              </p>
+
+              <!-- Optional project name input -> live preview -> passes project-name into Vercel URL -->
+              <div class="space-y-1.5 p-2.5 bg-read-bg-surface border border-read-border rounded-[2px]">
+                <label for="vercel-project-name" class="block text-[10px] text-read-text-tertiary uppercase font-mono">
+                  Project name (optional)
+                </label>
+                <Input id="vercel-project-name" placeholder="my-pomegranate-blog" class="text-[11px]" />
+                <div class="text-[10px] text-read-text-secondary break-all">
+                  Preview: <code id="vercel-url-preview" class="text-read-accent">https://your-name.vercel.app</code>
+                </div>
+                <div class="text-[10px] text-read-text-tertiary">
+                  Preview only — final availability is checked on Vercel. Uses <code class="text-read-accent">vercel.json</code> (<code class="text-read-accent">bun.lock</code> auto-detected).
+                </div>
+              </div>
+
+              <!-- 3-step progress card -->
+              <ol class="space-y-1.5 text-[11px] text-read-text-secondary" data-host-steps="vercel">
+                <li class="flex items-start gap-2" data-host-step="1">
+                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                  <span><strong>1. Open Vercel</strong> — pre-fills your repo and project name.</span>
+                </li>
+                <li class="flex items-start gap-2" data-host-step="2">
+                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                  <span><strong>2. Connect GitHub once</strong> — authorize Vercel and click Deploy.</span>
+                </li>
+                <li class="flex items-start gap-2" data-host-step="3">
+                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                  <span><strong>3. Paste your live URL</strong> — verify it responds below.</span>
+                </li>
+              </ol>
             </div>
 
             <div class="space-y-2.5 pt-2 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-vercel" class="w-full justify-center">
-                Open Vercel Guide ↗
+                Open Vercel Setup ↗
               </Button>
+              <div class="flex flex-wrap items-center justify-end gap-2 text-[10px]">
+                <a href="https://vercel.com/dashboard" target="_blank" rel="noopener noreferrer" class="text-read-text-tertiary hover:text-read-accent hover:underline">
+                  Vercel dashboard ↗
+                </a>
+              </div>
               <div class="space-y-1.5 pt-1">
                 <label for="target-url-vercel" class="text-[10px] text-read-text-tertiary uppercase font-mono">Saved Live URL:</label>
                 <Input id="target-url-vercel" placeholder="https://your-blog.vercel.app" value={deployTargets.vercel || ''} class="text-[11px]" />
@@ -1130,22 +1189,58 @@ const deployTargets = siteConfig.deployTargets || {};
             data-setting-category="deploy"
             data-search-title="Cloudflare Pages Setup Guide"
             data-search-keywords="cloudflare pages deploy publish hosting live url wrangler.toml edge bun"
-            class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
+            class="relative p-4 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
           >
-            <div class="space-y-2">
+            <div class="space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-1">
                 <span class="font-bold text-xs text-read-text-primary">Cloudflare Pages</span>
                 <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide · needs setup</span>
               </div>
-              <p class="text-[11px] text-read-text-secondary leading-relaxed">
-                No URL repo prefill. Set <code class="text-read-accent">BUN_VERSION=1.4.0</code>, <code class="text-read-accent">SKIP_DEPENDENCY_INSTALL=true</code>, and build command <code class="text-read-accent">bun install &amp;&amp; bun run build</code>.
-              </p>
+
+              <!-- Honest note: no URL prefill or fake preview -->
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed space-y-1.5">
+                <div>Pick your repo and site name on Cloudflare (<code class="text-read-accent">*.pages.dev</code>). Cloudflare has no URL prefill for Pages.</div>
+                <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-read-border/60">
+                  <code class="text-read-accent">bun install &amp;&amp; bun run build</code>
+                  <button
+                    type="button"
+                    id="cf-copy-build-cmd-btn"
+                    class="px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer shrink-0"
+                  >
+                    Copy cmd
+                  </button>
+                </div>
+                <div class="text-read-text-tertiary">
+                  Env vars: <code class="text-read-accent">BUN_VERSION=1.4.0</code>, <code class="text-read-accent">SKIP_DEPENDENCY_INSTALL=true</code>, output <code class="text-read-accent">dist</code>.
+                </div>
+              </div>
+
+              <!-- 3-step progress card -->
+              <ol class="space-y-1.5 text-[11px] text-read-text-secondary" data-host-steps="cloudflare">
+                <li class="flex items-start gap-2" data-host-step="1">
+                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                  <span><strong>1. Open Cloudflare</strong> — go to Pages → Connect to Git.</span>
+                </li>
+                <li class="flex items-start gap-2" data-host-step="2">
+                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                  <span><strong>2. Connect GitHub once</strong> — select your repo, paste the build settings above, and deploy.</span>
+                </li>
+                <li class="flex items-start gap-2" data-host-step="3">
+                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                  <span><strong>3. Paste your live URL</strong> — verify it responds below.</span>
+                </li>
+              </ol>
             </div>
 
             <div class="space-y-2.5 pt-2 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-cloudflare" class="w-full justify-center">
-                Open Cloudflare Guide ↗
+                Open Cloudflare Setup ↗
               </Button>
+              <div class="flex flex-wrap items-center justify-end gap-2 text-[10px]">
+                <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" class="text-read-text-tertiary hover:text-read-accent hover:underline">
+                  Cloudflare dashboard ↗
+                </a>
+              </div>
               <div class="space-y-1.5 pt-1">
                 <label for="target-url-cloudflare" class="text-[10px] text-read-text-tertiary uppercase font-mono">Saved Live URL:</label>
                 <Input id="target-url-cloudflare" placeholder="https://your-blog.pages.dev" value={deployTargets.cloudflare || ''} class="text-[11px]" />
@@ -3932,18 +4027,49 @@ const deployTargets = siteConfig.deployTargets || {};
           notify('Connect your GitHub repository first so Vercel knows which repo to import.', true);
           return;
         }
-        window.open(`https://vercel.com/new/clone?repository-url=${encodeURIComponent(remoteRepoWebUrl)}`, '_blank');
-        notify('Opened Vercel setup guide in new tab ↗');
+        const rawName = (document.getElementById('vercel-project-name') as HTMLInputElement | null)?.value || '';
+        const slug = rawName
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9-]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 100);
+        let vercelUrl = `https://vercel.com/new/clone?repository-url=${encodeURIComponent(remoteRepoWebUrl)}`;
+        if (slug) {
+          vercelUrl += `&project-name=${encodeURIComponent(slug)}`;
+        }
+        try {
+          localStorage.setItem('pomegranate_deploy_opened_vercel', '1');
+        } catch {}
+        syncHostStepProgress('vercel');
+        window.open(vercelUrl, '_blank', 'noopener,noreferrer');
+        notify(
+          slug
+            ? `Opened Vercel setup with project name "${slug}" ↗`
+            : 'Opened Vercel setup in new tab ↗'
+        );
       } else if (action === 'deploy-netlify') {
         if (!remoteRepoWebUrl) {
           notify('Connect your GitHub repository first so Netlify knows which repo to import.', true);
           return;
         }
-        window.open(`https://app.netlify.com/start/deploy?repository=${encodeURIComponent(remoteRepoWebUrl)}`, '_blank');
-        notify('Opened Netlify setup guide in new tab ↗');
+        try {
+          localStorage.setItem('pomegranate_deploy_opened_netlify', '1');
+        } catch {}
+        syncHostStepProgress('netlify');
+        window.open(
+          `https://app.netlify.com/start/deploy?repository=${encodeURIComponent(remoteRepoWebUrl)}`,
+          '_blank',
+          'noopener,noreferrer'
+        );
+        notify('Opened Netlify setup in new tab ↗');
       } else if (action === 'deploy-cloudflare') {
-        window.open('https://dash.cloudflare.com/?to=/:account/pages/new', '_blank');
-        notify('Opened Cloudflare Pages setup guide in new tab ↗');
+        try {
+          localStorage.setItem('pomegranate_deploy_opened_cloudflare', '1');
+        } catch {}
+        syncHostStepProgress('cloudflare');
+        window.open('https://dash.cloudflare.com/?to=/:account/pages/new', '_blank', 'noopener,noreferrer');
+        notify('Opened Cloudflare Pages setup in new tab ↗');
       }
     }, { signal: settingsSignal });
 
@@ -4226,10 +4352,81 @@ const deployTargets = siteConfig.deployTargets || {};
       }
     }
 
+    function sanitizeVercelProjectSlug(raw: string): string {
+      return (raw || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 100);
+    }
+
+    function syncHostStepProgress(platform: 'netlify' | 'vercel' | 'cloudflare') {
+      const list = document.querySelector(`[data-host-steps="${platform}"]`);
+      if (!list) return;
+      const inputEl = document.getElementById(`target-url-${platform}`) as HTMLInputElement | null;
+      const rawUrl = (inputEl?.value || '').trim();
+      let hasLiveUrl = false;
+      if (rawUrl) {
+        try {
+          const p = new URL(rawUrl);
+          hasLiveUrl = p.protocol === 'http:' || p.protocol === 'https:';
+        } catch {}
+      }
+      let opened = false;
+      try {
+        opened = localStorage.getItem(`pomegranate_deploy_opened_${platform}`) === '1';
+      } catch {}
+
+      const states: Record<string, boolean> = {
+        '1': opened || hasLiveUrl,
+        '2': hasLiveUrl,
+        '3': hasLiveUrl,
+      };
+      list.querySelectorAll('[data-host-step]').forEach((li) => {
+        const step = li.getAttribute('data-host-step') || '';
+        const icon = li.querySelector('[data-host-step-icon]');
+        const done = Boolean(states[step]);
+        if (icon) {
+          icon.textContent = done ? '[✓]' : '[ ]';
+          icon.className = done
+            ? 'font-bold text-chrome-success shrink-0'
+            : 'font-bold text-read-text-tertiary shrink-0';
+        }
+      });
+    }
+
+    const vercelNameInput = document.getElementById('vercel-project-name') as HTMLInputElement | null;
+    const vercelPreviewEl = document.getElementById('vercel-url-preview');
+    const syncVercelPreview = () => {
+      if (!vercelPreviewEl) return;
+      const slug = sanitizeVercelProjectSlug(vercelNameInput?.value || '');
+      vercelPreviewEl.textContent = slug ? `https://${slug}.vercel.app` : 'https://your-name.vercel.app';
+    };
+    vercelNameInput?.addEventListener('input', syncVercelPreview, { signal: settingsSignal });
+    syncVercelPreview();
+
+    document.getElementById('cf-copy-build-cmd-btn')?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText('bun install && bun run build');
+        notify('Copied Cloudflare build command!');
+      } catch {}
+    }, { signal: settingsSignal });
+
+    (['netlify', 'vercel', 'cloudflare'] as const).forEach((p) => {
+      const inp = document.getElementById(`target-url-${p}`);
+      inp?.addEventListener('input', () => syncHostStepProgress(p), { signal: settingsSignal });
+      inp?.addEventListener('change', () => syncHostStepProgress(p), { signal: settingsSignal });
+      syncHostStepProgress(p);
+    });
+
     function updateLiveUrlDisplay(target: string, url: string) {
       const displayEl = document.getElementById(`live-url-display-${target}`);
       if (!displayEl) return;
       displayEl.replaceChildren();
+      if (target === 'netlify' || target === 'vercel' || target === 'cloudflare') {
+        syncHostStepProgress(target);
+      }
       if (!url) return;
 
       // Validate URL scheme: only allow http: and https: to prevent javascript: or data: XSS
