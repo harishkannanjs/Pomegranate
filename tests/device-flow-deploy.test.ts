@@ -144,7 +144,7 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
         return new Response('Not found', { status: 404 });
       });
 
-      const res = await initiateDeviceFlow();
+      const res = await initiateDeviceFlow('Iv1.mocktestclientid');
       expect(res.deviceCode).toBe('dc_1234567890');
       expect(res.userCode).toBe('WDJB-MJHT');
       expect(res.verificationUri).toBe('https://github.com/login/device');
