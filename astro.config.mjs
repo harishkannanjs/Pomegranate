@@ -37,6 +37,15 @@ import {
   readLocalVersion,
 } from './src/lib/update-check.ts';
 import {
+  checkLiveDeployStatus,
+  checkSiteReachable,
+  discardUncommittedFile,
+  getGitDiffForFile,
+  getRevertEligibility,
+  getUnifiedDeployStatus,
+  resolveRootHostSiteUrl,
+} from './src/lib/deploy-status.ts';
+import {
   patchAstroDataStore,
   patchAstroImmutableDataStore,
   patchAstroRouteCacheHook,
@@ -164,6 +173,13 @@ if (productionBase === undefined && !isRootHost) {
 }
 if (isRootHost) {
   productionBase = undefined;
+  let profileSiteUrl = '';
+  try {
+    const pRaw = fs.readFileSync(path.resolve(process.cwd(), 'profile.json'), 'utf-8');
+    const pData = JSON.parse(pRaw);
+    profileSiteUrl = typeof pData.siteUrl === 'string' ? pData.siteUrl : '';
+  } catch {}
+  site = resolveRootHostSiteUrl(process.env, profileSiteUrl);
 }
 
 const isDev =
@@ -1143,7 +1159,7 @@ draft: true
 
 # Welcome to Pomegranate
 
-Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade publishing platform designed for engineers, researchers, and systems developers.
+Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-grade publishing platform designed for engineers, researchers, and systems developers.
 
 ## Features at a Glance
 
@@ -1760,23 +1776,95 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
                 return;
               }
               const cwd = process.cwd();
-              const { stdout: statusOut } = await exec('git status --porcelain', { cwd });
-              if (statusOut.trim().length > 0) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ success: false, error: 'Working tree has uncommitted changes. Please commit or stash before reverting.' }));
-                return;
-              }
-              const { stdout, stderr } = await exec('git revert HEAD --no-edit', { cwd });
-              res.writeHead(200, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ success: true, message: 'Successfully reverted last commit.', output: stdout || stderr }));
+              await sharedGitMutex(async () => {
+                const { stdout: statusOut } = await exec('git status --porcelain', { cwd });
+                const changedCount = statusOut.trim() ? statusOut.trim().split(/\r?\n/).filter(Boolean).length : 0;
+                const branch = await getCurrentBranch(cwd);
+                const eligibility = await getRevertEligibility(cwd, branch, changedCount);
+                if (!eligibility.allowed) {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, code: 'REVERT_NOT_ALLOWED', error: eligibility.reason }));
+                  return;
+                }
+                const { stdout, stderr } = await exec('git revert HEAD --no-edit', { cwd });
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                  success: true,
+                  message: 'Created a revert commit for your last pushed change (push it when ready).',
+                  output: sanitizeGitOutput((stdout || stderr || '').toString().trim()),
+                }));
+              });
             } catch (err) {
               res.writeHead(500, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ success: false, error: (err.stderr || err.message || '').toString().trim() }));
+              res.end(JSON.stringify({ success: false, error: sanitizeGitOutput((err.stderr || err.message || '').toString().trim()) }));
             }
           });
         } else {
           res.writeHead(405, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
+      registerApi('/api/git-diff', async (req, res) => {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        try {
+          const urlObj = new URL(req.url, 'http://localhost');
+          const filePath = urlObj.searchParams.get('path') || '';
+          const result = await getGitDiffForFile(process.cwd(), filePath);
+          res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
+        }
+      });
+
+      registerApi('/api/git-discard', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', async () => {
+          try {
+            const payload = JSON.parse(body || '{}');
+            if (payload.confirm !== true || typeof payload.path !== 'string') {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Confirmation and file path are required.' }));
+              return;
+            }
+            const result = await sharedGitMutex(() => discardUncommittedFile(process.cwd(), payload.path));
+            res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(result));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
+          }
+        });
+      });
+
+      registerApi('/api/check-site', async (req, res) => {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        try {
+          const urlObj = new URL(req.url, 'http://localhost');
+          const target = urlObj.searchParams.get('url') || '';
+          const force = urlObj.searchParams.get('refresh') === 'true';
+          const result = await checkSiteReachable(target, { forceRefresh: force });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, ...result }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, reachable: false, reason: err.message }));
         }
       });
 
@@ -1879,8 +1967,9 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
               })
             );
           } catch (err) {
-            res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ success: false, error: err.message }));
+            const needsClientId = err && err.code === 'CLIENT_ID_NOT_CONFIGURED';
+            res.writeHead(needsClientId ? 400 : 500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, needsClientId, error: err.message }));
           }
         } else {
           res.writeHead(405, { 'Content-Type': 'application/json' });
@@ -2014,51 +2103,8 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
               const deviceFlowPath = path.resolve(process.cwd(), 'src', 'lib', 'github-device-flow.ts');
               const { setupOrCheckGitHubPages } = await server.ssrLoadModule(deviceFlowPath);
               const result = await setupOrCheckGitHubPages(owner, repo);
-              res.writeHead(result.success ? 200 : 500, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify(result));
-            } catch (err) {
-              res.writeHead(500, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ success: false, error: err.message }));
-            }
-          });
-        } else {
-          res.writeHead(405, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Method not allowed' }));
-        }
-      });
-
-      registerApi('/api/save-deploy-target', (req, res) => {
-        if (req.method === 'POST') {
-          let body = '';
-          req.on('data', (chunk) => { body += chunk; });
-          req.on('end', async () => {
-            try {
-              const { target, url } = JSON.parse(body || '{}');
-              if (!target || !['vercel', 'netlify', 'cloudflare'].includes(target)) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ success: false, error: 'Invalid deploy target name.' }));
-                return;
-              }
-              const profilePath = path.resolve(process.cwd(), 'profile.json');
-              let existing = {};
-              if (fs.existsSync(profilePath)) {
-                try { existing = JSON.parse(fs.readFileSync(profilePath, 'utf-8')); } catch {}
-              }
-              if (!existing.deployTargets || typeof existing.deployTargets !== 'object') {
-                existing.deployTargets = {};
-              }
-              if (url && typeof url === 'string' && url.trim()) {
-                existing.deployTargets[target] = url.trim();
-              } else {
-                delete existing.deployTargets[target];
-              }
-              fs.writeFileSync(profilePath, JSON.stringify(existing, null, 2) + '\n', 'utf-8');
-              res.writeHead(200, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({
-                success: true,
-                message: `Saved ${target} live URL to profile.json.`,
-                deployTargets: existing.deployTargets,
-              }));
+              res.writeHead(result.success ? 200 : result.needsAuth ? 401 : 500, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ ...result, pagesStatus: result.status || null }));
             } catch (err) {
               res.writeHead(500, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({ success: false, error: err.message }));
@@ -2073,54 +2119,38 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
       registerApi('/api/deploy-status', async (req, res) => {
         if (req.method === 'GET') {
           try {
+            const urlObj = new URL(req.url, 'http://localhost');
+            const forceRefresh = urlObj.searchParams.get('refresh') === 'true';
             const cwd = process.cwd();
-            let remote = '';
-            try {
-              const { stdout } = await exec('git remote get-url origin', { cwd });
-              remote = stdout.trim();
-            } catch {}
-            let siteUrl = '';
-            let deployTargets = {};
-            try {
-              const pRaw = fs.readFileSync(path.resolve(cwd, 'profile.json'), 'utf-8');
-              const pData = JSON.parse(pRaw);
-              siteUrl = pData.siteUrl || '';
-              deployTargets = pData.deployTargets || {};
-            } catch {}
-            let repoName = productionBase ? productionBase.replace(/^\//, '') : 'Pomegranate';
-            let owner = 'username';
-            if (remote) {
-              const clean = remote.replace(/\.git$/i, '').replace(/\/+$/, '');
-              const parts = clean.split(/[\/:]/);
-              if (parts.length >= 2) {
-                repoName = parts[parts.length - 1];
-                owner = parts[parts.length - 2];
-              }
-            }
-            const pagesUrl = siteUrl || `https://${owner}.github.io/${repoName}/`;
-            const workflowUrl = `https://github.com/${owner}/${repoName}/actions/workflows/deploy.yml`;
+            const codespaceHost = getCodespacesAllowedHost(process.env, 4321);
+            const status = await getUnifiedDeployStatus({ cwd, env: process.env, codespaceHost });
 
-            let authStatus = { connected: false };
+            let authStatus = { connected: false, clientIdConfigured: false };
+            let token = null;
             try {
-              const deviceFlowPath = path.resolve(process.cwd(), 'src', 'lib', 'github-device-flow.ts');
-              const { getAuthStatus } = await server.ssrLoadModule(deviceFlowPath);
+              const deviceFlowPath = path.resolve(cwd, 'src', 'lib', 'github-device-flow.ts');
+              const { getAuthStatus, getStoredToken } = await server.ssrLoadModule(deviceFlowPath);
               authStatus = await getAuthStatus(false);
+              token = getStoredToken();
             } catch {}
+
+            const liveDeploy = await checkLiveDeployStatus({
+              owner: status.owner,
+              repo: status.repo,
+              token,
+              forceRefresh,
+            });
 
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
-              success: true,
-              remote,
-              pagesUrl,
-              workflowUrl,
-              owner,
-              repoName,
-              deployTargets,
+              ...status,
               authStatus,
+              liveDeploy,
+              pagesStatus: liveDeploy.pagesStatus || null,
             }));
           } catch (err) {
             res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: err.message }));
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
           }
         } else {
           res.writeHead(405, { 'Content-Type': 'application/json' });
@@ -2131,66 +2161,17 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
       registerApi('/api/git-status', async (req, res) => {
         if (req.method === 'GET') {
           try {
-            const cwd = process.cwd();
-            let branch = 'master';
-            try {
-              const { stdout } = await exec('git branch --show-current', { cwd });
-              branch = stdout.trim() || 'master';
-            } catch {}
-
-            let remote = '';
-            try {
-              const { stdout } = await exec('git remote get-url origin', { cwd });
-              remote = stdout.trim();
-            } catch {}
-
-            let changedFiles = [];
-            try {
-              const { stdout } = await exec('git status --porcelain', { cwd });
-              const raw = stdout.trim();
-              if (raw) {
-                changedFiles = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-              }
-            } catch {}
-
-            let unpushedCommits = 0;
-            try {
-              const { stdout } = await exec(`git log origin/${branch}..HEAD --oneline`, { cwd });
-              const raw = stdout.trim();
-              if (raw) {
-                unpushedCommits = raw.split(/\r?\n/).length;
-              }
-            } catch {}
-
-            let lastCommit = '';
-            try {
-              const { stdout } = await exec('git log -1 --oneline', { cwd });
-              lastCommit = stdout.trim();
-            } catch {}
-
-            let branches = [branch, 'master', 'main'];
-            try {
-              const { stdout } = await exec('git branch --format="%(refname:short)"', { cwd });
-              const list = stdout.split(/\r?\n/).map((b) => b.trim()).filter(Boolean);
-              if (list.length > 0) {
-                branches = Array.from(new Set([branch, ...list, 'master', 'main']));
-              }
-            } catch {}
-
+            const codespaceHost = getCodespacesAllowedHost(process.env, 4321);
+            const status = await getUnifiedDeployStatus({
+              cwd: process.cwd(),
+              env: process.env,
+              codespaceHost,
+            });
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({
-              success: true,
-              branch,
-              branches,
-              remote,
-              changedFiles,
-              unpushedCommits,
-              lastCommit,
-              isClean: changedFiles.length === 0 && unpushedCommits === 0,
-            }));
+            res.end(JSON.stringify(status));
           } catch (err) {
             res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ success: false, error: err.message }));
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
           }
         } else {
           res.writeHead(405, { 'Content-Type': 'application/json' });
@@ -2205,62 +2186,14 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
           return;
         }
         try {
-          const cwd = process.cwd();
-          const isCodespaces = process.env.CODESPACES === 'true';
           const codespaceHost = getCodespacesAllowedHost(process.env, 4321);
-          const remotes = await getGitRemotes(cwd);
-          const branch = await getCurrentBranch(cwd);
-          const isFork = isForkRemote(remotes.origin, remotes.upstream, UPSTREAM_REPO);
-          const parsedOrigin = remotes.origin ? parseGitHubRemote(remotes.origin) : null;
-          const urls =
-            isFork && parsedOrigin
-              ? buildGitHubRepoUrls(parsedOrigin.owner, parsedOrigin.repo)
-              : null;
-          const state = readPomegranateState(cwd);
-          const mergeActive = await isMergeInProgress(cwd);
-
-          let changedCount = 0;
-          try {
-            const { stdout } = await exec('git status --porcelain', { cwd });
-            const raw = stdout.trim();
-            if (raw) changedCount = raw.split(/\r?\n/).filter(Boolean).length;
-          } catch {}
-
-          let unpushedCommits = 0;
-          try {
-            const { stdout } = await exec(`git log origin/${branch}..HEAD --oneline`, { cwd });
-            const raw = stdout.trim();
-            if (raw) unpushedCommits = raw.split(/\r?\n/).filter(Boolean).length;
-          } catch {}
-
+          const status = await getUnifiedDeployStatus({
+            cwd: process.cwd(),
+            env: process.env,
+            codespaceHost,
+          });
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({
-              success: true,
-              isCodespaces,
-              codespaceHost,
-              isFork,
-              owner: isFork ? parsedOrigin?.owner || null : null,
-              repo: isFork ? parsedOrigin?.repo || null : null,
-              branch,
-              remote: remotes.origin || '',
-              upstream: remotes.upstream || UPSTREAM_REPO,
-              repoUrl: urls?.repoUrl || null,
-              actionsUrl: urls?.actionsUrl || null,
-              pagesSettingsUrl: urls?.pagesSettingsUrl || null,
-              pagesUrl: urls?.pagesUrl || null,
-              syncForkUrl: urls?.syncForkUrl || `https://github.com/${UPSTREAM_REPO}`,
-              resumeUrl: urls?.resumeUrl || null,
-              fallbackResumeUrl: FALLBACK_RESUME_URL,
-              publicAcked: Boolean(state.publicAcked),
-              publicAckedAt: state.publicAckedAt || null,
-              lastPushedAt: state.lastPushedAt || null,
-              mergeInProgress: mergeActive,
-              changedCount,
-              unpushedCommits,
-              version: readLocalVersion(cwd),
-            })
-          );
+          res.end(JSON.stringify(status));
         } catch (err) {
           res.writeHead(500, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
@@ -2504,7 +2437,7 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
                 return;
               }
 
-              // Localhost path (preserved existing Device Flow behavior, now mutex-locked & merge-guarded)
+              // Localhost path (preserved Device Flow/system-git push, mutex-locked, no branch rename, no empty commit message)
               await sharedGitMutex(async () => {
                 if (await isMergeInProgress(cwd)) {
                   res.writeHead(409, { 'Content-Type': 'application/json' });
@@ -2520,58 +2453,78 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
                 }
 
                 const customMsg = typeof payload.message === 'string' ? payload.message.trim() : '';
-                const targetBranch = (typeof payload.branch === 'string' && /^[a-zA-Z0-9_\-\.\/]+$/.test(payload.branch.trim()))
-                  ? payload.branch.trim()
-                  : 'master';
+                const currentBranch = await getCurrentBranch(cwd);
+                const requestedBranch =
+                  typeof payload.branch === 'string' && /^[a-zA-Z0-9_\-\.\/]+$/.test(payload.branch.trim())
+                    ? payload.branch.trim()
+                    : currentBranch;
+                const targetBranch = requestedBranch || currentBranch;
                 const targetRepo = typeof payload.repoUrl === 'string' ? payload.repoUrl.trim() : '';
 
-              // 1. If targetRepo is specified, ensure remote origin is set to it
-              if (targetRepo && (/^https?:\/\//i.test(targetRepo) || targetRepo.startsWith('git@'))) {
-                try {
-                  const { stdout: currentRemote } = await exec('git remote get-url origin', { cwd });
-                  if (currentRemote.trim() !== targetRepo) {
-                    await exec(`git remote set-url origin ${JSON.stringify(targetRepo)}`, { cwd });
-                  }
-                } catch {
+                // Reject pushing a non-existent local branch instead of silently renaming via git branch -M
+                if (targetBranch !== currentBranch) {
+                  let branchExists = false;
                   try {
-                    await exec(`git remote add origin ${JSON.stringify(targetRepo)}`, { cwd });
+                    await exec(`git rev-parse --verify --quiet refs/heads/${targetBranch}`, { cwd });
+                    branchExists = true;
                   } catch {}
+                  if (!branchExists) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(
+                      JSON.stringify({
+                        success: false,
+                        code: 'BRANCH_NOT_FOUND',
+                        message: `Branch "${targetBranch}" does not exist locally. Staying on "${currentBranch}".`,
+                        error: `Local branch "${targetBranch}" not found (silent branch rename disabled).`,
+                      })
+                    );
+                    return;
+                  }
                 }
-              }
 
-              // 2. Switch/rename branch to targetBranch (if needed and safe)
-              let currentBranch = '';
-              try {
-                const { stdout } = await exec('git branch --show-current', { cwd });
-                currentBranch = stdout.trim();
-              } catch {}
-
-              if (currentBranch && currentBranch !== targetBranch && (targetBranch === 'main' || targetBranch === 'master')) {
-                try {
-                  await exec(`git branch -M ${targetBranch}`, { cwd });
-                } catch (bErr) {
-                  console.warn('git branch -M warning:', bErr.message);
+                // 1. If targetRepo is specified, ensure remote origin is set to it
+                if (targetRepo && (/^https?:\/\//i.test(targetRepo) || targetRepo.startsWith('git@'))) {
+                  try {
+                    const { stdout: currentRemote } = await exec('git remote get-url origin', { cwd });
+                    if (currentRemote.trim() !== targetRepo) {
+                      await exec(`git remote set-url origin ${JSON.stringify(targetRepo)}`, { cwd });
+                    }
+                  } catch {
+                    try {
+                      await exec(`git remote add origin ${JSON.stringify(targetRepo)}`, { cwd });
+                    } catch {}
+                  }
                 }
-              }
 
-              // 3. Stage all changes
-              await exec('git add -A', { cwd, maxBuffer: 20 * 1024 * 1024 });
+                // 2. Check working tree status before staging; block empty commit messages on localhost
+                const { stdout: preStatusOut } = await exec('git status --porcelain', {
+                  cwd,
+                  maxBuffer: 20 * 1024 * 1024,
+                });
+                let commitOutput = 'Working tree was clean, no new commit needed.';
+                let hasNewCommit = false;
 
-              // 4. Commit if any changes exist
-              const { stdout: statusOut } = await exec('git status --porcelain', { cwd, maxBuffer: 20 * 1024 * 1024 });
-              let commitOutput = 'Working tree was clean, no new commit needed.';
-              let hasNewCommit = false;
-
-              if (statusOut.trim()) {
-                if (customMsg) {
-                  const { stdout } = await exec(`git commit -m ${JSON.stringify(customMsg)}`, { cwd, maxBuffer: 20 * 1024 * 1024 });
-                  commitOutput = stdout.trim();
-                } else {
-                  const { stdout } = await exec('git commit --allow-empty-message -m ""', { cwd, maxBuffer: 20 * 1024 * 1024 });
-                  commitOutput = stdout.trim();
+                if (preStatusOut.trim()) {
+                  if (!customMsg) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(
+                      JSON.stringify({
+                        success: false,
+                        code: 'EMPTY_COMMIT_MESSAGE',
+                        message: 'Please enter a short commit message describing your changes.',
+                        error: 'Empty commit message blocked on localhost.',
+                      })
+                    );
+                    return;
+                  }
+                  await exec('git add -A', { cwd, maxBuffer: 20 * 1024 * 1024 });
+                  const { stdout } = await exec(`git commit -m ${JSON.stringify(customMsg)}`, {
+                    cwd,
+                    maxBuffer: 20 * 1024 * 1024,
+                  });
+                  commitOutput = sanitizeGitOutput(stdout.trim());
+                  hasNewCommit = true;
                 }
-                hasNewCommit = true;
-              }
 
               // 5. Push to origin with selected branch & upstream tracking
               let pushStdout = '';
@@ -2643,12 +2596,20 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
                 pushStderr = pushResult.stderr;
               }
 
-              // 6. Get last commit
+              // 6. Get last commit & persist lastPushedAt
               let lastCommit = '';
               try {
                 const { stdout } = await exec('git log -1 --oneline', { cwd });
                 lastCommit = stdout.trim();
               } catch {}
+              const lastPushedAt = new Date().toISOString();
+              try {
+                writePomegranateState(cwd, { lastPushedAt });
+              } catch {}
+              const parsedPushOrigin = resolvedRemote ? parseGitHubRemote(resolvedRemote) : null;
+              const pushRepoUrl = parsedPushOrigin
+                ? buildGitHubRepoUrls(parsedPushOrigin.owner, parsedPushOrigin.repo).repoUrl
+                : undefined;
 
               res.writeHead(200, { 'Content-Type': 'application/json' });
               res.end(
@@ -2656,11 +2617,13 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
                   success: true,
                   branch: targetBranch,
                   remote: resolvedRemote,
+                  repoUrl: pushRepoUrl,
                   hasNewCommit,
                   commitOutput,
-                  pushOutput: sanitizeGitError((pushStdout + '\n' + pushStderr).trim()),
+                  pushOutput: sanitizeGitOutput((pushStdout + '\n' + pushStderr).trim()),
                   lastCommit,
-                  message: `Successfully pushed to origin/${targetBranch}!`,
+                  lastPushedAt,
+                  message: `Saved and pushed to origin/${targetBranch}!`,
                 })
               );
               });

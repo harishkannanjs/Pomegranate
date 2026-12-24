@@ -4,6 +4,8 @@
 
 [build.environment]
   ROOT_BASE = "true"
+  BUN_VERSION = "1.4.0"
+  BUN_FLAGS = "--frozen-lockfile"
 
 [[headers]]
   for = "/*"
