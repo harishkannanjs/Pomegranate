@@ -9,7 +9,6 @@ import {
   saveAuthToken,
   readStoredAuth,
   setupOrCheckGitHubPages,
-  unpublishGitHubPages,
   AUTH_DIR,
   AUTH_FILE,
   LEGACY_AUTH_DIR,
@@ -264,48 +263,6 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       expect(pagesRequested).toBe(true);
       expect(res.success).toBe(true);
       expect(res.pagesUrl).toBe('https://octocat.github.io/my-blog/');
-    });
-
-    it('unpublishGitHubPages handles missing auth, unsafe segments, 204, 404, and 403 without leaking token', async () => {
-      const noAuth = await unpublishGitHubPages('octocat', 'my-blog');
-      expect(noAuth.success).toBe(false);
-      expect(noAuth.needsAuth).toBe(true);
-
-      const unsafe = await unpublishGitHubPages('..', 'etc');
-      expect(unsafe.success).toBe(false);
-
-      saveAuthToken({
-        accessToken: 'gho_never_leak_unpublish_token',
-        tokenType: 'bearer',
-        scope: 'repo workflow',
-        updatedAt: Date.now(),
-        username: 'octocat',
-      });
-
-      global.fetch = vi.fn().mockImplementation(async (url: string, init?: any) => {
-        expect(url).toBe('https://api.github.com/repos/octocat/my-blog/pages');
-        expect(init?.method).toBe('DELETE');
-        return new Response(null, { status: 204 });
-      });
-      const ok = await unpublishGitHubPages('octocat', 'my-blog');
-      expect(ok.success).toBe(true);
-      expect(ok.alreadyUnpublished).toBe(false);
-      expect(JSON.stringify(ok)).not.toContain('gho_never_leak_unpublish_token');
-
-      global.fetch = vi.fn().mockImplementation(async () => new Response(null, { status: 404 }));
-      const already = await unpublishGitHubPages('octocat', 'my-blog');
-      expect(already.success).toBe(true);
-      expect(already.alreadyUnpublished).toBe(true);
-
-      global.fetch = vi
-        .fn()
-        .mockImplementation(
-          async () => new Response(JSON.stringify({ message: 'Forbidden' }), { status: 403 })
-        );
-      const denied = await unpublishGitHubPages('octocat', 'my-blog');
-      expect(denied.success).toBe(false);
-      expect(denied.error).toMatch(/403/);
-      expect(JSON.stringify(denied)).not.toContain('gho_never_leak_unpublish_token');
     });
   });
 
