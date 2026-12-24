@@ -1,5 +1,4 @@
 ---
-import Panel from '@/components/chrome/Panel.astro';
 import Button from '@/components/chrome/Button.astro';
 ---
 
@@ -25,7 +24,7 @@ import Button from '@/components/chrome/Button.astro';
     </span>
   </div>
 
-  <!-- Main Unified Save & Push Card -->
+  <!-- Main Unified Save & Push Card (Expanded by default) -->
   <div
     id="deploy-publish-card"
     data-setting-panel="codespaces-push"
@@ -34,8 +33,29 @@ import Button from '@/components/chrome/Button.astro';
     data-search-title="Save & Push to GitHub"
     data-search-keywords="codespaces localhost push github fork save sync commit resume checklist"
   >
-    <Panel title="Save &amp; Push to GitHub">
-      <div class="space-y-4">
+    <details id="deploy-sec-publish" class="deploy-section-details font-mono text-xs" open>
+      <summary class="deploy-section-summary">
+        <span class="flex items-center gap-2 min-w-0">
+          <svg
+            class="deploy-sec-chevron w-3.5 h-3.5 text-read-accent shrink-0"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 18 6-6-6-6"></path>
+          </svg>
+          <span class="deploy-section-title truncate">Save &amp; Push to GitHub</span>
+        </span>
+        <span class="text-[10px] font-normal normal-case tracking-normal text-read-text-tertiary shrink-0">
+          git commit &middot; git push
+        </span>
+      </summary>
+      <div class="deploy-section-body space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="space-y-1 min-w-0">
             <div class="flex flex-wrap items-baseline gap-2">
@@ -208,10 +228,10 @@ import Button from '@/components/chrome/Button.astro';
           </div>
         </div>
       </div>
-    </Panel>
+    </details>
   </div>
 
-  <!-- Latest Changes & History Panel (both localhost & Codespaces) -->
+  <!-- Latest Changes & History Panel (Collapsed by default) -->
   <div
     id="deploy-changes-panel"
     data-setting-panel="deploy-changes"
@@ -220,8 +240,29 @@ import Button from '@/components/chrome/Button.astro';
     data-search-title="Latest Changes & History"
     data-search-keywords="changes unsaved history timeline diff discard commits git status log"
   >
-    <Panel title="Latest Changes &amp; History">
-      <div class="space-y-4 text-[11px]">
+    <details id="deploy-sec-changes" class="deploy-section-details font-mono text-xs">
+      <summary class="deploy-section-summary">
+        <span class="flex items-center gap-2 min-w-0">
+          <svg
+            class="deploy-sec-chevron w-3.5 h-3.5 text-read-accent shrink-0"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 18 6-6-6-6"></path>
+          </svg>
+          <span class="deploy-section-title truncate">Latest Changes &amp; History</span>
+        </span>
+        <span class="text-[10px] font-normal normal-case tracking-normal text-read-text-tertiary shrink-0">
+          unsaved changes &middot; recent saves
+        </span>
+      </summary>
+      <div class="deploy-section-body space-y-4 text-[11px]">
         <!-- Unsaved changes header -->
         <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
           <div>
@@ -264,12 +305,34 @@ import Button from '@/components/chrome/Button.astro';
           <ul id="deploy-recent-commits" class="space-y-1.5"></ul>
         </div>
       </div>
-    </Panel>
+    </details>
   </div>
 
-  <!-- First-Run Checklist Panel (Codespaces-only) -->
+  <!-- First-Run Checklist Panel (Codespaces-only, collapsed by default) -->
   <div id="cs-checklist-wrap" class="hidden" data-setting-panel="codespaces-checklist">
-    <Panel title="First-Run Publishing Checklist">
+    <details id="deploy-sec-checklist" class="deploy-section-details font-mono text-xs">
+      <summary class="deploy-section-summary">
+        <span class="flex items-center gap-2 min-w-0">
+          <svg
+            class="deploy-sec-chevron w-3.5 h-3.5 text-read-accent shrink-0"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 18 6-6-6-6"></path>
+          </svg>
+          <span class="deploy-section-title truncate">First-Run Publishing Checklist</span>
+        </span>
+        <span class="text-[10px] font-normal normal-case tracking-normal text-read-text-tertiary shrink-0">
+          codespaces setup
+        </span>
+      </summary>
+      <div class="deploy-section-body">
       <ol class="space-y-3 text-[11px]">
         <li class="flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
           <span id="cs-chk-public-icon" class="font-bold text-read-text-tertiary w-4 text-center mt-0.5">1</span>
@@ -361,7 +424,8 @@ import Button from '@/components/chrome/Button.astro';
           </div>
         </li>
       </ol>
-    </Panel>
+      </div>
+    </details>
   </div>
 </div>
 
@@ -1235,6 +1299,8 @@ import Button from '@/components/chrome/Button.astro';
 
     pushBtns.forEach((btn) => btn.addEventListener('click', runOneButtonFlow));
     window.addEventListener('pomegranate:request-push', () => {
+      const pubDetails = document.getElementById('deploy-sec-publish') as HTMLDetailsElement | null;
+      if (pubDetails) pubDetails.open = true;
       document.getElementById('deploy-publish-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       void runOneButtonFlow();
     });

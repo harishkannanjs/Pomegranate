@@ -904,7 +904,7 @@ const deployTargets = siteConfig.deployTargets || {};
     <!-- Unified Save & Push, Pre-Push Safety Check, Latest Changes & History, Codespaces Checklist -->
     <CodespacesPublishPanel />
 
-    <!-- Localhost GitHub Account Connection (Device Flow when configured; clear system-Git fallback otherwise) -->
+    <!-- Localhost GitHub Account Connection (Collapsed by default) -->
     <div
       data-setting-panel="github-auth"
       data-setting-item="deploy-github-auth"
@@ -912,8 +912,29 @@ const deployTargets = siteConfig.deployTargets || {};
       data-search-title="GitHub Account Connection"
       data-search-keywords="github auth login connect disconnect logout oauth revoke token device flow scope"
     >
-    <Panel title="GitHub Account (Localhost)">
-      <div class="space-y-3 text-xs">
+    <details id="deploy-sec-github-auth" class="deploy-section-details font-mono text-xs">
+      <summary class="deploy-section-summary">
+        <span class="flex items-center gap-2 min-w-0">
+          <svg
+            class="deploy-sec-chevron w-3.5 h-3.5 text-read-accent shrink-0"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 18 6-6-6-6"></path>
+          </svg>
+          <span class="deploy-section-title truncate">GitHub Account (Localhost)</span>
+        </span>
+        <span class="text-[10px] font-normal normal-case tracking-normal text-read-text-tertiary shrink-0">
+          Device Flow &middot; local Git login
+        </span>
+      </summary>
+      <div class="deploy-section-body space-y-3 text-xs">
         <!-- Fallback shown when GITHUB_CLIENT_ID is not configured on localhost -->
         <div id="gh-auth-system-git-view" class="hidden p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-1 text-[11px]">
           <div class="font-bold text-read-text-primary">Local push uses your computer&rsquo;s Git login</div>
@@ -970,13 +991,34 @@ const deployTargets = siteConfig.deployTargets || {};
           </div>
         </div>
       </div>
-    </Panel>
+    </details>
     </div>
 
-    <!-- Unified Hosting & Live Sites (4 Tiles in one section: GitHub Pages, Netlify, Vercel, Cloudflare Pages) -->
+    <!-- Unified Hosting & Live Sites (Collapsed by default; 4 Tiles: GitHub Pages, Netlify, Vercel, Cloudflare Pages) -->
     <div data-setting-panel="deploy-targets">
-    <Panel title="Hosting &amp; Live Sites">
-      <div class="space-y-4 text-xs">
+    <details id="deploy-sec-hosting" class="deploy-section-details font-mono text-xs">
+      <summary class="deploy-section-summary">
+        <span class="flex items-center gap-2 min-w-0">
+          <svg
+            class="deploy-sec-chevron w-3.5 h-3.5 text-read-accent shrink-0"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 18 6-6-6-6"></path>
+          </svg>
+          <span class="deploy-section-title truncate">Hosting &amp; Live Sites</span>
+        </span>
+        <span class="text-[10px] font-normal normal-case tracking-normal text-read-text-tertiary shrink-0">
+          GitHub Pages &middot; Netlify &middot; Vercel &middot; Cloudflare
+        </span>
+      </summary>
+      <div class="deploy-section-body space-y-4 text-xs">
         <p class="text-read-text-secondary leading-relaxed text-[11px]">
           GitHub Pages is the default zero-signup target. Connect Netlify, Vercel, or Cloudflare once — after that, every <strong>Push to GitHub</strong> updates them automatically.
           <span class="text-read-text-tertiary">Pause live site writes to <code>profile.json</code> and takes effect after you push. Remove opens a guided checklist — no platform API tokens are stored.</span>
@@ -1363,19 +1405,36 @@ const deployTargets = siteConfig.deployTargets || {};
           </div>
         </div>
       </div>
-    </Panel>
+    </details>
     </div>
 
     <!-- More publishing tools (collapsed by default; distinct from Privacy & Advanced tab) -->
     <details
       id="deploy-more-tools-details"
-      class="bg-read-bg-surface border border-read-border rounded-xl p-4 text-xs font-mono"
+      class="deploy-section-details font-mono text-xs"
     >
-      <summary class="cursor-pointer font-bold text-read-text-primary select-none flex flex-wrap items-center justify-between gap-2">
-        <span>More publishing tools</span>
-        <span class="text-[10px] font-normal text-read-text-tertiary">undo last push · sync fork · custom domain</span>
+      <summary class="deploy-section-summary">
+        <span class="flex items-center gap-2 min-w-0">
+          <svg
+            class="deploy-sec-chevron w-3.5 h-3.5 text-read-accent shrink-0"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 18 6-6-6-6"></path>
+          </svg>
+          <span class="deploy-section-title truncate">More publishing tools</span>
+        </span>
+        <span class="text-[10px] font-normal normal-case tracking-normal text-read-text-tertiary shrink-0">
+          undo last push &middot; sync fork &middot; custom domain
+        </span>
       </summary>
-      <div class="pt-4 mt-3 border-t border-read-border space-y-4 text-[11px]">
+      <div class="deploy-section-body space-y-4 text-[11px]">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <!-- Undo last push (safe revert commit — single home) -->
           <div
@@ -5996,7 +6055,15 @@ const deployTargets = siteConfig.deployTargets || {};
         }
       }
 
-      visibleItems.forEach((el) => el.classList.remove('hidden'));
+      visibleItems.forEach((el) => {
+        el.classList.remove('hidden');
+        // Auto-expand any collapsed Deploy <details> ancestor so search matches are immediately visible
+        let detailsAncestor = el.closest('details') as HTMLDetailsElement | null;
+        while (detailsAncestor) {
+          detailsAncestor.open = true;
+          detailsAncestor = detailsAncestor.parentElement?.closest('details') as HTMLDetailsElement | null;
+        }
+      });
 
       // Collapse empty panels, sections, and category tab panels
       settingPanels.forEach((pnl) => {
@@ -6225,6 +6292,13 @@ const deployTargets = siteConfig.deployTargets || {};
 
       const rawTarget = document.getElementById(targetId) as HTMLElement | null;
       if (!rawTarget) return;
+
+      // Auto-expand any collapsed Deploy <details> ancestor so jump target is visible & focusable
+      let jumpDetails = rawTarget.closest('details') as HTMLDetailsElement | null;
+      while (jumpDetails) {
+        jumpDetails.open = true;
+        jumpDetails = jumpDetails.parentElement?.closest('details') as HTMLDetailsElement | null;
+      }
 
       // For screen-reader-only toggle checkboxes, scroll & highlight the visible wrapper
       const settingItem = rawTarget.closest('[data-setting-item]') as HTMLElement | null;
@@ -6504,6 +6578,99 @@ const deployTargets = siteConfig.deployTargets || {};
       outline: 2px solid #f59e0b;
       outline-offset: 4px;
       animation: none;
+    }
+  }
+
+  /* Unified collapsible sections inside Settings > Deploy (TUI + Standard modes, zero hex literals) */
+  :global(.deploy-section-details) {
+    background-color: var(--read-bg-surface);
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+    overflow: hidden;
+  }
+
+  :global(html[data-theme='pomegranate'] .deploy-section-details),
+  :global(html[data-theme='blogly'] .deploy-section-details),
+  :global(html:not([data-theme]) .deploy-section-details) {
+    border: 2px solid var(--read-border-strong);
+    border-radius: 0.75rem;
+  }
+
+  :global(html[data-theme='pomegranate'] .deploy-section-details:hover),
+  :global(html[data-theme='pomegranate'] .deploy-section-details:focus-within),
+  :global(html[data-theme='blogly'] .deploy-section-details:hover),
+  :global(html[data-theme='blogly'] .deploy-section-details:focus-within),
+  :global(html:not([data-theme]) .deploy-section-details:hover),
+  :global(html:not([data-theme]) .deploy-section-details:focus-within) {
+    border-color: var(--read-accent);
+  }
+
+  :global(html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly']) .deploy-section-details) {
+    border: 1px solid var(--read-border);
+    border-radius: 0.5rem;
+    box-shadow:
+      0 1px 3px 0 rgb(0 0 0 / 0.1),
+      0 1px 2px -1px rgb(0 0 0 / 0.1);
+  }
+
+  :global(html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly']) .deploy-section-details:hover),
+  :global(html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly']) .deploy-section-details:focus-within) {
+    border-color: var(--read-border-strong);
+  }
+
+  :global(.deploy-section-summary) {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.9rem 1.25rem;
+    outline: none;
+  }
+
+  :global(.deploy-section-summary::-webkit-details-marker) {
+    display: none;
+  }
+
+  :global(.deploy-section-summary:hover),
+  :global(.deploy-section-summary:focus-visible) {
+    background-color: color-mix(in srgb, var(--read-bg-surface-raised) 45%, transparent);
+  }
+
+  :global(.deploy-section-summary:focus-visible) {
+    box-shadow: inset 0 0 0 2px var(--read-accent);
+  }
+
+  :global(.deploy-section-title) {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--read-accent);
+  }
+
+  :global(html[data-theme]:not([data-theme='pomegranate']):not([data-theme='blogly']) .deploy-section-title) {
+    color: var(--read-text-primary);
+  }
+
+  :global(.deploy-sec-chevron) {
+    transition: transform 180ms ease;
+  }
+
+  :global(.deploy-section-details[open] > .deploy-section-summary .deploy-sec-chevron) {
+    transform: rotate(90deg);
+  }
+
+  :global(.deploy-section-body) {
+    padding: 1rem 1.25rem 1.25rem;
+    border-top: 1px solid var(--read-border);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.deploy-sec-chevron) {
+      transition: none;
     }
   }
 </style>
