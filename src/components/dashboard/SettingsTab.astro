@@ -2024,6 +2024,13 @@ const deployTargets = siteConfig.deployTargets || {};
 
         <!-- Action links -->
         <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            id="host-remove-gh-unpublish-btn"
+            class="hidden pg-btn pg-btn-danger !py-2 !px-3.5"
+          >
+            Unpublish on GitHub now
+          </button>
           <a
             id="host-remove-open-link"
             href="#"
@@ -4409,6 +4416,7 @@ const deployTargets = siteConfig.deployTargets || {};
     let deviceFlowInterval: any = null;
     let currentVerificationUri = 'https://github.com/login/device';
     let remoteRepoWebUrl = '';
+    let isGitHubTokenConnected = false;
 
     function openDeviceFlowModal() {
       const modal = document.getElementById('device-flow-modal');
@@ -4532,6 +4540,7 @@ const deployTargets = siteConfig.deployTargets || {};
         const res = await fetch('/api/auth-status?verify=true');
         const data = await res.json();
         if (res.ok && data.connected) {
+          isGitHubTokenConnected = true;
           systemGitView?.classList.add('hidden');
           disconnectedView?.classList.add('hidden');
           connectedView?.classList.remove('hidden');
@@ -4550,6 +4559,7 @@ const deployTargets = siteConfig.deployTargets || {};
             headerBadge.appendChild(pill);
           }
         } else if (res.ok && data.clientIdConfigured === false) {
+          isGitHubTokenConnected = false;
           systemGitView?.classList.remove('hidden');
           disconnectedView?.classList.add('hidden');
           connectedView?.classList.add('hidden');
@@ -4561,6 +4571,7 @@ const deployTargets = siteConfig.deployTargets || {};
             headerBadge.appendChild(pill);
           }
         } else {
+          isGitHubTokenConnected = false;
           systemGitView?.classList.add('hidden');
           disconnectedView?.classList.remove('hidden');
           connectedView?.classList.add('hidden');
@@ -5064,6 +5075,7 @@ const deployTargets = siteConfig.deployTargets || {};
     const removeCopyWarning = document.getElementById('host-remove-copy-warning');
     const removeNotes = document.getElementById('host-remove-notes');
     const removeOpenLink = document.getElementById('host-remove-open-link') as HTMLAnchorElement | null;
+    const removeGhUnpublishBtn = document.getElementById('host-remove-gh-unpublish-btn') as HTMLButtonElement | null;
     const removeCopyLinkBtn = document.getElementById('host-remove-copy-link-btn');
     const removeCheckGoneBtn = document.getElementById('host-remove-check-gone-btn') as HTMLButtonElement | null;
     const removeCheckResult = document.getElementById('host-remove-check-result');
@@ -5132,6 +5144,11 @@ const deployTargets = siteConfig.deployTargets || {};
       if (removeOpenLink) {
         removeOpenLink.href = removeTargetUrl;
         removeOpenLink.textContent = `${guide.primaryButtonLabel} ↗`;
+      }
+
+      if (removeGhUnpublishBtn) {
+        removeGhUnpublishBtn.classList.toggle('hidden', !(host === 'github' && isGitHubTokenConnected));
+        removeGhUnpublishBtn.disabled = false;
       }
 
       if (removeCheckResult) {
@@ -5207,6 +5224,57 @@ const deployTargets = siteConfig.deployTargets || {};
       const trigger = removeModalReturnFocus;
       closeRemoveHostModal(false);
       if (host) openPauseHostModal(host, trigger);
+    }, { signal: settingsSignal });
+
+    removeGhUnpublishBtn?.addEventListener('click', async () => {
+      if (removeTargetHost !== 'github' || !removeCheckResult) return;
+      const confirmed = await showConfirmDialog({
+        title: 'Unpublish GitHub Pages now?',
+        message:
+          'Calls the GitHub API to remove the Pages site configuration immediately. Your repository and blog posts stay untouched. Future workflow runs may republish if Deploy workflow remains enabled.',
+        confirmLabel: 'Unpublish on GitHub',
+        cancelLabel: 'Cancel',
+        variant: 'danger',
+      });
+      if (!confirmed) return;
+
+      removeGhUnpublishBtn.disabled = true;
+      removeCheckResult.textContent = 'Unpublishing GitHub Pages via API...';
+      removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-secondary';
+      removeCheckResult.classList.remove('hidden');
+
+      try {
+        const res = await fetch('/api/unpublish-pages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirm: true }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          removeCheckResult.textContent = data.alreadyUnpublished
+            ? 'GitHub Pages was already unpublished.'
+            : 'GitHub Pages unpublished on GitHub. Check the box below if you also want to clear Pomegranate tracking.';
+          removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-chrome-success/60 rounded-[2px] text-chrome-success';
+          if (removeCheckbox) {
+            removeCheckbox.checked = true;
+            removeCheckbox.dispatchEvent(new Event('change'));
+          }
+          window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+          notify('GitHub Pages unpublished on GitHub.');
+        } else {
+          removeCheckResult.textContent = data.error || 'Could not unpublish automatically — use the manual steps above.';
+          removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-chrome-danger/60 rounded-[2px] text-chrome-danger';
+          if (data.needsAuth) {
+            isGitHubTokenConnected = false;
+            removeGhUnpublishBtn.classList.add('hidden');
+          }
+        }
+      } catch (err: any) {
+        removeCheckResult.textContent = `Network error: ${err?.message || 'could not reach local server'}. Use the manual steps above.`;
+        removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-chrome-danger/60 rounded-[2px] text-chrome-danger';
+      } finally {
+        removeGhUnpublishBtn.disabled = false;
+      }
     }, { signal: settingsSignal });
 
     removeCopyLinkBtn?.addEventListener('click', async () => {

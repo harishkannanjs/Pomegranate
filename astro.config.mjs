@@ -2176,6 +2176,50 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
         }
       });
 
+      registerApi('/api/unpublish-pages', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', async () => {
+          try {
+            let payload = {};
+            try { payload = JSON.parse(body || '{}'); } catch {}
+            if (payload.confirm !== true) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Explicit confirmation is required.' }));
+              return;
+            }
+            const cwd = process.cwd();
+            let remote = '';
+            try {
+              const { stdout } = await exec('git remote get-url origin', { cwd });
+              remote = stdout.trim();
+            } catch {}
+            const parsedOrigin = remote ? parseGitHubRemote(remote) : null;
+            if (!parsedOrigin) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Could not parse a valid github.com origin URL.' }));
+              return;
+            }
+            const canonical = await resolveCanonicalGitHubRepo(parsedOrigin.owner, parsedOrigin.repo, { cwd });
+            const deviceFlowPath = path.resolve(process.cwd(), 'src', 'lib', 'github-device-flow.ts');
+            const { unpublishGitHubPages } = await server.ssrLoadModule(deviceFlowPath);
+            const result = await unpublishGitHubPages(canonical.owner, canonical.repo);
+            res.writeHead(result.success ? 200 : result.needsAuth ? 401 : 500, {
+              'Content-Type': 'application/json',
+            });
+            res.end(JSON.stringify({ ...result, owner: canonical.owner, repo: canonical.repo }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: err.message }));
+          }
+        });
+      });
+
       registerApi('/api/deploy-status', async (req, res) => {
         if (req.method === 'GET') {
           try {
