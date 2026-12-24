@@ -236,9 +236,10 @@ const dashboardTabs = [
       }
       document.getElementById('settings-cat-tab-deploy')?.click();
       setTimeout(() => {
-        document
-          .getElementById('cs-publish-root')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        (
+          document.getElementById('deploy-publish-card') ||
+          document.getElementById('cs-publish-root')
+        )?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 100);
     });
 

@@ -5,7 +5,6 @@ import Input from '@/components/chrome/Input.astro';
 import Panel from '@/components/chrome/Panel.astro';
 import Toggle from '@/components/chrome/Toggle.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
-import CornerPanel from '@/components/patterns/CornerPanel.astro';
 import HomeSettingsGroup from './HomeSettingsGroup.astro';
 import SettingsCategoryBar from './SettingsCategoryBar.astro';
 import CodespacesPublishPanel from './CodespacesPublishPanel.astro';
@@ -883,7 +882,7 @@ const deployTargets = siteConfig.deployTargets || {};
       data-settings-tab-panel="deploy"
       class="hidden space-y-6"
     >
-  <!-- 4. Deployment & GitHub Authentication Section -->
+  <!-- 4. Publish & Deploy Section -->
   <section class="space-y-6" data-setting-section="deploy">
     <div
       data-search-category-label
@@ -891,82 +890,47 @@ const deployTargets = siteConfig.deployTargets || {};
     >
       <span>Deploy</span>
     </div>
-    <div class="flex items-center justify-between pb-2 border-b border-read-border">
-      <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
+      <div class="flex items-baseline gap-2">
         <span class="text-read-accent font-bold">|</span>
-        <h2 class="text-base font-bold text-read-text-primary">Deploy &amp; GitHub Authentication</h2>
+        <h2 class="text-base font-bold text-read-text-primary">Publish &amp; Deploy</h2>
+        <span class="text-[10px] text-read-text-tertiary">GitHub &amp; hosting</span>
       </div>
       <div id="github-auth-header-badge" class="flex items-center gap-2 text-xs">
-        <span class="text-[11px] text-read-text-tertiary">Checking GitHub auth...</span>
+        <span class="text-[11px] text-read-text-tertiary">Loading status...</span>
       </div>
     </div>
 
-    <!-- Operational Status & Security Card (Pattern #1 CornerPanel) -->
-    <div
-      data-setting-panel="deploy-security"
-      data-setting-item="deploy-verification"
-      data-setting-category="deploy"
-      data-search-title="Deploy Verification & Security"
-      data-search-keywords="deploy verification security pipeline github pages oauth static dist cdn"
-    >
-    <CornerPanel title="Deploy Verification & Security" badge="PIPELINE: ACTIVE">
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-[11px] font-mono pt-1">
-        <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Target Provider</div>
-          <div class="text-read-text-primary font-bold mt-0.5">GitHub Pages</div>
-        </div>
-        <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Auth Protocol</div>
-          <div class="text-read-text-primary font-bold mt-0.5">Device Flow (OAuth)</div>
-        </div>
-        <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Build Target</div>
-          <div class="text-read-text-primary font-bold mt-0.5">Static dist/</div>
-        </div>
-        <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Pipeline</div>
-          <div class="text-read-accent font-bold mt-0.5 truncate">deploy.yml</div>
-        </div>
-        <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Encryption</div>
-          <div class="text-read-text-primary font-bold mt-0.5">Local Token</div>
-        </div>
-        <div>
-          <div class="text-[10px] text-read-text-tertiary uppercase font-bold tracking-wider">Hosting Tier</div>
-          <div class="text-read-text-primary font-bold mt-0.5">Edge CDN</div>
-        </div>
-      </div>
-
-      <!-- Architecture Callout -->
-      <div class="mt-3 p-2.5 bg-read-bg-base/70 border-l-2 border-read-accent border border-read-border/50 rounded-[2px] text-[11px] font-mono space-y-1">
-        <div class="text-read-text-primary font-bold">Deploy Verification &amp; Security:</div>
-        <div class="text-read-text-secondary leading-relaxed space-y-0.5">
-          <div>&gt; Isolated Build: Dashboard excluded from production artifacts</div>
-          <div>&gt; Direct Token Exchange: No intermediary auth proxies or logging</div>
-        </div>
-      </div>
-    </CornerPanel>
-    </div>
-
-    <!-- Codespaces One-Button Publish, First-Run Checklist & Resume Link -->
+    <!-- Unified Save & Push, Pre-Push Safety Check, Latest Changes & History, Codespaces Checklist -->
     <CodespacesPublishPanel />
 
-    <!-- GitHub Device Flow Connection Panel -->
+    <!-- Localhost GitHub Account Connection (Device Flow when configured; clear system-Git fallback otherwise) -->
     <div
       data-setting-panel="github-auth"
       data-setting-item="deploy-github-auth"
       data-setting-category="deploy"
-      data-search-title="GitHub Account Connection (Device Flow)"
+      data-search-title="GitHub Account Connection"
       data-search-keywords="github auth login connect disconnect logout oauth revoke token device flow scope"
     >
-    <Panel title="GitHub Account Connection (Device Flow)">
-      <div class="space-y-4 text-xs">
-        <div id="gh-auth-disconnected-view" class="space-y-3">
+    <Panel title="GitHub Account (Localhost)">
+      <div class="space-y-3 text-xs">
+        <!-- Fallback shown when GITHUB_CLIENT_ID is not configured on localhost -->
+        <div id="gh-auth-system-git-view" class="hidden p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-1 text-[11px]">
+          <div class="font-bold text-read-text-primary">Local push uses your computer&rsquo;s Git login</div>
+          <p class="text-read-text-secondary leading-relaxed">
+            No GitHub App Client ID (<code class="text-read-accent">GITHUB_CLIENT_ID</code>) is configured for Device Flow on this machine, so saving to GitHub uses your existing Git credentials or SSH key.
+          </p>
+        </div>
+
+        <div id="gh-auth-disconnected-view" class="hidden space-y-3">
           <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div class="space-y-1">
-              <div class="font-bold text-read-text-primary">Connect with GitHub Device Flow</div>
+              <div class="font-bold text-read-text-primary">
+                Sign in with GitHub
+                <span class="text-[10px] font-normal text-read-text-tertiary ml-1">Device Flow (OAuth)</span>
+              </div>
               <p class="text-read-text-secondary leading-relaxed text-[11px]">
-                Authenticate with your personal GitHub account to enable one-click publishing and automated GitHub Pages setup without requiring manual command-line git configuration. No client secret is ever stored on this machine.
+                Connect your GitHub account to push and configure GitHub Pages without manual terminal credentials. No client secret is stored on this machine.
               </p>
             </div>
             <Button variant="primary" data-action="open-device-flow">
@@ -974,7 +938,7 @@ const deployTargets = siteConfig.deployTargets || {};
             </Button>
           </div>
           <div class="p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-[11px] text-read-text-tertiary">
-            ℹ Device Flow runs entirely between your local browser, local Bun process, and GitHub. No credentials ever pass through a hosted server.
+            Device Flow runs between your browser, local Bun process, and GitHub. No hosted backend is involved.
           </div>
         </div>
 
@@ -988,7 +952,7 @@ const deployTargets = siteConfig.deployTargets || {};
               <div>
                 <div class="flex items-center gap-2">
                   <span class="font-bold text-read-text-primary text-sm" id="gh-connected-username">@username</span>
-                  <span class="text-[10px] px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-bold rounded-[2px]">
+                  <span class="text-[10px] px-2 py-0.5 bg-chrome-success/10 border border-chrome-success/40 text-chrome-success font-bold rounded-[2px]">
                     ✓ Connected
                   </span>
                 </div>
@@ -1002,183 +966,190 @@ const deployTargets = siteConfig.deployTargets || {};
             </Button>
           </div>
           <div class="px-1 text-[11px] text-read-text-tertiary">
-            Removes the locally stored token. To revoke remote OAuth access, visit <a href="https://github.com/settings/connections/applications" target="_blank" rel="noopener" class="text-read-accent hover:underline">GitHub Authorized Applications ↗</a>.
+            Removes the local token in <code>.pomegranate/auth.json</code>. To revoke remote OAuth access, visit <a href="https://github.com/settings/connections/applications" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline">GitHub Authorized Applications ↗</a>.
           </div>
         </div>
       </div>
     </Panel>
     </div>
 
-    <!-- Multi-Target Deploy Panels -->
-    <div data-setting-panel="deploy-targets">
-    <Panel title="Multi-Target Deployment (4 Targets)">
-      <div class="space-y-6 text-xs">
-        <p class="text-read-text-secondary leading-relaxed">
-          Publish your static Pomegranate articles to any of the four supported hosting targets. GitHub Pages is pre-configured and runs automatically on every commit.
-        </p>
-
-        <!-- 1. GitHub Pages (Emphasized Target) -->
-        <div
-          data-setting-item="deploy-github-pages"
-          data-setting-category="deploy"
-          data-search-title="GitHub Pages"
-          data-search-keywords="github pages deploy publish hosting default workflow actions deploy.yml"
-          class="relative p-4 border-2 border-read-accent/80 bg-read-bg-surface-raised/40 rounded-xl flex flex-col gap-3 shadow-lg shadow-read-accent/5"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-read-border">
-            <div class="flex items-center gap-2">
-              <span class="font-bold text-sm text-read-text-primary">1. GitHub Pages</span>
+    <!-- Your Live Site (GitHub Pages Default) + Setup Checklist -->
+    <div
+      data-setting-item="deploy-github-pages"
+      data-setting-category="deploy"
+      data-search-title="Your Live Site (GitHub Pages)"
+      data-search-keywords="github pages live site publish hosting default workflow actions deploy.yml checklist"
+    >
+    <Panel title="Your Live Site">
+      <div class="space-y-4 text-xs">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-sm text-read-text-primary">GitHub Pages</span>
               <span class="text-[10px] px-2 py-0.5 bg-read-accent/15 border border-read-accent text-read-accent font-bold rounded-[2px]">
-                ★ DEFAULT TARGET · ZERO SIGN-UP
+                Default target
               </span>
+              <span class="text-[10px] text-read-text-tertiary">.github/workflows/deploy.yml</span>
             </div>
-            <Button variant="primary" data-action="enable-pages">
-              Enable / Sync Pages
-            </Button>
-          </div>
-
-          <p class="text-read-text-secondary text-[11px] leading-relaxed">
-            Runs fully automated builds inside your repository via GitHub Actions (<code class="text-read-accent">.github/workflows/deploy.yml</code>). Zero external platform registration required.
-          </p>
-
-          <!-- Timeline status indicator -->
-          <div id="gh-pages-timeline-container" class="p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-[11px] font-mono flex items-center gap-2">
-            <span id="gh-pages-timeline-icon" class="text-read-accent font-bold">●</span>
-            <span id="gh-pages-timeline-text" class="text-read-text-secondary">Ready to sync or trigger deployment.</span>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <div class="p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
-              <div class="text-[10px] text-read-text-tertiary uppercase">Target Site URL</div>
-              <a id="deploy-target-url" href={siteConfig.siteUrl} target="_blank" rel="noopener" class="text-read-accent font-bold hover:underline block truncate mt-0.5">
-                {siteConfig.siteUrl}
+            <div class="flex flex-wrap items-center gap-2 pt-0.5">
+              <a
+                id="deploy-target-url"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-read-accent font-bold hover:underline break-all"
+              >
+                —
               </a>
-            </div>
-
-            <div class="p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
-              <div class="text-[10px] text-read-text-tertiary uppercase">Remote Repository</div>
-              <a id="deploy-remote-repo" href={siteConfig.githubUrl} target="_blank" rel="noopener" class="text-read-text-primary font-bold hover:underline block truncate mt-0.5">
-                {siteConfig.githubUrl || 'https://github.com/harishkannanjs/Pomegranate'}
-              </a>
+              <button
+                type="button"
+                id="deploy-copy-site-url-btn"
+                class="text-[10px] px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer"
+              >
+                Copy URL
+              </button>
+              <button
+                type="button"
+                id="deploy-check-site-btn"
+                class="text-[10px] px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer"
+              >
+                Check responds
+              </button>
             </div>
           </div>
-
-          <div class="pt-1 flex items-center justify-between text-[11px]">
-            <a id="deploy-workflow-url" href="#" target="_blank" rel="noopener" class="text-read-accent hover:underline hidden">
-              → View GitHub Actions Deployment Runs ↗
-            </a>
-            <span id="gh-pages-status-badge" class="text-[10px] text-read-text-tertiary">
-              Status: Checking...
-            </span>
-          </div>
+          <Button variant="primary" data-action="enable-pages" class="shrink-0">
+            Open / Sync Pages
+          </Button>
         </div>
 
-        <!-- 3 External Target Cards Grid: Vercel, Netlify, Cloudflare Pages -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
-          <!-- 2. Vercel -->
-          <div
-            data-setting-item="deploy-vercel"
-            data-setting-category="deploy"
-            data-search-title="Vercel Deployment"
-            data-search-keywords="vercel deploy publish hosting live url vercel.json edge"
-            class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
-          >
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="font-bold text-xs text-read-text-primary">2. Vercel</span>
-                <span class="text-[10px] text-read-text-tertiary font-mono">vercel.json</span>
-              </div>
-              <p class="text-[11px] text-read-text-secondary leading-relaxed">
-                Import repository to Vercel's global edge network using zero-config static template.
-              </p>
-            </div>
-
-            <div class="space-y-2.5 pt-2 border-t border-read-border">
-              <Button variant="secondary" data-action="deploy-vercel" class="w-full justify-center">
-                Deploy to Vercel ↗
-              </Button>
-
-              <!-- Live URL paste and display -->
-              <div class="space-y-1.5 pt-1">
-                <label for="target-url-vercel" class="text-[10px] text-read-text-tertiary uppercase font-mono">Paste Live URL:</label>
-                <div>
-                  <Input id="target-url-vercel" placeholder="https://your-blog.vercel.app" value={deployTargets.vercel || ''} class="text-[11px]" />
-                </div>
-                <div id="live-url-display-vercel" class="pt-1">
-                  <!-- Populated dynamically -->
-                </div>
-              </div>
-            </div>
+        <!-- Truthful deploy status line (from GitHub Actions API) -->
+        <div id="gh-pages-timeline-container" class="p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-[11px] font-mono flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="gh-pages-timeline-icon" class="text-read-text-tertiary font-bold">●</span>
+            <span id="gh-pages-timeline-text" class="text-read-text-secondary">Loading GitHub Actions status...</span>
           </div>
+          <span id="gh-pages-status-badge" class="text-[10px] text-read-text-tertiary shrink-0"></span>
+        </div>
 
-          <!-- 3. Netlify -->
+        <div id="deploy-site-reach-note" class="hidden text-[11px] text-read-text-secondary"></div>
+
+        <!-- Detected Setup Checklist -->
+        <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2 text-[11px]">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-read-text-primary">Setup check</span>
+            <span class="text-[10px] text-read-text-tertiary">detected state</span>
+          </div>
+          <ul id="deploy-setup-checklist" class="space-y-1.5 text-read-text-secondary"></ul>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <a id="deploy-workflow-url" href="#" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline hidden">
+            View GitHub Actions runs ↗
+          </a>
+          <a id="deploy-pages-settings-link" href="#" target="_blank" rel="noopener noreferrer" class="text-read-text-secondary hover:text-read-accent hover:underline hidden">
+            Open Pages settings ↗
+          </a>
+        </div>
+      </div>
+    </Panel>
+    </div>
+
+    <!-- Other Hosting Platforms (Guide — not yet verified live) -->
+    <div data-setting-panel="deploy-targets">
+    <Panel title="Other Hosting Platforms (Optional)">
+      <div class="space-y-4 text-xs">
+        <p class="text-read-text-secondary leading-relaxed text-[11px]">
+          Prefer another host? Connect your repository once using a setup guide below — after that, every <strong>Push to GitHub</strong> updates your site automatically.
+          <span class="text-read-text-tertiary">Live fork imports are not yet verified; each card is labelled as a guide.</span>
+        </p>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <!-- Netlify -->
           <div
             data-setting-item="deploy-netlify"
             data-setting-category="deploy"
-            data-search-title="Netlify Deployment"
-            data-search-keywords="netlify deploy publish hosting live url netlify.toml cdn"
+            data-search-title="Netlify Setup Guide"
+            data-search-keywords="netlify deploy publish hosting live url netlify.toml cdn bun"
             class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
           >
             <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="font-bold text-xs text-read-text-primary">3. Netlify</span>
-                <span class="text-[10px] text-read-text-tertiary font-mono">netlify.toml</span>
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <span class="font-bold text-xs text-read-text-primary">Netlify</span>
+                <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide · needs setup check</span>
               </div>
               <p class="text-[11px] text-read-text-secondary leading-relaxed">
-                Connect and build with Netlify's high-performance CDN using pre-configured security headers.
+                Uses <code class="text-read-accent">netlify.toml</code> (pins <code class="text-read-accent">BUN_VERSION = 1.4.0</code>). Note: text <code class="text-read-accent">bun.lock</code> detection is unverified on Netlify.
               </p>
             </div>
 
             <div class="space-y-2.5 pt-2 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-netlify" class="w-full justify-center">
-                Deploy to Netlify ↗
+                Open Netlify Guide ↗
               </Button>
-
-              <!-- Live URL paste and display -->
               <div class="space-y-1.5 pt-1">
-                <label for="target-url-netlify" class="text-[10px] text-read-text-tertiary uppercase font-mono">Paste Live URL:</label>
-                <div>
-                  <Input id="target-url-netlify" placeholder="https://your-blog.netlify.app" value={deployTargets.netlify || ''} class="text-[11px]" />
-                </div>
-                <div id="live-url-display-netlify" class="pt-1">
-                  <!-- Populated dynamically -->
-                </div>
+                <label for="target-url-netlify" class="text-[10px] text-read-text-tertiary uppercase font-mono">Saved Live URL:</label>
+                <Input id="target-url-netlify" placeholder="https://your-blog.netlify.app" value={deployTargets.netlify || ''} class="text-[11px]" />
+                <div id="live-url-display-netlify" class="pt-1"></div>
               </div>
             </div>
           </div>
 
-          <!-- 4. Cloudflare Pages -->
+          <!-- Vercel -->
           <div
-            data-setting-item="deploy-cloudflare"
+            data-setting-item="deploy-vercel"
             data-setting-category="deploy"
-            data-search-title="Cloudflare Pages Deployment"
-            data-search-keywords="cloudflare pages deploy publish hosting live url wrangler.toml edge"
+            data-search-title="Vercel Setup Guide"
+            data-search-keywords="vercel deploy publish hosting live url vercel.json edge bun"
             class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
           >
             <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="font-bold text-xs text-read-text-primary">4. Cloudflare Pages</span>
-                <span class="text-[10px] text-read-text-tertiary font-mono">wrangler.toml</span>
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <span class="font-bold text-xs text-read-text-primary">Vercel</span>
+                <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide</span>
               </div>
               <p class="text-[11px] text-read-text-secondary leading-relaxed">
-                Zero cold-start edge distribution configured via root static build output.
+                Uses <code class="text-read-accent">vercel.json</code> with <code class="text-read-accent">bun install --frozen-lockfile</code>. Vercel docs confirm <code class="text-read-accent">bun.lock</code> auto-detection.
+              </p>
+            </div>
+
+            <div class="space-y-2.5 pt-2 border-t border-read-border">
+              <Button variant="secondary" data-action="deploy-vercel" class="w-full justify-center">
+                Open Vercel Guide ↗
+              </Button>
+              <div class="space-y-1.5 pt-1">
+                <label for="target-url-vercel" class="text-[10px] text-read-text-tertiary uppercase font-mono">Saved Live URL:</label>
+                <Input id="target-url-vercel" placeholder="https://your-blog.vercel.app" value={deployTargets.vercel || ''} class="text-[11px]" />
+                <div id="live-url-display-vercel" class="pt-1"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cloudflare Pages -->
+          <div
+            data-setting-item="deploy-cloudflare"
+            data-setting-category="deploy"
+            data-search-title="Cloudflare Pages Setup Guide"
+            data-search-keywords="cloudflare pages deploy publish hosting live url wrangler.toml edge bun"
+            class="relative p-3.5 bg-read-bg-base border border-read-border rounded-xl flex flex-col justify-between gap-3"
+          >
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <span class="font-bold text-xs text-read-text-primary">Cloudflare Pages</span>
+                <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide · needs setup</span>
+              </div>
+              <p class="text-[11px] text-read-text-secondary leading-relaxed">
+                No URL repo prefill. Set <code class="text-read-accent">BUN_VERSION=1.4.0</code>, <code class="text-read-accent">SKIP_DEPENDENCY_INSTALL=true</code>, and build command <code class="text-read-accent">bun install &amp;&amp; bun run build</code>.
               </p>
             </div>
 
             <div class="space-y-2.5 pt-2 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-cloudflare" class="w-full justify-center">
-                Deploy to Cloudflare ↗
+                Open Cloudflare Guide ↗
               </Button>
-
-              <!-- Live URL paste and display -->
               <div class="space-y-1.5 pt-1">
-                <label for="target-url-cloudflare" class="text-[10px] text-read-text-tertiary uppercase font-mono">Paste Live URL:</label>
-                <div>
-                  <Input id="target-url-cloudflare" placeholder="https://your-blog.pages.dev" value={deployTargets.cloudflare || ''} class="text-[11px]" />
-                </div>
-                <div id="live-url-display-cloudflare" class="pt-1">
-                  <!-- Populated dynamically -->
-                </div>
+                <label for="target-url-cloudflare" class="text-[10px] text-read-text-tertiary uppercase font-mono">Saved Live URL:</label>
+                <Input id="target-url-cloudflare" placeholder="https://your-blog.pages.dev" value={deployTargets.cloudflare || ''} class="text-[11px]" />
+                <div id="live-url-display-cloudflare" class="pt-1"></div>
               </div>
             </div>
           </div>
@@ -1186,6 +1157,68 @@ const deployTargets = siteConfig.deployTargets || {};
       </div>
     </Panel>
     </div>
+
+    <!-- Advanced Fold (collapsed by default) -->
+    <details
+      id="deploy-advanced-details"
+      class="bg-read-bg-surface border border-read-border rounded-xl p-4 text-xs font-mono"
+    >
+      <summary class="cursor-pointer font-bold text-read-text-primary select-none flex flex-wrap items-center justify-between gap-2">
+        <span>Advanced</span>
+        <span class="text-[10px] font-normal text-read-text-tertiary">sync fork · undo last push · backup ZIP · custom domain · security notes</span>
+      </summary>
+      <div class="pt-4 mt-3 border-t border-read-border space-y-4 text-[11px]">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Undo last push (safe revert commit) -->
+          <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2">
+            <div class="font-bold text-read-text-primary">Undo last push <span class="text-[10px] font-normal text-read-text-tertiary">git revert HEAD</span></div>
+            <p id="deploy-revert-reason" class="text-read-text-secondary leading-relaxed">
+              Checking if the latest commit can be reverted safely...
+            </p>
+            <Button variant="secondary" id="deploy-revert-btn" data-action="undo-last-change">
+              Undo Last Push
+            </Button>
+          </div>
+
+          <!-- Backup ZIP & Sync fork -->
+          <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2">
+            <div class="font-bold text-read-text-primary">Backup &amp; fork sync</div>
+            <p class="text-read-text-secondary leading-relaxed">
+              Download your writing and config as a ZIP, or open GitHub to sync your fork with upstream updates.
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" data-action="export-site-zip">Export ZIP</Button>
+              <a
+                id="deploy-sync-fork-link"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-[11px] text-read-accent underline font-bold hover:opacity-80 hidden"
+              >
+                Sync fork on GitHub ↗
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Custom domain help -->
+        <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-1.5">
+          <div class="font-bold text-read-text-primary">Custom domain help <span class="text-[10px] font-normal text-read-text-tertiary">CNAME · DNS</span></div>
+          <ul class="list-disc pl-4 space-y-1 text-read-text-secondary">
+            <li><strong>GitHub Pages:</strong> Settings → Pages → Custom domain, then add the DNS records GitHub shows. Also set your domain in <em>Profile / raw config</em> (<code class="text-read-accent">siteUrl</code>) so sitemap and RSS use it.</li>
+            <li><strong>Netlify / Vercel / Cloudflare:</strong> Add the domain in that host&rsquo;s dashboard; platform build env vars automatically populate canonical sitemap and RSS URLs.</li>
+          </ul>
+        </div>
+
+        <!-- Honest factual security notes -->
+        <div class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-1 text-read-text-secondary">
+          <div class="font-bold text-read-text-primary">Where data lives</div>
+          <div>• This dashboard is excluded from production builds (<code class="text-read-accent">dist/</code>).</div>
+          <div>• Local state and any optional OAuth token live in gitignored <code class="text-read-accent">.pomegranate/</code> (not committed, not encrypted).</div>
+          <div>• No hosted Pomegranate server receives your writing or credentials.</div>
+        </div>
+      </div>
+    </details>
   </section>
     </div>
 
@@ -3900,22 +3933,22 @@ const deployTargets = siteConfig.deployTargets || {};
       } else if (action === 'enable-pages') {
         enableOrSyncPages();
       } else if (action === 'deploy-vercel') {
-        const repoUrl =
-          remoteRepoWebUrl ||
-          (document.getElementById('deploy-remote-repo') as HTMLAnchorElement | null)?.href ||
-          'https://github.com/harishkannanjs/glyph.sh';
-        window.open(`https://vercel.com/new/clone?repository-url=${encodeURIComponent(repoUrl)}`, '_blank');
-        notify('Opened Vercel Deployment in new tab ↗');
+        if (!remoteRepoWebUrl) {
+          notify('Connect your GitHub repository first so Vercel knows which repo to import.', true);
+          return;
+        }
+        window.open(`https://vercel.com/new/clone?repository-url=${encodeURIComponent(remoteRepoWebUrl)}`, '_blank');
+        notify('Opened Vercel setup guide in new tab ↗');
       } else if (action === 'deploy-netlify') {
-        const repoUrl =
-          remoteRepoWebUrl ||
-          (document.getElementById('deploy-remote-repo') as HTMLAnchorElement | null)?.href ||
-          'https://github.com/harishkannanjs/glyph.sh';
-        window.open(`https://app.netlify.com/start/deploy?repository=${encodeURIComponent(repoUrl)}`, '_blank');
-        notify('Opened Netlify Deployment in new tab ↗');
+        if (!remoteRepoWebUrl) {
+          notify('Connect your GitHub repository first so Netlify knows which repo to import.', true);
+          return;
+        }
+        window.open(`https://app.netlify.com/start/deploy?repository=${encodeURIComponent(remoteRepoWebUrl)}`, '_blank');
+        notify('Opened Netlify setup guide in new tab ↗');
       } else if (action === 'deploy-cloudflare') {
         window.open('https://dash.cloudflare.com/?to=/:account/pages/new', '_blank');
-        notify('Opened Cloudflare Pages Dashboard in new tab ↗');
+        notify('Opened Cloudflare Pages setup guide in new tab ↗');
       }
     }, { signal: settingsSignal });
 
@@ -4052,8 +4085,10 @@ const deployTargets = siteConfig.deployTargets || {};
     }
 
     async function checkAuthStatus() {
+      const systemGitView = document.getElementById('gh-auth-system-git-view');
       const disconnectedView = document.getElementById('gh-auth-disconnected-view');
       const connectedView = document.getElementById('gh-auth-connected-view');
+      const headerBadge = document.getElementById('github-auth-header-badge');
       const usernameEl = document.getElementById('gh-connected-username');
       const scopeEl = document.getElementById('gh-connected-scope');
       const avatarImg = document.getElementById('gh-connected-avatar-img') as HTMLImageElement | null;
@@ -4063,8 +4098,9 @@ const deployTargets = siteConfig.deployTargets || {};
         const res = await fetch('/api/auth-status?verify=true');
         const data = await res.json();
         if (res.ok && data.connected) {
-          if (disconnectedView) disconnectedView.classList.add('hidden');
-          if (connectedView) connectedView.classList.remove('hidden');
+          systemGitView?.classList.add('hidden');
+          disconnectedView?.classList.add('hidden');
+          connectedView?.classList.remove('hidden');
           if (usernameEl) usernameEl.textContent = `@${data.username}`;
           if (scopeEl && (data.scope || data.scopes)) scopeEl.textContent = data.scope || data.scopes;
           if (data.avatarUrl && avatarImg && avatarFallback) {
@@ -4072,14 +4108,48 @@ const deployTargets = siteConfig.deployTargets || {};
             avatarImg.classList.remove('hidden');
             avatarFallback.classList.add('hidden');
           }
+          if (headerBadge) {
+            headerBadge.replaceChildren();
+            const pill = document.createElement('span');
+            pill.className = 'text-[10px] px-2 py-0.5 border border-chrome-success/50 text-chrome-success rounded-[2px] font-bold';
+            pill.textContent = `Signed in · @${data.username}`;
+            headerBadge.appendChild(pill);
+          }
+        } else if (res.ok && data.clientIdConfigured === false) {
+          systemGitView?.classList.remove('hidden');
+          disconnectedView?.classList.add('hidden');
+          connectedView?.classList.add('hidden');
+          if (headerBadge) {
+            headerBadge.replaceChildren();
+            const pill = document.createElement('span');
+            pill.className = 'text-[10px] px-2 py-0.5 border border-read-border text-read-text-secondary rounded-[2px]';
+            pill.textContent = 'System Git login';
+            headerBadge.appendChild(pill);
+          }
         } else {
-          if (disconnectedView) disconnectedView.classList.remove('hidden');
-          if (connectedView) connectedView.classList.add('hidden');
+          systemGitView?.classList.add('hidden');
+          disconnectedView?.classList.remove('hidden');
+          connectedView?.classList.add('hidden');
+          if (headerBadge) {
+            headerBadge.replaceChildren();
+            const pill = document.createElement('span');
+            pill.className = 'text-[10px] px-2 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]';
+            pill.textContent = 'Not signed in';
+            headerBadge.appendChild(pill);
+          }
           if (data.expired) {
             notify('GitHub token has expired or was revoked. Please reconnect via Device Flow.', true);
           }
         }
-      } catch {}
+      } catch {
+        if (headerBadge) {
+          headerBadge.replaceChildren();
+          const pill = document.createElement('span');
+          pill.className = 'text-[10px] px-2 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]';
+          pill.textContent = 'Status unavailable';
+          headerBadge.appendChild(pill);
+        }
+      }
     }
 
     async function disconnectGitHub() {
@@ -4112,41 +4182,51 @@ const deployTargets = siteConfig.deployTargets || {};
       const timelineIcon = document.getElementById('gh-pages-timeline-icon');
       const statusBadge = document.getElementById('gh-pages-status-badge');
 
-      if (timelineText) timelineText.textContent = 'Checking repository & configuring GitHub Pages...';
-      if (timelineIcon) timelineIcon.className = 'text-amber-400 font-bold animate-pulse';
+      if (timelineText) timelineText.textContent = 'Checking GitHub Pages settings...';
+      if (timelineIcon) timelineIcon.className = 'text-read-accent font-bold';
 
       try {
         const res = await fetch('/api/enable-pages', { method: 'POST' });
         const data = await res.json();
 
-        if (data.needsAuth) {
-          if (timelineText) timelineText.textContent = 'Authentication required. Connect GitHub via Device Flow above.';
-          if (timelineIcon) timelineIcon.className = 'text-red-400 font-bold';
-          notify('GitHub connection required to configure Pages.', true);
-          openDeviceFlowModal();
+        if (data.manual && data.url) {
+          window.open(data.url, '_blank', 'noopener,noreferrer');
+          if (timelineText) timelineText.textContent = 'Opened GitHub Pages settings in a new tab — set Source to GitHub Actions.';
+          if (timelineIcon) timelineIcon.className = 'text-read-accent font-bold';
+          notify('Opened GitHub Pages settings ↗');
+          return;
+        }
+
+        if (data.needsAuth || res.status === 401) {
+          if (timelineText) timelineText.textContent = 'Sign in with GitHub or open Settings → Pages on GitHub manually.';
+          if (timelineIcon) timelineIcon.className = 'text-read-text-tertiary font-bold';
+          notify('Open GitHub Settings → Pages to set Source to GitHub Actions.', true);
           return;
         }
 
         if (res.ok && data.success) {
+          const actualStatus = data.pagesStatus || data.status || 'configured';
           if (timelineText) {
-            timelineText.textContent = `Enabling Pages ✓ → Workflow running… → Live at ${data.pagesUrl || 'Pages URL'}`;
+            timelineText.textContent = `GitHub Pages status: ${actualStatus}`;
           }
-          if (timelineIcon) timelineIcon.className = 'text-emerald-400 font-bold';
-          if (statusBadge) statusBadge.textContent = `Status: ${data.pagesStatus || 'active'}`;
+          if (timelineIcon) timelineIcon.className = 'text-chrome-success font-bold';
+          if (statusBadge) statusBadge.textContent = actualStatus;
 
           const targetUrlEl = document.getElementById('deploy-target-url') as HTMLAnchorElement | null;
           if (targetUrlEl && data.pagesUrl) {
             targetUrlEl.href = data.pagesUrl;
             targetUrlEl.textContent = data.pagesUrl;
           }
-          notify(data.message || 'GitHub Pages configured successfully!');
+          notify(`GitHub Pages status: ${actualStatus}`);
+          window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
         } else {
-          if (timelineText) timelineText.textContent = `Pages setup: ${data.error || 'Failed to configure Pages'}`;
-          if (timelineIcon) timelineIcon.className = 'text-red-400 font-bold';
-          notify(`GitHub Pages error: ${data.error || 'Failed to configure'}`, true);
+          if (timelineText) timelineText.textContent = `Pages setup: ${data.error || 'Could not configure Pages'}`;
+          if (timelineIcon) timelineIcon.className = 'text-chrome-danger font-bold';
+          notify(`GitHub Pages error: ${data.error || 'Could not configure'}`, true);
         }
       } catch (err: any) {
         if (timelineText) timelineText.textContent = `Network error: ${err.message}`;
+        if (timelineIcon) timelineIcon.className = 'text-chrome-danger font-bold';
         notify(`Network error: ${err.message}`, true);
       }
     }
@@ -4168,70 +4248,229 @@ const deployTargets = siteConfig.deployTargets || {};
       }
 
       const container = document.createElement('div');
-      container.className = 'flex items-center gap-1.5 text-[11px] text-read-accent';
-
-      const bullet = document.createElement('span');
-      bullet.textContent = '●';
+      container.className = 'flex flex-wrap items-center justify-between gap-2 text-[11px]';
 
       const link = document.createElement('a');
       link.href = url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.className = 'underline hover:opacity-80 truncate';
+      link.className = 'text-read-accent underline hover:opacity-80 truncate';
       link.textContent = `${url} ↗`;
 
-      container.appendChild(bullet);
+      const checkBtn = document.createElement('button');
+      checkBtn.type = 'button';
+      checkBtn.className = 'text-[10px] px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer shrink-0';
+      checkBtn.textContent = 'Check';
+
+      const resultEl = document.createElement('span');
+      resultEl.className = 'text-[10px] text-read-text-tertiary';
+
+      checkBtn.addEventListener('click', async () => {
+        checkBtn.disabled = true;
+        resultEl.textContent = 'Checking...';
+        try {
+          const r = await fetch(`/api/check-site?url=${encodeURIComponent(url)}&refresh=true`);
+          const d = await r.json();
+          resultEl.textContent = d.reachable ? `Responds (${d.status})` : (d.reason || 'Unreachable');
+          resultEl.className = d.reachable ? 'text-[10px] text-chrome-success' : 'text-[10px] text-chrome-danger';
+        } catch {
+          resultEl.textContent = 'Check failed';
+          resultEl.className = 'text-[10px] text-chrome-danger';
+        } finally {
+          checkBtn.disabled = false;
+        }
+      });
+
       container.appendChild(link);
+      container.appendChild(checkBtn);
       displayEl.appendChild(container);
+      displayEl.appendChild(resultEl);
     }
 
+    let currentPagesUrl = '';
+
     async function checkDeployStatus() {
+      const timelineText = document.getElementById('gh-pages-timeline-text');
+      const timelineIcon = document.getElementById('gh-pages-timeline-icon');
+      const statusBadge = document.getElementById('gh-pages-status-badge');
+      const checklistEl = document.getElementById('deploy-setup-checklist');
+      const headerBadge = document.getElementById('github-auth-header-badge');
+      const pagesSettingsLink = document.getElementById('deploy-pages-settings-link') as HTMLAnchorElement | null;
+      const syncForkLink = document.getElementById('deploy-sync-fork-link') as HTMLAnchorElement | null;
+      const revertReasonEl = document.getElementById('deploy-revert-reason');
+      const revertBtns = Array.from(
+        document.querySelectorAll('#deploy-revert-btn-tui, #deploy-revert-btn-std')
+      ) as HTMLButtonElement[];
+
       try {
         const res = await fetch('/api/deploy-status');
         const data = await res.json();
-        if (res.ok && data.success) {
-          const targetUrlEl = document.getElementById('deploy-target-url') as HTMLAnchorElement | null;
-          const remoteRepoEl = document.getElementById('deploy-remote-repo') as HTMLAnchorElement | null;
-          const workflowLinkEl = document.getElementById('deploy-workflow-url') as HTMLAnchorElement | null;
-          const statusBadge = document.getElementById('gh-pages-status-badge');
+        if (!res.ok || !data.success) {
+          if (timelineText) timelineText.textContent = 'Status unavailable right now.';
+          return;
+        }
 
-          if (targetUrlEl && data.pagesUrl) {
-            targetUrlEl.href = data.pagesUrl;
-            targetUrlEl.textContent = data.pagesUrl;
-          }
-          if (remoteRepoEl && data.remote) {
-            remoteRepoWebUrl = data.remote.replace(/^git@github\.com:/, 'https://github.com/').replace(/\.git$/, '');
-            remoteRepoEl.href = remoteRepoWebUrl;
-            remoteRepoEl.textContent = data.remote;
-          }
-          if (workflowLinkEl && data.workflowUrl) {
-            workflowLinkEl.href = data.workflowUrl;
-            workflowLinkEl.classList.remove('hidden');
-          }
-          if (statusBadge && data.pagesStatus) {
-            statusBadge.textContent = `Status: ${data.pagesStatus}`;
-          }
+        const targetUrlEl = document.getElementById('deploy-target-url') as HTMLAnchorElement | null;
+        const workflowLinkEl = document.getElementById('deploy-workflow-url') as HTMLAnchorElement | null;
 
-          if (data.deployTargets) {
-            if (data.deployTargets.vercel) {
-              const el = document.getElementById('target-url-vercel') as HTMLInputElement | null;
-              if (el) el.value = data.deployTargets.vercel;
-              updateLiveUrlDisplay('vercel', data.deployTargets.vercel);
-            }
-            if (data.deployTargets.netlify) {
-              const el = document.getElementById('target-url-netlify') as HTMLInputElement | null;
-              if (el) el.value = data.deployTargets.netlify;
-              updateLiveUrlDisplay('netlify', data.deployTargets.netlify);
-            }
-            if (data.deployTargets.cloudflare) {
-              const el = document.getElementById('target-url-cloudflare') as HTMLInputElement | null;
-              if (el) el.value = data.deployTargets.cloudflare;
-              updateLiveUrlDisplay('cloudflare', data.deployTargets.cloudflare);
-            }
+        currentPagesUrl = data.pagesUrl || '';
+        if (targetUrlEl) {
+          targetUrlEl.href = currentPagesUrl || '#';
+          targetUrlEl.textContent = currentPagesUrl || 'Not configured yet';
+        }
+        remoteRepoWebUrl = data.repoUrl || '';
+        if (workflowLinkEl && data.workflowUrl) {
+          workflowLinkEl.href = data.workflowUrl;
+          workflowLinkEl.classList.remove('hidden');
+        }
+        if (pagesSettingsLink && data.pagesSettingsUrl) {
+          pagesSettingsLink.href = data.pagesSettingsUrl;
+          pagesSettingsLink.classList.remove('hidden');
+        }
+        if (syncForkLink && data.syncForkUrl) {
+          syncForkLink.href = data.syncForkUrl;
+          syncForkLink.classList.remove('hidden');
+        }
+
+        if (headerBadge && data.isCodespaces) {
+          headerBadge.replaceChildren();
+          const pill = document.createElement('span');
+          pill.className = 'text-[10px] px-2 py-0.5 border border-read-accent text-read-accent rounded-[2px] font-bold';
+          pill.textContent =
+            data.owner && data.repo ? `Codespaces · ${data.owner}/${data.repo}` : 'Codespaces · not connected';
+          headerBadge.appendChild(pill);
+        }
+
+        const live = data.liveDeploy || {};
+        if (timelineText && timelineIcon) {
+          timelineText.textContent = live.summary || 'Status unavailable right now.';
+          if (live.state === 'live') {
+            timelineIcon.className = 'text-chrome-success font-bold';
+          } else if (live.state === 'failed') {
+            timelineIcon.className = 'text-chrome-danger font-bold';
+          } else if (live.state === 'building' || live.state === 'queued') {
+            timelineIcon.className = 'text-read-accent font-bold';
+          } else {
+            timelineIcon.className = 'text-read-text-tertiary font-bold';
           }
         }
-      } catch {}
+        if (statusBadge) {
+          statusBadge.textContent = live.commitSha ? `commit ${live.commitSha}` : (live.pagesStatus || '');
+        }
+
+        // Detected Setup Checklist
+        if (checklistEl) {
+          checklistEl.replaceChildren();
+          const items: Array<{ ok: boolean | null; label: string; hint?: string }> = [
+            {
+              ok: Boolean(data.owner && data.repo),
+              label:
+                data.owner && data.repo
+                  ? `Connected to ${data.owner}/${data.repo}`
+                  : 'Connect your GitHub repository',
+            },
+            {
+              ok:
+                live.state === 'live' ||
+                live.state === 'building' ||
+                live.state === 'queued' ||
+                live.state === 'failed',
+              label:
+                live.state === 'not_run'
+                  ? 'Enable Actions on your fork (no runs detected yet)'
+                  : live.state === 'unavailable'
+                    ? 'Workflow status unavailable right now'
+                    : 'GitHub Actions workflow detected',
+            },
+            {
+              ok: live.state === 'live',
+              label:
+                live.state === 'live'
+                  ? 'Latest GitHub Pages deploy succeeded'
+                  : live.state === 'failed'
+                    ? 'Latest deploy failed — check Actions run log'
+                    : 'Waiting for first successful GitHub Pages deploy',
+            },
+          ];
+          items.forEach((item) => {
+            const li = document.createElement('li');
+            li.className = 'flex items-center gap-2';
+            const icon = document.createElement('span');
+            icon.className = item.ok ? 'text-chrome-success font-bold' : 'text-read-text-tertiary font-bold';
+            icon.textContent = item.ok ? '[✓]' : '[ ]';
+            const text = document.createElement('span');
+            text.textContent = item.label;
+            li.appendChild(icon);
+            li.appendChild(text);
+            checklistEl.appendChild(li);
+          });
+        }
+
+        // Undo last push eligibility
+        const elig = data.revertEligibility || { allowed: false, reason: 'Unavailable.' };
+        if (revertReasonEl) {
+          revertReasonEl.textContent = elig.reason;
+        }
+        revertBtns.forEach((btn) => {
+          btn.disabled = !elig.allowed;
+          btn.classList.toggle('opacity-40', !elig.allowed);
+          btn.classList.toggle('pointer-events-none', !elig.allowed);
+        });
+
+        if (data.deployTargets) {
+          if (data.deployTargets.vercel) {
+            const el = document.getElementById('target-url-vercel') as HTMLInputElement | null;
+            if (el) el.value = data.deployTargets.vercel;
+            updateLiveUrlDisplay('vercel', data.deployTargets.vercel);
+          }
+          if (data.deployTargets.netlify) {
+            const el = document.getElementById('target-url-netlify') as HTMLInputElement | null;
+            if (el) el.value = data.deployTargets.netlify;
+            updateLiveUrlDisplay('netlify', data.deployTargets.netlify);
+          }
+          if (data.deployTargets.cloudflare) {
+            const el = document.getElementById('target-url-cloudflare') as HTMLInputElement | null;
+            if (el) el.value = data.deployTargets.cloudflare;
+            updateLiveUrlDisplay('cloudflare', data.deployTargets.cloudflare);
+          }
+        }
+      } catch {
+        if (timelineText) timelineText.textContent = 'Status unavailable right now.';
+      }
     }
+
+    document.getElementById('deploy-copy-site-url-btn')?.addEventListener('click', async () => {
+      if (!currentPagesUrl) return;
+      try {
+        await navigator.clipboard.writeText(currentPagesUrl);
+        notify('Copied live site URL!');
+      } catch {}
+    }, { signal: settingsSignal });
+
+    document.getElementById('deploy-check-site-btn')?.addEventListener('click', async () => {
+      const note = document.getElementById('deploy-site-reach-note');
+      if (!currentPagesUrl || !note) return;
+      note.classList.remove('hidden');
+      note.textContent = 'Checking if your live site responds...';
+      try {
+        const r = await fetch(`/api/check-site?url=${encodeURIComponent(currentPagesUrl)}&refresh=true`);
+        const d = await r.json();
+        note.textContent = d.reachable
+          ? `Live site responded (HTTP ${d.status}).`
+          : (d.reason || 'Site did not respond yet.');
+        note.className = d.reachable
+          ? 'text-[11px] text-chrome-success'
+          : 'text-[11px] text-chrome-danger';
+      } catch {
+        note.textContent = 'Could not check site right now.';
+        note.className = 'text-[11px] text-read-text-tertiary';
+      }
+    }, { signal: settingsSignal });
+
+    window.addEventListener('pomegranate:git-status-changed', () => {
+      checkAuthStatus();
+      checkDeployStatus();
+    }, { signal: settingsSignal });
 
     // =========================================================================
     // Browser-Style Category Tabs & Cross-Tab Dedicated Search

@@ -38,7 +38,12 @@ function makeTempRepo() {
     GIT_COMMITTER_EMAIL: 'author@example.com',
   };
   const g = (cmd: string, cwd = dir) =>
-    execSync(`git ${cmd}`, { cwd, env, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    execSync(`git ${cmd}`, {
+      cwd,
+      env,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
 
   const bare = path.join(dir, 'origin.git');
   const work = path.join(dir, 'work');
@@ -101,12 +106,18 @@ describe('deploy-status helpers', () => {
     expect(isPlaceholderUrl('https://username.github.io/Pomegranate')).toBe(true);
     expect(isPlaceholderUrl('https://alice.github.io/blog')).toBe(false);
 
-    expect(resolveRootHostSiteUrl({ URL: 'https://my-blog.netlify.app' }, 'https://username.github.io/Pomegranate')).toBe(
-      'https://my-blog.netlify.app'
-    );
     expect(
       resolveRootHostSiteUrl(
-        { VERCEL_PROJECT_PRODUCTION_URL: 'my-blog.vercel.app', VERCEL_URL: 'preview-123.vercel.app' },
+        { URL: 'https://my-blog.netlify.app' },
+        'https://username.github.io/Pomegranate'
+      )
+    ).toBe('https://my-blog.netlify.app');
+    expect(
+      resolveRootHostSiteUrl(
+        {
+          VERCEL_PROJECT_PRODUCTION_URL: 'my-blog.vercel.app',
+          VERCEL_URL: 'preview-123.vercel.app',
+        },
         ''
       )
     ).toBe('https://my-blog.vercel.app');
@@ -300,8 +311,16 @@ describe('deploy-status temp git repo flows', { timeout: 60000 }, () => {
     // Edit tracked file + create untracked draft
     const firstPath = 'Blogs/standalone/first-post.md';
     const newPath = 'Blogs/standalone/unsaved-draft.md';
-    fs.writeFileSync(path.join(work, firstPath), '---\ntitle: "First Post"\ndraft: false\n---\n\nEdited line\n', 'utf-8');
-    fs.writeFileSync(path.join(work, newPath), '---\ntitle: "Unsaved Draft"\ndraft: true\n---\n\nWork in progress\n', 'utf-8');
+    fs.writeFileSync(
+      path.join(work, firstPath),
+      '---\ntitle: "First Post"\ndraft: false\n---\n\nEdited line\n',
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(work, newPath),
+      '---\ntitle: "Unsaved Draft"\ndraft: true\n---\n\nWork in progress\n',
+      'utf-8'
+    );
 
     const dirtyStatus = await getUnifiedDeployStatus({ cwd: work, env: {} });
     expect(dirtyStatus.changedCount).toBe(2);

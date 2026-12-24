@@ -297,32 +297,34 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       const container = await AstroContainer.create();
       const result = await container.renderToString(SettingsTab);
 
-      // Section 4 Header & Multi-Target deploy panels
-      expect(result).toContain('Deploy &amp; GitHub Authentication');
-      expect(result).toContain('GitHub Account Connection (Device Flow)');
-      expect(result).toContain('Multi-Target Deployment (4 Targets)');
+      // Section 4 Header & Unified Publish/Deploy panels
+      expect(result).toContain('Publish &amp; Deploy');
+      expect(result).toContain('GitHub Account (Localhost)');
+      expect(result).toContain('Other Hosting Platforms (Optional)');
+      expect(result).not.toContain('PIPELINE: ACTIVE');
 
       // Target 1: GitHub Pages (Emphasized target)
-      expect(result).toContain('1. GitHub Pages');
-      expect(result).toContain('DEFAULT TARGET · ZERO SIGN-UP');
+      expect(result).toContain('GitHub Pages');
+      expect(result).toContain('Default target');
       expect(result).toContain('data-action="enable-pages"');
       expect(result).toContain('id="deploy-target-url"');
       expect(result).toContain('id="gh-pages-timeline-container"');
+      expect(result).toContain('id="deploy-setup-checklist"');
 
-      // Target 2: Vercel
-      expect(result).toContain('2. Vercel');
+      // External Hosting Guides
+      expect(result).toContain('Netlify');
+      expect(result).toContain('data-action="deploy-netlify"');
+      expect(result).toContain('id="target-url-netlify"');
+      expect(result).toContain('Guide · needs setup check');
+
+      expect(result).toContain('Vercel');
       expect(result).toContain('data-action="deploy-vercel"');
       expect(result).toContain('id="target-url-vercel"');
 
-      // Target 3: Netlify
-      expect(result).toContain('3. Netlify');
-      expect(result).toContain('data-action="deploy-netlify"');
-      expect(result).toContain('id="target-url-netlify"');
-
-      // Target 4: Cloudflare Pages
-      expect(result).toContain('4. Cloudflare Pages');
+      expect(result).toContain('Cloudflare Pages');
       expect(result).toContain('data-action="deploy-cloudflare"');
       expect(result).toContain('id="target-url-cloudflare"');
+      expect(result).toContain('Guide · needs setup');
 
       // Unified floating action dock handles saving all target URLs
       expect(result).toContain('id="settings-floating-dock"');

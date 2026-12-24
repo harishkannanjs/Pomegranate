@@ -108,14 +108,16 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(result).toContain('id="posts-list-standalone"');
     expect(result).toContain('id="posts-list-series"');
 
-    // 4. Deploy section & GitHub Device Flow (Phase 7 Multi-Target)
-    expect(result).toContain('Deploy &amp; GitHub Authentication');
-    expect(result).toContain('Multi-Target Deployment');
+    // 4. Deploy section & GitHub Account
+    expect(result).toContain('Publish &amp; Deploy');
+    expect(result).toContain('Save &amp; Push to GitHub');
+    expect(result).toContain('Latest Changes &amp; History');
+    expect(result).toContain('Your Live Site');
     expect(result).toContain('GitHub Pages');
     expect(result).toContain('Vercel');
     expect(result).toContain('Netlify');
     expect(result).toContain('Cloudflare Pages');
-    expect(result).toContain('GitHub Account Connection (Device Flow)');
+    expect(result).toContain('GitHub Account (Localhost)');
 
     // 5. Privacy section
     expect(result).toContain('Privacy &amp; Data Storage');

@@ -2825,13 +2825,21 @@ Start writing in Markdown...`;
             if (res.ok && data.success) {
               statusLog.textContent = `✓ ${data.message}\nCommit: ${data.lastCommit || 'Clean'}\n\n${data.pushOutput || ''}`;
               setAlert(`Pushed successfully to origin/${branch}! Live deploy initiated.`);
+              window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
             } else {
-              statusLog.textContent = `✗ Error: ${data.error || 'Git push encountered an error'}`;
-              if (data.needsAuth) {
-                statusLog.textContent += `\n\n→ GitHub authentication required.\nPlease open the Settings tab and connect GitHub via Device Flow.`;
-                setAlert(`GitHub authentication required. Open Settings tab → Connect GitHub.`, true);
+              const detailMsg = data.message || data.error || 'Git push encountered an error';
+              statusLog.textContent = `✗ ${detailMsg}`;
+              if (data.action) {
+                statusLog.textContent += `\n→ ${data.action}`;
+              }
+              if (data.needsSync || data.conflict) {
+                statusLog.textContent += `\n\n→ Open Settings → Deploy to resolve sync safely.`;
+                setAlert('Sync needed before pushing. Open Settings → Deploy to resolve.', true);
+              } else if (data.needsAuth) {
+                statusLog.textContent += `\n\n→ Open Settings → Deploy for GitHub sign-in details.`;
+                setAlert(`GitHub authentication required. Open Settings → Deploy.`, true);
               } else {
-                setAlert(`Git push failed: ${data.error || 'Check terminal status'}`, true);
+                setAlert(`Git push failed: ${detailMsg}`, true);
               }
             }
           }
