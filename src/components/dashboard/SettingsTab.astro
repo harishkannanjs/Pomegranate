@@ -4381,7 +4381,7 @@ const deployTargets = siteConfig.deployTargets || {};
       } else if (action === 'terminate-host') {
         const host = target.getAttribute('data-host') as HostingPlatformId | null;
         if (host && HOSTING_REMOVAL_GUIDES[host]) {
-          openRemoveHostModal(host, target);
+          openRemoveHostModal(host, target instanceof HTMLElement ? target : null);
         }
       }
     }, { signal: settingsSignal });
