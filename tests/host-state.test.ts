@@ -6,110 +6,50 @@ describe('deriveHostTileState (single source of truth)', () => {
     const state = deriveHostTileState({
       host: 'github',
       liveUrl: 'https://harishkannanjs.github.io/Pomegranate/',
-      pauseFlag: false,
       ghWorkflowState: 'live',
-      probe: { reachable: false, paused: false, status: 404, reason: 'Returned HTTP 404' },
+      probe: { reachable: false, status: 404, reason: 'Returned HTTP 404' },
     });
     expect(state.tone).toBe('not-setup');
     expect(state.label).toBe('Unpublished');
     expect(state.isOffline404).toBe(true);
-    expect(state.canPause).toBe(false);
-    expect(state.showPushApply).toBe(false);
   });
 
-  it('marks hidden GitHub Pages as Not tracking and disables pause', () => {
+  it('marks hidden GitHub Pages as Not tracking', () => {
     const state = deriveHostTileState({
       host: 'github',
       liveUrl: 'https://harishkannanjs.github.io/Pomegranate/',
       hidden: true,
-      pauseFlag: false,
       ghWorkflowState: 'live',
-      probe: { reachable: true, paused: false, status: 200 },
+      probe: { reachable: true, status: 200 },
     });
     expect(state.tone).toBe('not-setup');
     expect(state.label).toBe('Not tracking');
-    expect(state.canPause).toBe(false);
   });
 
-  it('does not show Pause pending when site is already 404 offline', () => {
-    const state = deriveHostTileState({
-      host: 'github',
-      liveUrl: 'https://harishkannanjs.github.io/Pomegranate/',
-      pauseFlag: true,
-      ghWorkflowState: 'live',
-      probe: { reachable: false, paused: false, status: 404 },
-    });
-    expect(state.label).toBe('Offline (404)');
-    expect(state.pending).toBe(false);
-    expect(state.showPushApply).toBe(false);
-    expect(state.canPause).toBe(true);
-  });
-
-  it('handles unconfigured external hosts without showing Pause pending', () => {
+  it('marks unconfigured external hosts as Not setup', () => {
     const empty = deriveHostTileState({
       host: 'cloudflare',
       liveUrl: '',
-      pauseFlag: false,
       probe: null,
     });
+    expect(empty.tone).toBe('not-setup');
     expect(empty.label).toBe('Not setup');
-    expect(empty.canPause).toBe(false);
-
-    const orphaned = deriveHostTileState({
-      host: 'cloudflare',
-      liveUrl: '',
-      pauseFlag: true,
-      probe: null,
-    });
-    expect(orphaned.label).toBe('Not setup');
-    expect(orphaned.pending).toBe(false);
-    expect(orphaned.showPushApply).toBe(false);
-    expect(orphaned.canPause).toBe(true);
   });
 
-  it('covers Pause pending, Paused, Resume pending, Live, Building, Failed, and Unreachable', () => {
+  it('covers Live, Building, Failed, Not run, Unreachable, and Checking states', () => {
     const url = 'https://my-blog.netlify.app/';
     expect(
       deriveHostTileState({
         host: 'netlify',
         liveUrl: url,
-        pauseFlag: true,
-        probe: { reachable: true, paused: false, status: 200 },
+        probe: { reachable: true, status: 200 },
       })
-    ).toMatchObject({ tone: 'pending', label: 'Pause pending', pending: true, showPushApply: true });
-
-    expect(
-      deriveHostTileState({
-        host: 'netlify',
-        liveUrl: url,
-        pauseFlag: true,
-        probe: { reachable: true, paused: true, status: 200 },
-      })
-    ).toMatchObject({ tone: 'paused', label: 'Paused', pending: false, dimTile: true });
-
-    expect(
-      deriveHostTileState({
-        host: 'netlify',
-        liveUrl: url,
-        pauseFlag: false,
-        probe: { reachable: true, paused: true, status: 200 },
-      })
-    ).toMatchObject({ tone: 'pending', label: 'Resume pending', pending: true, showPushApply: true });
-
-    expect(
-      deriveHostTileState({
-        host: 'netlify',
-        liveUrl: url,
-        pauseFlag: false,
-        probe: { reachable: true, paused: false, status: 200 },
-      })
-    ).toMatchObject({ tone: 'live', label: 'Live', canPause: true });
+    ).toMatchObject({ tone: 'live', label: 'Live' });
 
     expect(
       deriveHostTileState({
         host: 'github',
         liveUrl: url,
-        pauseFlag: false,
         ghWorkflowState: 'building',
         probe: null,
       })
@@ -119,7 +59,6 @@ describe('deriveHostTileState (single source of truth)', () => {
       deriveHostTileState({
         host: 'github',
         liveUrl: url,
-        pauseFlag: false,
         ghWorkflowState: 'failed',
         probe: null,
       })
@@ -127,11 +66,27 @@ describe('deriveHostTileState (single source of truth)', () => {
 
     expect(
       deriveHostTileState({
+        host: 'github',
+        liveUrl: url,
+        ghWorkflowState: 'not_run',
+        probe: null,
+      })
+    ).toMatchObject({ tone: 'not-setup', label: 'Not setup' });
+
+    expect(
+      deriveHostTileState({
         host: 'vercel',
         liveUrl: url,
-        pauseFlag: false,
-        probe: { reachable: false, paused: false, status: 502, reason: 'HTTP 502' },
+        probe: { reachable: false, status: 502, reason: 'HTTP 502' },
       })
     ).toMatchObject({ tone: 'not-setup', label: 'Unreachable' });
+
+    expect(
+      deriveHostTileState({
+        host: 'vercel',
+        liveUrl: url,
+        probe: null,
+      })
+    ).toMatchObject({ tone: 'neutral', label: 'Checking...' });
   });
 });

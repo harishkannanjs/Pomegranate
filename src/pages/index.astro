@@ -176,7 +176,8 @@ const clientPosts = allPosts.map((p) => {
 
 const visibleSeriesNames = new Set(clientPosts.filter((p) => p.series).map((p) => p.series));
 const visibleSeriesCount = visibleSeriesNames.size;
-const totalArticlesCount = clientPosts.length;
+const standaloneCount = clientPosts.filter((p) => !p.series).length;
+const latestCount = clientPosts.length;
 const allTags: string[] = [...new Set(clientPosts.flatMap((p) => p.tags))].sort();
 
 const authorName = siteConfig.author || siteConfig.name || 'Author';
@@ -394,16 +395,12 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
       <main id="content">
         <div class="titlerow">
           <h1>Articles</h1>
-          <div class="stats" id="stats">
-            <span class="pill"><b>{totalArticlesCount}</b> articles</span>
-            {seriesOn && <span class="pill"><b>{visibleSeriesCount}</b> series</span>}
-          </div>
         </div>
 
         <div class="bar" id="bar" role="group" aria-label="Sort and filter articles">
-          <button type="button" class="tab" aria-pressed="true">Latest</button>
-          {standaloneOn && <button type="button" class="tab" aria-pressed="false">Standalone</button>}
-          {seriesOn && <button type="button" class="tab" aria-pressed="false">Series</button>}
+          <button type="button" class="tab" aria-pressed="true"><b>{latestCount}</b> Latest</button>
+          {standaloneOn && <button type="button" class="tab" aria-pressed="false"><b>{standaloneCount}</b> Standalone</button>}
+          {seriesOn && <button type="button" class="tab" aria-pressed="false"><b>{visibleSeriesCount}</b> Series</button>}
           <span class="sep" aria-hidden="true"></span>
           <button class="filt" id="filtbtn" type="button" aria-expanded="false" aria-controls="panel">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -689,28 +686,6 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
         font-weight: 700;
         color: var(--ink);
       }
-      .stats {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-height: 26px;
-        padding: 2px 11px;
-        font-size: 12px;
-        border-radius: var(--r);
-        background: var(--chip);
-        color: var(--mute);
-        border: var(--bd);
-        white-space: nowrap;
-      }
-      .pill b {
-        color: var(--ink);
-        font-weight: 700;
-      }
 
       .bar {
         display: flex;
@@ -742,11 +717,18 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
       .tab:hover, .filt:hover {
         color: var(--ink);
       }
+      .tab b {
+        color: var(--ink);
+        font-weight: 700;
+      }
       .tab[aria-pressed="true"] {
         background: var(--fill);
         color: var(--on-fill);
         border-color: var(--fill);
         font-weight: 700;
+      }
+      .tab[aria-pressed="true"] b {
+        color: var(--on-fill);
       }
       body[data-mode="tui"] .tab::before { content: ""; opacity: 0; }
       body[data-mode="tui"] .tab::after { content: ""; opacity: 0; }
@@ -1013,32 +995,21 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
 
         function render() {
           const vis = visible();
-          const stats = $('stats');
-          if (stats) {
-            stats.textContent = '';
-            const pa = el('span', 'pill');
-            pa.innerHTML = '<b>' + vis.length + '</b> articles';
-            stats.append(pa);
-            if (st.ser) {
-              const ps = el('span', 'pill');
-              const seriesSet = new Set(vis.filter((p) => Boolean(p.series)).map((p) => p.series));
-              ps.innerHTML = '<b>' + seriesSet.size + '</b> series';
-              stats.append(ps);
-            }
-          }
-
           const bar = $('bar');
           if (bar) {
             bar.textContent = '';
-            const tabs = [['latest', 'Latest']];
-            if (st.std) tabs.push(['standalone', 'Standalone']);
-            if (st.ser) tabs.push(['series', 'Series']);
+            const standaloneCount = vis.filter((p) => !p.series).length;
+            const seriesCount = new Set(vis.filter((p) => Boolean(p.series)).map((p) => p.series)).size;
+            const tabs = [['latest', 'Latest', vis.length]];
+            if (st.std) tabs.push(['standalone', 'Standalone', standaloneCount]);
+            if (st.ser) tabs.push(['series', 'Series', seriesCount]);
             if (!tabs.some((t) => t[0] === st.sort)) st.sort = 'latest';
 
-            tabs.forEach(([k, l]) => {
-              const b = el('button', 'tab', l);
+            tabs.forEach(([k, l, count]) => {
+              const b = el('button', 'tab');
               b.type = 'button';
               b.setAttribute('aria-pressed', String(st.sort === k));
+              b.append(el('b', null, String(count)), ' ' + l);
               b.onclick = () => {
                 st.sort = k;
                 st.shown = PAGE;

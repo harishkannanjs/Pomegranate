@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "astro dev",
     "start": "astro dev",
-    "build": "node scripts/deploy-gate.mjs",
+    "build": "astro check && astro build && pagefind --site dist",
     "build:astro": "astro build",
     "listen:clean-legacy": "bun run scripts/clean-legacy-listen.ts",
     "pagefind": "pagefind --site dist",

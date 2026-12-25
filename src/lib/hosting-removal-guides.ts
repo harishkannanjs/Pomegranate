@@ -206,8 +206,8 @@ export function getHostingRemovalGuide(host: HostingPlatformId): HostingRemovalG
 }
 
 /**
- * Pure helper to remove a host's saved live URL and any leftover pause/note entries
- * from a profile.json object without mutating other hosts.
+ * Pure helper to remove a host's saved live URL from a profile.json object
+ * without mutating other hosts.
  */
 export function removeHostFromProfileData(
   profile: Record<string, any>,
@@ -219,18 +219,6 @@ export function removeHostFromProfileData(
     const dt = { ...next.deployTargets };
     dt[host] = '';
     next.deployTargets = dt;
-  }
-
-  if (next.deployPaused && typeof next.deployPaused === 'object') {
-    const dp = { ...next.deployPaused };
-    delete dp[host];
-    next.deployPaused = dp;
-  }
-
-  if (next.deployPausedNotes && typeof next.deployPausedNotes === 'object') {
-    const dn = { ...next.deployPausedNotes };
-    delete dn[host];
-    next.deployPausedNotes = dn;
   }
 
   return next;

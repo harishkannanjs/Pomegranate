@@ -412,26 +412,25 @@ describe('deploy-status helpers', () => {
     expect(blocked.reachable).toBe(false);
   });
 
-  it('checkSiteReachable detects paused meta marker, adds cache buster, blocks private redirects, and caps body', async () => {
-    // 1. Detects paused meta marker & sends cache-busting query param
+  it('checkSiteReachable adds cache buster, blocks private redirects, caps redirects, and surfaces CDN cache metadata', async () => {
+    // 1. Sends cache-busting query param & manual redirect mode
     let requestedUrl = '';
-    const pausedRes = await checkSiteReachable('https://alice.github.io/blog/', {
+    const okRes = await checkSiteReachable('https://alice.github.io/blog/', {
       now: 1234567,
       forceRefresh: true,
       fetchFn: (async (url: string, init?: RequestInit) => {
         requestedUrl = url;
         expect(init?.method).toBe('GET');
         expect(init?.redirect).toBe('manual');
-        return new Response(
-          '<!doctype html><html><head><meta name="pomegranate-state" content="paused" /></head><body>Paused</body></html>',
-          { status: 200, headers: { 'Content-Type': 'text/html' } }
-        );
+        return new Response('<!doctype html><html><body>Hello</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        });
       }) as any,
     });
     expect(requestedUrl).toContain('_pm_check=1234567');
-    expect(pausedRes.reachable).toBe(true);
-    expect(pausedRes.paused).toBe(true);
-    expect(pausedRes.reason).toMatch(/paused/i);
+    expect(okRes.reachable).toBe(true);
+    expect(okRes.status).toBe(200);
 
     // 2. Blocks redirect hop to loopback/private IP
     const ssrfRedirect = await checkSiteReachable('https://alice.github.io/blog/', {
@@ -460,20 +459,7 @@ describe('deploy-status helpers', () => {
     expect(hops).toBe(4); // initial + 3 redirect hops
     expect(loopRedirect.reachable).toBe(false);
 
-    // 4. Caps body reading at 64 KB (marker past 64 KB is ignored)
-    const hugePrefix = 'x'.repeat(70 * 1024);
-    const lateMarker = await checkSiteReachable('https://alice.github.io/huge', {
-      forceRefresh: true,
-      fetchFn: (async () =>
-        new Response(
-          `<!doctype html><html><body>${hugePrefix}<meta name="pomegranate-state" content="paused"></body></html>`,
-          { status: 200, headers: { 'Content-Type': 'text/html' } }
-        )) as any,
-    });
-    expect(lateMarker.reachable).toBe(true);
-    expect(lateMarker.paused).toBe(false);
-
-    // 5. Sends no-store/no-cache request headers and surfaces CDN cache metadata
+    // 4. Sends no-store/no-cache request headers and surfaces CDN cache metadata
     const cachedRes = await checkSiteReachable('https://alice.github.io/cached', {
       forceRefresh: true,
       fetchFn: (async (_url: string, init?: RequestInit) => {

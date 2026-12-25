@@ -1282,7 +1282,6 @@ import Button from '@/components/chrome/Button.astro';
         if (pushSucceeded) {
           await refreshStatus();
           window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
-          window.dispatchEvent(new CustomEvent('pomegranate:push-succeeded'));
         }
       } catch (err: any) {
         setStepState('push', 'error');
@@ -1298,12 +1297,6 @@ import Button from '@/components/chrome/Button.astro';
     }
 
     pushBtns.forEach((btn) => btn.addEventListener('click', runOneButtonFlow));
-    window.addEventListener('pomegranate:request-push', () => {
-      const pubDetails = document.getElementById('deploy-sec-publish') as HTMLDetailsElement | null;
-      if (pubDetails) pubDetails.open = true;
-      document.getElementById('deploy-publish-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      void runOneButtonFlow();
-    });
     refreshBtn?.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
     });

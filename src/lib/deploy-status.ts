@@ -101,7 +101,6 @@ export interface LiveDeployStatus {
 
 export interface SiteReachabilityResult {
   reachable: boolean;
-  paused?: boolean;
   status?: number;
   checkedAt: string;
   reason?: string;
@@ -152,8 +151,6 @@ export interface UnifiedDeployStatus {
   mergeInProgress: boolean;
   revertEligibility: RevertEligibility;
   deployTargets: { vercel?: string; netlify?: string; cloudflare?: string };
-  deployPaused: { github?: boolean; netlify?: boolean; vercel?: boolean; cloudflare?: boolean };
-  deployPausedNotes: { github?: string; netlify?: string; vercel?: string; cloudflare?: string };
   deployHidden: { github?: boolean };
   hasPages: boolean | null;
   version: string;
@@ -796,8 +793,6 @@ export async function getUnifiedDeployStatus(options: {
 
   let profileSiteUrl = '';
   let deployTargets: { vercel?: string; netlify?: string; cloudflare?: string } = {};
-  let deployPaused: { github?: boolean; netlify?: boolean; vercel?: boolean; cloudflare?: boolean } = {};
-  let deployPausedNotes: { github?: string; netlify?: string; vercel?: string; cloudflare?: string } = {};
   let deployHidden: { github?: boolean } = {};
   try {
     const pRaw = fs.readFileSync(path.resolve(cwd, 'profile.json'), 'utf-8');
@@ -805,12 +800,6 @@ export async function getUnifiedDeployStatus(options: {
     profileSiteUrl = typeof pData.siteUrl === 'string' ? pData.siteUrl : '';
     if (pData.deployTargets && typeof pData.deployTargets === 'object') {
       deployTargets = pData.deployTargets;
-    }
-    if (pData.deployPaused && typeof pData.deployPaused === 'object' && !Array.isArray(pData.deployPaused)) {
-      deployPaused = pData.deployPaused;
-    }
-    if (pData.deployPausedNotes && typeof pData.deployPausedNotes === 'object' && !Array.isArray(pData.deployPausedNotes)) {
-      deployPausedNotes = pData.deployPausedNotes;
     }
     if (pData.deployHidden && typeof pData.deployHidden === 'object' && !Array.isArray(pData.deployHidden)) {
       deployHidden = { github: pData.deployHidden.github === true };
@@ -904,8 +893,6 @@ export async function getUnifiedDeployStatus(options: {
     mergeInProgress: mergeActive,
     revertEligibility,
     deployTargets,
-    deployPaused,
-    deployPausedNotes,
     deployHidden,
     hasPages: typeof canonicalOrigin?.hasPages === 'boolean' ? canonicalOrigin.hasPages : null,
     version: readLocalVersion(cwd),
@@ -1264,43 +1251,8 @@ export async function checkLiveDeployStatus(options: {
   }
 }
 
-export const MAX_CHECK_BODY_BYTES = 64 * 1024;
 export const MAX_CHECK_REDIRECTS = 3;
 export const SITE_CHECK_CACHE_TTL_MS = 15 * 1000;
-const PAUSED_META_REGEX = /<meta\s+[^>]*name\s*=\s*["']pomegranate-state["'][^>]*content\s*=\s*["']paused["'][^>]*>|<meta\s+[^>]*content\s*=\s*["']paused["'][^>]*name\s*=\s*["']pomegranate-state["'][^>]*>/i;
-
-async function readBodyCapped(res: Response, maxBytes: number): Promise<string> {
-  if (!res.body) {
-    try {
-      const txt = await res.text();
-      return txt.slice(0, maxBytes);
-    } catch {
-      return '';
-    }
-  }
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let total = 0;
-  let out = '';
-  try {
-    while (total < maxBytes) {
-      const { value, done } = await reader.read();
-      if (done || !value) break;
-      const remaining = maxBytes - total;
-      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
-      total += slice.byteLength;
-      out += decoder.decode(slice, { stream: true });
-      if (value.byteLength >= remaining) {
-        try {
-          await reader.cancel();
-        } catch {}
-        break;
-      }
-    }
-    out += decoder.decode();
-  } catch {}
-  return out;
-}
 
 export async function checkSiteReachable(
   urlStr: string,
@@ -1312,7 +1264,6 @@ export async function checkSiteReachable(
   if (!isSafePublicHttpUrl(urlStr)) {
     return {
       reachable: false,
-      paused: false,
       checkedAt,
       reason: 'Only public http:// or https:// URLs can be checked.',
     };
@@ -1336,7 +1287,6 @@ export async function checkSiteReachable(
       if (!isSafePublicHttpUrl(currentUrl.toString())) {
         return {
           reachable: false,
-          paused: false,
           checkedAt,
           reason: 'Blocked redirect to a non-public address.',
         };
@@ -1366,14 +1316,11 @@ export async function checkSiteReachable(
     if (!res) {
       return {
         reachable: false,
-        paused: false,
         checkedAt,
         reason: 'Could not reach site.',
       };
     }
 
-    const bodySnippet = await readBodyCapped(res, MAX_CHECK_BODY_BYTES);
-    const isPaused = PAUSED_META_REGEX.test(bodySnippet);
     const rawAge = res.headers.get('age');
     const parsedAge = rawAge !== null ? Number.parseInt(rawAge, 10) : NaN;
     const cacheAgeSeconds = Number.isFinite(parsedAge) && parsedAge >= 0 ? parsedAge : undefined;
@@ -1385,23 +1332,17 @@ export async function checkSiteReachable(
 
     const data: SiteReachabilityResult = {
       reachable: res.ok,
-      paused: isPaused,
       status: res.status,
       checkedAt,
       cacheAgeSeconds,
       cacheStatus: cacheStatus ? cacheStatus.slice(0, 48) : undefined,
-      reason: isPaused
-        ? `Serving paused maintenance page (HTTP ${res.status})`
-        : res.ok
-          ? `Responded (HTTP ${res.status})`
-          : `Returned HTTP ${res.status}`,
+      reason: res.ok ? `Responded (HTTP ${res.status})` : `Returned HTTP ${res.status}`,
     };
     siteReachCache.set(key, { at: now, data });
     return data;
   } catch {
     const data: SiteReachabilityResult = {
       reachable: false,
-      paused: false,
       checkedAt,
       reason: 'Could not reach site (offline, DNS not ready, or timed out).',
     };

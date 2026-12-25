@@ -71,16 +71,21 @@ try:
         check('excerpt single line', pg.evaluate('getComputedStyle(document.querySelector(".ex")).whiteSpace') == 'nowrap')
         check('post has real link', pg.locator('.post h2 a').first.get_attribute('href') is not None)
         
-        # Check title row and stats
-        stats_text = pg.inner_text('#stats')
-        check('stats pill shows article count', 'article' in stats_text.lower(), stats_text)
+        # Check title row (no separate stats pill row)
+        check('stats pill row removed', pg.locator('#stats').count() == 0)
         
-        # Check tabs
-        check('Latest tab exists', pg.locator('.tab:has-text("Latest")').count() == 1)
-        if pg.locator('.tab:has-text("Standalone")').count() > 0:
-            pg.click('.tab:has-text("Standalone")')
+        # Check tabs include counts
+        latest_tab = pg.locator('.tab:has-text("Latest")')
+        check('Latest tab exists with count', latest_tab.count() == 1 and re.search(r'\d+\s*Latest', latest_tab.inner_text()) is not None, latest_tab.inner_text() if latest_tab.count() else '')
+        standalone_tab = pg.locator('.tab:has-text("Standalone")')
+        if standalone_tab.count() > 0:
+            check('Standalone tab shows count', re.search(r'\d+\s*Standalone', standalone_tab.inner_text()) is not None, standalone_tab.inner_text())
+            standalone_tab.click()
             check('Standalone tab filters correctly', pg.locator('.post').count() > 0)
-            pg.click('.tab:has-text("Latest")')
+            latest_tab.click()
+        series_tab = pg.locator('.tab:has-text("Series")')
+        if series_tab.count() > 0:
+            check('Series tab shows count', re.search(r'\d+\s*Series', series_tab.inner_text()) is not None, series_tab.inner_text())
             
         # Check filters disclosure
         pg.click('#filtbtn')

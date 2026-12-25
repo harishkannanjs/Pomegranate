@@ -76,7 +76,7 @@ describe('hosting-removal-guides', () => {
     expect(HOSTING_REMOVAL_GUIDES.vercel.copyRepoWarning).toMatch(/copy repository/i);
   });
 
-  it('removeHostFromProfileData cleans target URL, pause flag, and pause note without touching other hosts', () => {
+  it('removeHostFromProfileData cleans target URL without touching other hosts', () => {
     const profile = {
       title: 'Test',
       deployTargets: {
@@ -84,26 +84,13 @@ describe('hosting-removal-guides', () => {
         vercel: 'https://my-blog.vercel.app',
         cloudflare: '',
       },
-      deployPaused: {
-        netlify: true,
-        vercel: true,
-        github: false,
-      },
-      deployPausedNotes: {
-        netlify: 'Back soon',
-        vercel: 'Updating',
-      },
     };
 
     const next = removeHostFromProfileData(profile, 'netlify');
     expect(next.deployTargets.netlify).toBe('');
     expect(next.deployTargets.vercel).toBe('https://my-blog.vercel.app');
-    expect(next.deployPaused.netlify).toBeUndefined();
-    expect(next.deployPaused.vercel).toBe(true);
-    expect(next.deployPausedNotes.netlify).toBeUndefined();
-    expect(next.deployPausedNotes.vercel).toBe('Updating');
 
     // Original object untouched
-    expect(profile.deployPaused.netlify).toBe(true);
+    expect(profile.deployTargets.netlify).toBe('https://my-blog.netlify.app');
   });
 });

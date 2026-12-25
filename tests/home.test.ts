@@ -29,14 +29,15 @@ describe('Homepage Centered Single-Column Feed', () => {
     expect(modeIdx).toBeGreaterThan(-1);
     expect(themeIdx).toBeLessThan(modeIdx);
 
-    // 3. Title row with Articles h1 and stat pills
+    // 3. Title row with Articles h1 (no separate stats pill row)
     expect(result).toContain('<h1>Articles</h1>');
-    expect(result).toContain('id="stats"');
-    expect(result).toMatch(/\d+<\/b>\s*articles/);
+    expect(result).not.toContain('id="stats"');
 
-    // 4. Tab and Filter row
+    // 4. Tab and Filter row with inline counts inside tab pills
     expect(result).toContain('id="bar"');
-    expect(result).toContain('Latest');
+    expect(result).toMatch(/<b>\d+<\/b>\s*Latest/);
+    expect(result).toMatch(/<b>\d+<\/b>\s*Standalone/);
+    expect(result).toMatch(/<b>\d+<\/b>\s*Series/);
     expect(result).toContain('id="filtbtn"');
     expect(result).toContain('id="panel"');
 
