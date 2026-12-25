@@ -542,8 +542,18 @@ const isDevServer = import.meta.env.DEV;
 <script is:inline id="initial-series-data" type="application/json" set:html={JSON.stringify(initialSeriesMap)}></script>
 
 <script is:inline>
+  function isAllowedDevClient() {
+    const csHost = (document.body?.dataset?.devCsHost || '').toLowerCase();
+    return (
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname === '[::1]' ||
+      (Boolean(csHost) && window.location.host.toLowerCase() === csHost)
+    );
+  }
+
   function initBlogUploader() {
-    const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const isDev = isAllowedDevClient();
 
     // Reveal or hide localhost upload trigger section
     const uploadSection = document.getElementById('blog-upload-section');
@@ -1250,7 +1260,7 @@ const isDevServer = import.meta.env.DEV;
   }
 
   function initBlogDeleter() {
-    const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const isDev = isAllowedDevClient();
     if (!isDev) return;
 
     const deleteBackdrop = document.getElementById('blog-delete-backdrop');
@@ -1596,7 +1606,7 @@ const isDevServer = import.meta.env.DEV;
   if (!window.__blogUploaderKeyHandlerRegistered) {
     window.__blogUploaderKeyHandlerRegistered = true;
     document.addEventListener('keydown', (e) => {
-      const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const isDev = isAllowedDevClient();
       if (!isDev) return;
 
       const uploadBackdrop = document.getElementById('blog-upload-backdrop');

@@ -1,15 +1,38 @@
 /**
  * player.ts
  * Real-time on-device Live Audio Player for Pomegranate.
- * Coordinates ArticleReader DOM extraction, TextNormalizer, SpeechEngine,
+ * Coordinates ArticleReader DOM extraction, TextNormalizer, three-tier SpeechEngine
+ * (KittenTTS Nano default neural + opt-in Kokoro-82M HD + deduplicated Browser Voices),
+ * one-click voice Sample preview with auto-pause/resume, diagnostics footer,
  * HighlightRenderer (CSS Custom Highlight API), and Player UI.
  */
 
 import { extractArticleReadableBlocks, type ArticleBlock } from './article-reader';
 import { normalizeTextForSpeech } from './normalizer';
-import { createSpeechEngine, SystemFallbackSpeechEngine, type SpeechEngine } from './engine';
+import {
+  NeuralSpeechEngine,
+  SystemFallbackSpeechEngine,
+  type PrepareProgressDetail,
+  type SpeechEngine,
+} from './engine';
+import {
+  KITTEN_NANO_MANIFEST,
+  KOKORO_HD_MANIFEST,
+  clearTtsCaches,
+  getTtsCacheDiagnostics,
+  shouldPrefetchTts,
+} from './cache-manager';
+import {
+  KITTEN_NANO_VOICES,
+  KOKORO_HD_VOICES,
+  formatBytesCompact,
+  getVoiceById,
+  listDistinctSystemVoices,
+  resolvePreferredVoice,
+  resolveSystemVoice,
+  type VoiceOption,
+} from './voices';
 import { HighlightRenderer } from './highlight-renderer';
-import { getRelativePath } from '@/site.config';
 
 export interface PlayerElements {
   container: HTMLElement | null;
@@ -26,6 +49,27 @@ export interface PlayerElements {
   voiceBtn: HTMLButtonElement | null;
   voiceModal: HTMLElement | null;
   voiceModalClose: HTMLButtonElement | null;
+  voiceModalSubtitle: HTMLElement | null;
+  nanoStatusPill: HTMLElement | null;
+  nanoProgressWrap: HTMLElement | null;
+  nanoProgressBar: HTMLElement | null;
+  nanoProgressText: HTMLElement | null;
+  nanoVoiceList: HTMLElement | null;
+  kokoroStatusPill: HTMLElement | null;
+  kokoroCta: HTMLElement | null;
+  kokoroDeviceNote: HTMLElement | null;
+  kokoroProgressWrap: HTMLElement | null;
+  kokoroProgressBar: HTMLElement | null;
+  kokoroProgressText: HTMLElement | null;
+  kokoroDownloadBtn: HTMLButtonElement | null;
+  kokoroCancelBtn: HTMLButtonElement | null;
+  kokoroError: HTMLElement | null;
+  kokoroVoiceList: HTMLElement | null;
+  systemStatusPill: HTMLElement | null;
+  systemVoiceList: HTMLElement | null;
+  diagRuntimePill: HTMLElement | null;
+  diagClearCacheBtn: HTMLButtonElement | null;
+  diagCacheSummary: HTMLElement | null;
   mobileDock: HTMLElement | null;
   mobilePlayBtn: HTMLButtonElement | null;
   mobileIconPlay: SVGElement | null;
@@ -38,6 +82,9 @@ export interface PlayerElements {
   mobileStopBtn: HTMLButtonElement | null;
   mobileVoiceBtn: HTMLButtonElement | null;
 }
+
+type TierLoadState = 'idle' | 'loading' | 'ready' | 'error';
+
 declare global {
   interface Window {
     liveAudioPlayer?: LiveAudioPlayer;
@@ -50,6 +97,30 @@ export class LiveAudioPlayer {
 
   private elements: PlayerElements | null = null;
   private engine: SpeechEngine | null = null;
+  private systemEngine = new SystemFallbackSpeechEngine();
+  private nanoEngine: NeuralSpeechEngine | null = null;
+  private kokoroEngine: NeuralSpeechEngine | null = null;
+  private nanoState: TierLoadState = 'idle';
+  private nanoProgress = 0;
+  private nanoErrorMsg = '';
+  private nanoWarmupScheduled = false;
+  private kokoroState: TierLoadState = 'idle';
+  private kokoroProgress = 0;
+  private kokoroErrorMsg = '';
+  private kokoroDownloadAbort: AbortController | null = null;
+  private systemVoices: VoiceOption[] = [];
+  private voicesChangedBound = false;
+
+  // Voice modal auto-pause / Sample preview / auto-resume state
+  private wasPlayingBeforeVoiceModal = false;
+  private pausedResumeAnchor: { blockIdx: number; wordIdx: number } | null = null;
+  private activePreviewVoiceId: string | null = null;
+  private previewAbortController: AbortController | null = null;
+  private previewSource: AudioBufferSourceNode | null = null;
+  private clearCacheConfirmArmed = false;
+  private clearCacheConfirmTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastFocusedBeforeVoiceModal: HTMLElement | null = null;
+
   private highlightRenderer: HighlightRenderer;
   private blocks: ArticleBlock[] = [];
   private blockDurations: number[] = [];
@@ -63,7 +134,7 @@ export class LiveAudioPlayer {
   private currentSpeed = 1.0;
   private speeds = [1, 1.25, 1.5, 2, 0.75];
   private speedIndex = 0;
-  private currentVoiceProfile = 'baritone';
+  private currentVoiceProfile = '';
   private isAutoFollowEnabled = true;
   private userScrolledManually = false;
   private isProgrammaticScrolling = false;
@@ -84,6 +155,7 @@ export class LiveAudioPlayer {
     generation: number;
     abortController: AbortController;
   } | null = null;
+  private previousBodyOverflow: string | null = null;
   public isInitialized = false;
 
   public static getInstance(): LiveAudioPlayer {
@@ -106,8 +178,11 @@ export class LiveAudioPlayer {
   public init(): void {
     if (typeof document === 'undefined') return;
 
-    // If article DOM was swapped out (e.g. Two-Pane navigation), stop active stale playback cleanly
-    if ((this.isPlaying || this.isPaused) && this.blocks[0]?.element && !document.contains(this.blocks[0].element)) {
+    if (
+      (this.isPlaying || this.isPaused) &&
+      this.blocks[0]?.element &&
+      !document.contains(this.blocks[0].element)
+    ) {
       this.stop();
     }
 
@@ -118,6 +193,7 @@ export class LiveAudioPlayer {
           this.bindElements();
           if (this.elements?.container && this.elements?.mainBtn) {
             this.attachEventListeners();
+            this.refreshSystemVoices();
             this.isInitialized = true;
             this.extractBlocks();
           }
@@ -127,6 +203,7 @@ export class LiveAudioPlayer {
     }
 
     this.attachEventListeners();
+    this.refreshSystemVoices();
     this.isInitialized = true;
     this.extractBlocks();
   }
@@ -147,6 +224,27 @@ export class LiveAudioPlayer {
       voiceBtn: document.getElementById('audio-reader-voice-btn') as HTMLButtonElement | null,
       voiceModal: document.getElementById('audio-reader-voice-modal'),
       voiceModalClose: document.getElementById('audio-voice-modal-close') as HTMLButtonElement | null,
+      voiceModalSubtitle: document.getElementById('audio-voice-modal-subtitle'),
+      nanoStatusPill: document.getElementById('audio-nano-status-pill'),
+      nanoProgressWrap: document.getElementById('audio-nano-progress-wrap'),
+      nanoProgressBar: document.getElementById('audio-nano-progress-bar'),
+      nanoProgressText: document.getElementById('audio-nano-progress-text'),
+      nanoVoiceList: document.getElementById('audio-nano-voice-list'),
+      kokoroStatusPill: document.getElementById('audio-kokoro-status-pill'),
+      kokoroCta: document.getElementById('audio-kokoro-cta'),
+      kokoroDeviceNote: document.getElementById('audio-kokoro-device-note'),
+      kokoroProgressWrap: document.getElementById('audio-kokoro-progress-wrap'),
+      kokoroProgressBar: document.getElementById('audio-kokoro-progress-bar'),
+      kokoroProgressText: document.getElementById('audio-kokoro-progress-text'),
+      kokoroDownloadBtn: document.getElementById('audio-kokoro-download-btn') as HTMLButtonElement | null,
+      kokoroCancelBtn: document.getElementById('audio-kokoro-cancel-btn') as HTMLButtonElement | null,
+      kokoroError: document.getElementById('audio-kokoro-error'),
+      kokoroVoiceList: document.getElementById('audio-kokoro-voice-list'),
+      systemStatusPill: document.getElementById('audio-system-status-pill'),
+      systemVoiceList: document.getElementById('audio-system-voice-list'),
+      diagRuntimePill: document.getElementById('audio-diag-runtime-pill'),
+      diagClearCacheBtn: document.getElementById('audio-diag-clear-cache-btn') as HTMLButtonElement | null,
+      diagCacheSummary: document.getElementById('audio-diag-cache-summary'),
       mobileDock: document.getElementById('mobile-audio-dock'),
       mobilePlayBtn: document.getElementById('mobile-audio-dock-play-btn') as HTMLButtonElement | null,
       mobileIconPlay: document.getElementById('mobile-dock-icon-play') as SVGElement | null,
@@ -159,6 +257,236 @@ export class LiveAudioPlayer {
       mobileStopBtn: document.getElementById('mobile-audio-dock-stop-btn') as HTMLButtonElement | null,
       mobileVoiceBtn: document.getElementById('mobile-audio-dock-voice-btn') as HTMLButtonElement | null,
     };
+  }
+
+  /**
+   * Quietly warms up KittenTTS Nano v0.8 (~27.6 MB) during browser idle time.
+   * NEVER downloads or touches Kokoro-82M HD.
+   */
+  public scheduleIdleNanoWarmup(): void {
+    if (this.nanoWarmupScheduled || typeof window === 'undefined') return;
+    this.nanoWarmupScheduled = true;
+
+    const nav =
+      typeof navigator !== 'undefined' ? (navigator as unknown as Record<string, unknown>) : {};
+    const conn = (nav.connection || nav.mozConnection || nav.webkitConnection) as
+      | { saveData?: boolean; effectiveType?: string }
+      | undefined;
+
+    const allowed = shouldPrefetchTts({
+      saveData: !!conn?.saveData,
+      effectiveType: conn?.effectiveType,
+      visibilityState: typeof document !== 'undefined' ? document.visibilityState : 'visible',
+      isDashboard:
+        window.location.pathname.startsWith('/dashboard') ||
+        window.location.pathname.startsWith('/settings'),
+      deviceMemory: typeof nav.deviceMemory === 'number' ? nav.deviceMemory : undefined,
+      hardwareConcurrency:
+        typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : undefined,
+    });
+
+    if (!allowed) return;
+
+    const kick = () => {
+      void this.ensureNanoEngine();
+    };
+
+    if ('requestIdleCallback' in window) {
+      (
+        window as unknown as {
+          requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => void;
+        }
+      ).requestIdleCallback(kick, { timeout: 3500 });
+    } else {
+      setTimeout(kick, 1500);
+    }
+  }
+
+  private async ensureNanoEngine(): Promise<NeuralSpeechEngine | null> {
+    if (this.nanoState === 'ready' && this.nanoEngine?.isReady()) {
+      return this.nanoEngine;
+    }
+    if (this.nanoState === 'loading') {
+      return null;
+    }
+
+    this.nanoState = 'loading';
+    this.nanoProgress = 0;
+    this.nanoErrorMsg = '';
+    this.renderVoiceModalContent();
+
+    try {
+      const candidate = this.nanoEngine || new NeuralSpeechEngine({ id: 'kitten-nano', manifest: KITTEN_NANO_MANIFEST });
+      const sup = await candidate.support();
+      if (!sup.ok) {
+        this.nanoState = 'error';
+        this.nanoErrorMsg = sup.reason || 'Unavailable in this browser';
+        this.renderVoiceModalContent();
+        return null;
+      }
+      this.nanoEngine = candidate;
+      await candidate.prepare((pct, detail?: PrepareProgressDetail) => {
+        this.nanoProgress = pct;
+        if (detail?.phase === 'init') {
+          this.updateNanoProgressUI(pct, 'Initializing neural model…');
+        } else {
+          this.updateNanoProgressUI(pct, `Downloading on-device voice pack… ${pct}%`);
+        }
+      });
+
+      this.nanoState = 'ready';
+      this.nanoProgress = 100;
+
+      // Upgrade active voice preference seamlessly if user had no explicit browser choice
+      const preferred = resolvePreferredVoice(this.currentVoiceProfile, {
+        nanoReady: true,
+        kokoroReady: this.kokoroState === 'ready',
+        systemVoices: this.systemVoices,
+      });
+      if (preferred && !this.isPlaying && (!this.currentVoiceProfile || this.currentVoiceProfile.startsWith('kitten:'))) {
+        this.currentVoiceProfile = preferred.id;
+        candidate.setVoice(preferred.id);
+      }
+
+      this.renderVoiceModalContent();
+      void this.refreshDiagnosticsFooter();
+      return candidate;
+    } catch (err) {
+      this.nanoState = 'error';
+      this.nanoErrorMsg = err instanceof Error ? err.message : String(err);
+      this.renderVoiceModalContent();
+      void this.refreshDiagnosticsFooter();
+      return null;
+    }
+  }
+
+  public async downloadKokoroHdPack(): Promise<void> {
+    if (this.kokoroState === 'loading' || this.kokoroState === 'ready') return;
+
+    this.kokoroState = 'loading';
+    this.kokoroProgress = 0;
+    this.kokoroErrorMsg = '';
+    this.kokoroDownloadAbort = new AbortController();
+    this.renderVoiceModalContent();
+
+    try {
+      const candidate =
+        this.kokoroEngine || new NeuralSpeechEngine({ id: 'kokoro-hd', manifest: KOKORO_HD_MANIFEST });
+      const sup = await candidate.support();
+      if (!sup.ok) {
+        throw new Error(sup.reason || 'Web Workers or WebAssembly unavailable');
+      }
+      this.kokoroEngine = candidate;
+      await candidate.prepare(
+        (pct, detail?: PrepareProgressDetail) => {
+          this.kokoroProgress = pct;
+          const label =
+            detail?.phase === 'init'
+              ? `Initializing HD studio model… ${pct}%`
+              : `Downloading HD pack… ${pct}%`;
+          this.updateKokoroProgressUI(pct, label);
+        },
+        this.kokoroDownloadAbort.signal
+      );
+
+      this.kokoroState = 'ready';
+      this.kokoroProgress = 100;
+      this.kokoroDownloadAbort = null;
+      this.renderVoiceModalContent();
+      void this.refreshDiagnosticsFooter();
+    } catch (err) {
+      this.kokoroDownloadAbort = null;
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        this.kokoroState = 'idle';
+        this.kokoroErrorMsg = '';
+      } else {
+        this.kokoroState = 'error';
+        this.kokoroErrorMsg = err instanceof Error ? err.message : String(err);
+      }
+      this.renderVoiceModalContent();
+      void this.refreshDiagnosticsFooter();
+    }
+  }
+
+  public cancelKokoroHdDownload(): void {
+    if (this.kokoroDownloadAbort) {
+      this.kokoroDownloadAbort.abort();
+      this.kokoroDownloadAbort = null;
+    }
+    this.kokoroState = 'idle';
+    this.kokoroProgress = 0;
+    this.renderVoiceModalContent();
+  }
+
+  private async maybeRestoreCachedKokoro(): Promise<void> {
+    if (this.kokoroState !== 'idle') return;
+    try {
+      const diag = await getTtsCacheDiagnostics();
+      if (diag.kokoroCached && this.kokoroState === 'idle') {
+        // Already cached and verified on disk: update CTA label so user can activate cleanly
+        if (this.elements?.kokoroDownloadBtn) {
+          this.elements.kokoroDownloadBtn.textContent = 'Activate cached HD Pack';
+        }
+        if (this.elements?.kokoroStatusPill) {
+          this.elements.kokoroStatusPill.textContent = `Cached · ${formatBytesCompact(diag.kokoroBytes)}`;
+        }
+      }
+    } catch {}
+  }
+
+  private refreshSystemVoices(): void {
+    if (typeof window === 'undefined' || typeof window.speechSynthesis === 'undefined') {
+      this.systemVoices = [];
+      return;
+    }
+
+    if (!this.voicesChangedBound) {
+      this.voicesChangedBound = true;
+      try {
+        window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+          this.refreshSystemVoices();
+          this.renderVoiceModalContent();
+          void this.refreshDiagnosticsFooter();
+        });
+      } catch {}
+    }
+
+    let raw: SpeechSynthesisVoice[] = [];
+    try {
+      const list = window.speechSynthesis.getVoices();
+      raw = Array.isArray(list) ? list : [];
+    } catch {}
+
+    this.systemVoices = listDistinctSystemVoices(raw, { englishOnly: true });
+
+    // Validate persisted voice ID cleanly without letting a stale ID break selection
+    const preferred = resolvePreferredVoice(this.currentVoiceProfile, {
+      nanoReady: this.nanoState === 'ready',
+      kokoroReady: this.kokoroState === 'ready',
+      systemVoices: this.systemVoices,
+    });
+    if (preferred && !this.isPlaying) {
+      const isKnownActive =
+        (this.currentVoiceProfile.startsWith('kitten:') && this.nanoState === 'ready') ||
+        (this.currentVoiceProfile.startsWith('kokoro:') && this.kokoroState === 'ready') ||
+        this.systemVoices.some((v) => v.id === this.currentVoiceProfile);
+      if (!isKnownActive) {
+        this.currentVoiceProfile = preferred.id;
+      }
+    }
+  }
+
+  private getActiveEngineForVoice(voiceId: string): SpeechEngine {
+    if (voiceId.startsWith('kokoro:') && this.kokoroState === 'ready' && this.kokoroEngine?.isReady()) {
+      this.kokoroEngine.setVoice(voiceId);
+      return this.kokoroEngine;
+    }
+    if (voiceId.startsWith('kitten:') && this.nanoState === 'ready' && this.nanoEngine?.isReady()) {
+      this.nanoEngine.setVoice(voiceId);
+      return this.nanoEngine;
+    }
+    this.systemEngine.setVoice(voiceId);
+    return this.systemEngine;
   }
 
   private extractBlocks(): void {
@@ -175,7 +503,6 @@ export class LiveAudioPlayer {
 
     this.blocks = extractArticleReadableBlocks(articleEl as HTMLElement);
 
-    // Calculate accurate duration per block and total duration
     let totalSec = 0;
     this.blockDurations = this.blocks.map((b) => {
       const words = b.text.trim().split(/\s+/).filter(Boolean).length;
@@ -187,7 +514,6 @@ export class LiveAudioPlayer {
     this.totalEstimatedSeconds = Math.max(5, totalSec);
     this.currentBlockDuration = this.blockDurations[0] || 1;
 
-    // Configure seek bars for direct block scrubbing
     if (this.elements?.seekBar) {
       this.elements.seekBar.min = '0';
       this.elements.seekBar.max = String(Math.max(1, this.blocks.length - 1));
@@ -212,7 +538,9 @@ export class LiveAudioPlayer {
       block.element.classList.add('speech-part-block');
 
       const children = Array.from(block.element.children);
-      let controls = children.find((c) => c.classList.contains('speech-line-controls')) as HTMLElement | undefined;
+      let controls = children.find((c) => c.classList.contains('speech-line-controls')) as
+        | HTMLElement
+        | undefined;
       if (!controls) {
         controls = document.createElement('div');
         controls.className = 'speech-line-controls';
@@ -220,7 +548,6 @@ export class LiveAudioPlayer {
         controls.setAttribute('aria-label', 'Section audio controls');
         controls.setAttribute('data-block-index', String(idx));
 
-        // 1. Play / Listen icon button (button only, no option text)
         const playBtn = document.createElement('button');
         playBtn.type = 'button';
         playBtn.className = 'part-listen-btn';
@@ -233,7 +560,6 @@ export class LiveAudioPlayer {
           </svg>
         `;
 
-        // 2. Stop / Pause icon button (button only, no option text)
         const stopBtn = document.createElement('button');
         stopBtn.type = 'button';
         stopBtn.className = 'speech-stop-btn';
@@ -246,7 +572,6 @@ export class LiveAudioPlayer {
           </svg>
         `;
 
-        // 3. Skip icon button (button only, no option text)
         const skipBtn = document.createElement('button');
         skipBtn.type = 'button';
         skipBtn.className = 'speech-skip-btn';
@@ -332,7 +657,6 @@ export class LiveAudioPlayer {
       fn(el);
     };
 
-    // 1. Main Listen Button (Desktop)
     bindOnce(this.elements.mainBtn, (el) => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -340,7 +664,6 @@ export class LiveAudioPlayer {
       });
     });
 
-    // 2. Mobile Dock Play Button
     bindOnce(this.elements.mobilePlayBtn, (el) => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -348,7 +671,6 @@ export class LiveAudioPlayer {
       });
     });
 
-    // 3. Stop Buttons
     bindOnce(this.elements.stopBtn, (el) => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -362,7 +684,6 @@ export class LiveAudioPlayer {
       });
     });
 
-    // 4. Speed Buttons
     bindOnce(this.elements.speedBtn, (el) => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -376,7 +697,6 @@ export class LiveAudioPlayer {
       });
     });
 
-    // 4b. Voice Modal Buttons
     bindOnce(this.elements.voiceBtn, (el) => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -392,18 +712,36 @@ export class LiveAudioPlayer {
     bindOnce(this.elements.voiceModalClose, (el) => {
       el.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.closeVoiceModal();
+        this.closeVoiceModal({ reason: 'dismissed' });
       });
     });
     bindOnce(this.elements.voiceModal, (el) => {
       el.addEventListener('click', (e) => {
         if (e.target === el) {
-          this.closeVoiceModal();
+          this.closeVoiceModal({ reason: 'dismissed' });
         }
       });
     });
 
-    // 5. Seek Sliders (Direct block-level progression & real-time line highlighting)
+    bindOnce(this.elements.kokoroDownloadBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        void this.downloadKokoroHdPack();
+      });
+    });
+    bindOnce(this.elements.kokoroCancelBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cancelKokoroHdDownload();
+      });
+    });
+    bindOnce(this.elements.diagClearCacheBtn, (el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        void this.handleClearCacheClick();
+      });
+    });
+
     const onScrub = (valStr: string, commit: boolean) => {
       this.isScrubbing = !commit;
       const targetIdx = Math.round(parseFloat(valStr) || 0);
@@ -432,7 +770,6 @@ export class LiveAudioPlayer {
     }
     this.globalListenersAttached = true;
 
-    // 7. Auto-follow scroll alignment with auto-pause on manual user scrolling
     const onManualScroll = () => {
       if (this.isPlaying && !this.isProgrammaticScrolling) {
         this.userScrolledManually = true;
@@ -443,22 +780,24 @@ export class LiveAudioPlayer {
     window.addEventListener('wheel', onManualScroll, { passive: true });
     window.addEventListener('touchmove', onManualScroll, { passive: true });
 
-    // 8. Keyboard shortcuts: Space toggles, Escape stops or closes voice modal
     window.addEventListener('keydown', (e) => {
       if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
+        (typeof HTMLInputElement !== 'undefined' && e.target instanceof HTMLInputElement) ||
+        (typeof HTMLTextAreaElement !== 'undefined' && e.target instanceof HTMLTextAreaElement) ||
         (e.target as HTMLElement)?.isContentEditable
       ) {
         return;
       }
 
+      const isModalOpen = Boolean(
+        this.elements?.voiceModal && !this.elements.voiceModal.classList.contains('hidden')
+      );
+      if (isModalOpen) {
+        this.handleVoiceModalKeydown(e);
+        return;
+      }
+
       if (e.key === 'Escape') {
-        if (this.elements?.voiceModal && !this.elements.voiceModal.classList.contains('hidden')) {
-          e.preventDefault();
-          this.closeVoiceModal();
-          return;
-        }
         if (this.isPlaying || this.isPaused) {
           e.preventDefault();
           this.stop();
@@ -469,10 +808,20 @@ export class LiveAudioPlayer {
       }
     });
 
-    // Delegated Section Action Buttons (Skip, Stop/Resume, Play per block/line, and Voice Options)
     document.addEventListener('click', (e) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
+
+      const previewBtn = target.closest('.audio-voice-preview-btn') as HTMLElement | null;
+      if (previewBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const vId = previewBtn.getAttribute('data-voice-id');
+        if (vId) {
+          void this.previewVoice(vId);
+        }
+        return;
+      }
 
       const voiceOpt = target.closest('.audio-voice-option') as HTMLElement | null;
       if (voiceOpt) {
@@ -480,7 +829,7 @@ export class LiveAudioPlayer {
         e.stopPropagation();
         const vId = voiceOpt.getAttribute('data-voice-id');
         if (vId) {
-          this.setVoiceProfile(vId);
+          this.selectVoiceFromModal(vId);
         }
         return;
       }
@@ -530,9 +879,35 @@ export class LiveAudioPlayer {
         return;
       }
     });
-    // 9. Page Lifecycle cleanup
-    document.addEventListener('astro:before-swap', () => this.stop());
-    window.addEventListener('beforeunload', () => this.stop());
+
+    document.addEventListener('astro:before-swap', () => {
+      this.stopPreview();
+      this.stop();
+    });
+    window.addEventListener('beforeunload', () => {
+      this.stopPreview();
+      this.stop();
+    });
+  }
+
+  private ensureAudioContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (AudioCtx && !this.audioCtx) {
+      try {
+        this.audioCtx = new AudioCtx();
+      } catch {
+        try {
+          this.audioCtx = new (AudioCtx as unknown as new () => AudioContext)();
+        } catch {}
+      }
+    }
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(() => {});
+    }
+    return this.audioCtx;
   }
 
   public async togglePlay(): Promise<void> {
@@ -550,13 +925,15 @@ export class LiveAudioPlayer {
     }
   }
 
-  public async start(startBlockIdx = 0): Promise<void> {
+  public async start(startBlockIdx = 0, fromWordIdx = 0): Promise<void> {
+    this.stopPreview();
     if (this.blocks.length === 0) {
       this.extractBlocks();
     }
     if (this.blocks.length === 0) return;
 
     this.currentBlockIdx = Math.max(0, Math.min(this.blocks.length - 1, startBlockIdx));
+    this.currentWordIdx = Math.max(0, fromWordIdx);
     this.isPlaying = true;
     this.isPaused = false;
     this.isScrubbing = false;
@@ -579,47 +956,50 @@ export class LiveAudioPlayer {
     this.startClock();
     this.dispatchState('playing');
     this.setupMediaSession();
+    this.ensureAudioContext();
 
-    if (typeof window !== 'undefined') {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx && !this.audioCtx) {
-        try {
-          this.audioCtx = new AudioCtx();
-        } catch {
-          try {
-            this.audioCtx = new (AudioCtx as any)();
-          } catch {}
-        }
-      }
-      if (this.audioCtx && this.audioCtx.state === 'suspended') {
-        this.audioCtx.resume().catch(() => {});
-      }
-    }
-
-    if (!this.engine) {
-      const workerUrl = getRelativePath('/tts/v1/worker.js');
-      this.engine = await createSpeechEngine('neural', workerUrl);
-      if (this.engine.setVoice) {
-        this.engine.setVoice(this.currentVoiceProfile);
-      }
-    } else if (this.engine.setVoice) {
-      this.engine.setVoice(this.currentVoiceProfile);
-    }
-
-    if (this.engine.id === 'neural') {
-      try {
-        const prepareController = new AbortController();
-        await this.engine.prepare(() => {}, prepareController.signal);
-      } catch (err) {
-        console.warn('[AudioReader] Neural engine prepare failed, falling back to system engine:', err);
-        this.engine = new SystemFallbackSpeechEngine();
-      }
-    }
+    // Instant non-blocking engine selection: uses ready neural engine, or falls back immediately
+    // to deduplicated Browser Voices while KittenTTS Nano finishes warming up on idle.
+    this.engine = this.getActiveEngineForVoice(this.currentVoiceProfile);
 
     if (!this.isPlaying) return;
-    this.speakCurrentBlock();
+    this.speakCurrentBlock(fromWordIdx);
+  }
+
+  private buildWordMapper(b: ArticleBlock, validFromWordIdx: number) {
+    const allWords = b.text.trim().split(/\s+/).filter(Boolean);
+    const wordsToSpeak = validFromWordIdx > 0 ? allWords.slice(validFromWordIdx) : allWords;
+    const rawText = wordsToSpeak.join(' ');
+    const norm = normalizeTextForSpeech(rawText);
+    const spokenText = norm.normalizedText;
+
+    const spokenTokens = spokenText.trim().split(/\s+/).filter(Boolean);
+    const spokenToSourceMap: number[] = [];
+    for (let s = 0; s < wordsToSpeak.length; s++) {
+      const tokenNorm = normalizeTextForSpeech(wordsToSpeak[s]).normalizedText.trim();
+      const tokenCount = Math.max(1, tokenNorm ? tokenNorm.split(/\s+/).filter(Boolean).length : 1);
+      for (let k = 0; k < tokenCount; k++) {
+        spokenToSourceMap.push(s);
+      }
+    }
+
+    const mapSpokenToRangeIdx = (spokenWordIdx: number): number => {
+      const clampedSpoken = Math.max(0, spokenWordIdx);
+      let relSource: number;
+      if (spokenToSourceMap.length === spokenTokens.length && spokenToSourceMap.length > 0) {
+        relSource = spokenToSourceMap[Math.min(spokenToSourceMap.length - 1, clampedSpoken)];
+      } else if (spokenTokens.length > 1 && wordsToSpeak.length > 1) {
+        const ratio = clampedSpoken / Math.max(1, spokenTokens.length - 1);
+        relSource = Math.round(ratio * (wordsToSpeak.length - 1));
+      } else {
+        relSource = clampedSpoken;
+      }
+      const maxIdx =
+        b.ranges && b.ranges.length > 0 ? b.ranges.length - 1 : Math.max(0, allWords.length - 1);
+      return Math.min(maxIdx, Math.max(0, validFromWordIdx + relSource));
+    };
+
+    return { allWords, spokenText, mapSpokenToRangeIdx };
   }
 
   private async speakCurrentBlock(fromWordIdx = 0): Promise<void> {
@@ -634,46 +1014,20 @@ export class LiveAudioPlayer {
       return;
     }
 
-    const allWords = b.text.trim().split(/\s+/).filter(Boolean);
-    const validFromWordIdx = Math.max(0, Math.min(allWords.length > 0 ? allWords.length - 1 : 0, fromWordIdx));
+    const rawAllWords = b.text.trim().split(/\s+/).filter(Boolean);
+    const validFromWordIdx = Math.max(
+      0,
+      Math.min(rawAllWords.length > 0 ? rawAllWords.length - 1 : 0, fromWordIdx)
+    );
 
-    if (allWords.length > 0 && fromWordIdx >= allWords.length) {
+    if (rawAllWords.length > 0 && fromWordIdx >= rawAllWords.length) {
       this.currentBlockIdx++;
       this.currentWordIdx = 0;
       this.speakCurrentBlock(0);
       return;
     }
 
-    const wordsToSpeak = validFromWordIdx > 0 ? allWords.slice(validFromWordIdx) : allWords;
-    const rawText = wordsToSpeak.join(' ');
-    const norm = normalizeTextForSpeech(rawText);
-    const spokenText = norm.normalizedText;
-
-    // Map expanded/normalized spoken whitespace tokens accurately back to source DOM word ranges
-    const spokenTokens = spokenText.trim().split(/\s+/).filter(Boolean);
-    const spokenToSourceMap: number[] = [];
-    for (let s = 0; s < wordsToSpeak.length; s++) {
-      const tokenNorm = normalizeTextForSpeech(wordsToSpeak[s]).normalizedText.trim();
-      const tokenCount = Math.max(1, tokenNorm ? tokenNorm.split(/\s+/).filter(Boolean).length : 1);
-      for (let k = 0; k < tokenCount; k++) {
-        spokenToSourceMap.push(s);
-      }
-    }
-    const mapSpokenToRangeIdx = (spokenWordIdx: number): number => {
-      const clampedSpoken = Math.max(0, spokenWordIdx);
-      let relSource: number;
-      if (spokenToSourceMap.length === spokenTokens.length && spokenToSourceMap.length > 0) {
-        relSource = spokenToSourceMap[Math.min(spokenToSourceMap.length - 1, clampedSpoken)];
-      } else if (spokenTokens.length > 1 && wordsToSpeak.length > 1) {
-        // Fallback proportional mapping when cross-token patterns (e.g. "-40 °C") collapse tokens
-        const ratio = clampedSpoken / Math.max(1, spokenTokens.length - 1);
-        relSource = Math.round(ratio * (wordsToSpeak.length - 1));
-      } else {
-        relSource = clampedSpoken;
-      }
-      const maxIdx = b.ranges && b.ranges.length > 0 ? b.ranges.length - 1 : Math.max(0, allWords.length - 1);
-      return Math.min(maxIdx, Math.max(0, validFromWordIdx + relSource));
-    };
+    const { spokenText, mapSpokenToRangeIdx } = this.buildWordMapper(b, validFromWordIdx);
 
     if (!spokenText.trim()) {
       this.currentBlockIdx++;
@@ -682,7 +1036,6 @@ export class LiveAudioPlayer {
       return;
     }
 
-    // Immediately cancel and abort any previous in-flight utterance to avoid queuing or overlaps
     if (this.abortController) {
       this.abortController.abort();
     }
@@ -701,6 +1054,7 @@ export class LiveAudioPlayer {
       this.currentRafId = null;
     }
 
+    this.engine = this.getActiveEngineForVoice(this.currentVoiceProfile);
     const engine = this.engine;
     if (engine && 'cancel' in engine && typeof engine.cancel === 'function') {
       engine.cancel();
@@ -711,7 +1065,9 @@ export class LiveAudioPlayer {
     this.scrollBlockIntoView(b.element);
 
     if (b.element) {
-      document.querySelectorAll('.speech-active-block').forEach((el) => el.classList.remove('speech-active-block'));
+      document
+        .querySelectorAll('.speech-active-block')
+        .forEach((el) => el.classList.remove('speech-active-block'));
       b.element.classList.add('speech-active-block');
     }
     if (b.ranges && b.ranges.length > 0) {
@@ -725,21 +1081,22 @@ export class LiveAudioPlayer {
     this.updateBlockControlsUI();
     this.updateProgressUI();
 
-    if (engine && engine.id === 'neural' && this.audioCtx) {
+    const isNeural = engine && (engine.id === 'kitten-nano' || engine.id === 'kokoro-hd');
+    if (isNeural && this.audioCtx) {
       try {
         const res = await engine.synthesize(
           {
-            id: `block-${this.currentBlockIdx}-${validFromWordIdx}`,
+            id: `block-${this.currentBlockIdx}-${validFromWordIdx}-${blockGen}`,
             text: spokenText,
             lang: 'en',
             voice: this.currentVoiceProfile,
+            speed: this.currentSpeed,
           },
           this.abortController.signal
         );
 
         if (!this.isPlaying || this.playbackGeneration !== blockGen) return;
 
-        // Accurate block duration calculated from synthesized PCM
         const exactBlockSec = Math.max(1, Math.round(res.pcm.length / (res.sampleRate || 24000)));
         this.blockDurations[this.currentBlockIdx] = exactBlockSec;
         if (this.singleBlockMode) {
@@ -751,16 +1108,13 @@ export class LiveAudioPlayer {
         buffer.getChannelData(0).set(res.pcm);
         const source = this.audioCtx.createBufferSource();
         source.buffer = buffer;
-        source.playbackRate.value = this.currentSpeed;
-
-        // Route directly to output speakers
+        // Neural engine renders speed natively — keep playbackRate 1.0 to avoid double-speed pitch warp
+        source.playbackRate.value = 1.0;
         source.connect(this.audioCtx.destination);
 
         this.activeSources.push(source);
         source.start();
 
-        // Audio Pre-buffering for Neural Voice Chunks:
-        // Proactively synthesize Block N+1 while Block N is playing
         const nextBlockIdx = this.currentBlockIdx + 1;
         if (!this.singleBlockMode && nextBlockIdx < this.blocks.length) {
           this.startPrebuffering(nextBlockIdx, blockGen);
@@ -771,7 +1125,7 @@ export class LiveAudioPlayer {
 
         const checkSync = () => {
           if (!this.isPlaying || !this.audioCtx || this.playbackGeneration !== blockGen) return;
-          const elapsed = (this.audioCtx.currentTime - blockStartTime) * this.currentSpeed;
+          const elapsed = this.audioCtx.currentTime - blockStartTime;
 
           let foundIdx = -1;
           for (const wt of wordTimes) {
@@ -809,14 +1163,12 @@ export class LiveAudioPlayer {
               this.stop();
               return;
             }
-
             const nextIdx = this.currentBlockIdx + 1;
             if (nextIdx >= this.blocks.length) {
               this.stop();
               return;
             }
 
-            // Zero-latency transition using pre-buffered next block
             if (
               this.prebufferedChunk &&
               this.prebufferedChunk.blockIdx === nextIdx &&
@@ -826,7 +1178,7 @@ export class LiveAudioPlayer {
               this.prebufferedChunk = null;
               this.currentBlockIdx = nextIdx;
               this.currentWordIdx = 0;
-              this.playPrebufferedBlock(prebuf.promise);
+              void this.playPrebufferedBlock(prebuf.promise);
               return;
             }
 
@@ -838,67 +1190,68 @@ export class LiveAudioPlayer {
         return;
       } catch (err) {
         if (this.abortController?.signal.aborted) return;
-        console.warn('[AudioReader] Neural playback error, falling back to speech voice:', err);
-        this.engine = new SystemFallbackSpeechEngine();
+        console.warn('[AudioReader] Neural playback error, falling back to browser voice:', err);
+        this.systemEngine.setVoice(this.currentVoiceProfile);
+        this.engine = this.systemEngine;
       }
     }
 
-    // System fallback path
-    const fallbackEngine = this.engine;
-    if (fallbackEngine && 'speak' in fallbackEngine && typeof fallbackEngine.speak === 'function') {
-      fallbackEngine.speak(spokenText, {
-        rate: this.currentSpeed,
-        onWord: (_charIndex: number, wordIdx: number) => {
-          if (this.playbackGeneration !== blockGen || !this.isPlaying) return;
-          const targetIdx = mapSpokenToRangeIdx(wordIdx);
-          this.currentWordIdx = targetIdx;
-          if (b.ranges && b.ranges.length > 0 && targetIdx < b.ranges.length) {
-            const range = b.ranges[targetIdx];
-            const element = range.startContainer?.parentElement as HTMLElement | null;
-            this.highlightRenderer.highlightWord({ wordIndex: targetIdx, range, element });
-            this.scrollRangeIntoView(range);
-          }
-          this.updateProgressUI();
-        },
-        onEnd: () => {
-          if (this.playbackGeneration !== blockGen || !this.isPlaying) return;
-          if (this.singleBlockMode) {
-            this.stop();
-            return;
-          }
+    // System fallback path (deduplicated Browser Voices)
+    const fallbackEngine = this.systemEngine;
+    fallbackEngine.setVoice(this.currentVoiceProfile);
+    fallbackEngine.speak(spokenText, {
+      rate: this.currentSpeed,
+      voice: this.currentVoiceProfile,
+      onWord: (_charIndex: number, wordIdx: number) => {
+        if (this.playbackGeneration !== blockGen || !this.isPlaying) return;
+        const targetIdx = mapSpokenToRangeIdx(wordIdx);
+        this.currentWordIdx = targetIdx;
+        if (b.ranges && b.ranges.length > 0 && targetIdx < b.ranges.length) {
+          const range = b.ranges[targetIdx];
+          const element = range.startContainer?.parentElement as HTMLElement | null;
+          this.highlightRenderer.highlightWord({ wordIndex: targetIdx, range, element });
+          this.scrollRangeIntoView(range);
+        }
+        this.updateProgressUI();
+      },
+      onEnd: () => {
+        if (this.playbackGeneration !== blockGen || !this.isPlaying) return;
+        if (this.singleBlockMode) {
+          this.stop();
+          return;
+        }
+        this.currentBlockIdx++;
+        this.currentWordIdx = 0;
+        if (this.currentBlockIdx < this.blocks.length) {
+          setTimeout(() => {
+            if (this.isPlaying) {
+              this.speakCurrentBlock(0);
+            }
+          }, 60);
+        } else {
+          this.stop();
+        }
+      },
+      onError: (err: unknown) => {
+        if (this.playbackGeneration !== blockGen || !this.isPlaying) return;
+        console.warn('[AudioReader] Live playback warning on block', this.currentBlockIdx, err);
+        if (this.singleBlockMode) {
+          this.stop();
+          return;
+        }
+        if (this.isPlaying && this.currentBlockIdx < this.blocks.length - 1) {
           this.currentBlockIdx++;
           this.currentWordIdx = 0;
-          if (this.currentBlockIdx < this.blocks.length) {
-            setTimeout(() => {
-              if (this.isPlaying) {
-                this.speakCurrentBlock(0);
-              }
-            }, 60);
-          } else {
-            this.stop();
-          }
-        },
-        onError: (err: unknown) => {
-          if (this.playbackGeneration !== blockGen || !this.isPlaying) return;
-          console.warn('[AudioReader] Live playback warning on block', this.currentBlockIdx, err);
-          if (this.singleBlockMode) {
-            this.stop();
-            return;
-          }
-          if (this.isPlaying && this.currentBlockIdx < this.blocks.length - 1) {
-            this.currentBlockIdx++;
-            this.currentWordIdx = 0;
-            setTimeout(() => {
-              if (this.isPlaying) {
-                this.speakCurrentBlock(0);
-              }
-            }, 80);
-          } else {
-            this.stop();
-          }
-        },
-      });
-    }
+          setTimeout(() => {
+            if (this.isPlaying) {
+              this.speakCurrentBlock(0);
+            }
+          }, 80);
+        } else {
+          this.stop();
+        }
+      },
+    });
   }
 
   private startPrebuffering(nextIdx: number, generation: number): void {
@@ -908,7 +1261,7 @@ export class LiveAudioPlayer {
     }
 
     const nextBlock = this.blocks[nextIdx];
-    if (!nextBlock) return;
+    if (!nextBlock || !this.engine) return;
 
     const words = nextBlock.text.trim().split(/\s+/).filter(Boolean);
     if (words.length === 0) return;
@@ -918,12 +1271,13 @@ export class LiveAudioPlayer {
     if (!spokenText.trim()) return;
 
     const prebufAbort = new AbortController();
-    const promise = this.engine!.synthesize(
+    const promise = this.engine.synthesize(
       {
-        id: `block-${nextIdx}-0`,
+        id: `block-${nextIdx}-0-pre-${generation}`,
         text: spokenText,
         lang: 'en',
         voice: this.currentVoiceProfile,
+        speed: this.currentSpeed,
       },
       prebufAbort.signal
     );
@@ -948,10 +1302,14 @@ export class LiveAudioPlayer {
       return;
     }
 
+    const { mapSpokenToRangeIdx } = this.buildWordMapper(b, 0);
+
     this.scrollBlockIntoView(b.element);
 
     if (b.element) {
-      document.querySelectorAll('.speech-active-block').forEach((el) => el.classList.remove('speech-active-block'));
+      document
+        .querySelectorAll('.speech-active-block')
+        .forEach((el) => el.classList.remove('speech-active-block'));
       b.element.classList.add('speech-active-block');
     }
     if (b.ranges && b.ranges.length > 0) {
@@ -975,17 +1333,15 @@ export class LiveAudioPlayer {
       buffer.getChannelData(0).set(res.pcm);
       const source = this.audioCtx.createBufferSource();
       source.buffer = buffer;
-      source.playbackRate.value = this.currentSpeed;
-
-      // Route directly to output speakers so audio playback is guaranteed
+      source.playbackRate.value = 1.0;
       source.connect(this.audioCtx.destination);
 
       this.activeSources.push(source);
       source.start();
 
-      // Immediately pre-buffer the block after this one (Block N+2)
       const nextIdx = this.currentBlockIdx + 1;
-      if (!this.singleBlockMode && nextIdx < this.blocks.length && this.engine?.id === 'neural') {
+      const isNeural = this.engine && (this.engine.id === 'kitten-nano' || this.engine.id === 'kokoro-hd');
+      if (!this.singleBlockMode && nextIdx < this.blocks.length && isNeural) {
         this.startPrebuffering(nextIdx, blockGen);
       }
 
@@ -994,7 +1350,7 @@ export class LiveAudioPlayer {
 
       const checkSync = () => {
         if (!this.isPlaying || !this.audioCtx || this.playbackGeneration !== blockGen) return;
-        const elapsed = (this.audioCtx.currentTime - blockStartTime) * this.currentSpeed;
+        const elapsed = this.audioCtx.currentTime - blockStartTime;
 
         let foundIdx = -1;
         for (const wt of wordTimes) {
@@ -1004,15 +1360,18 @@ export class LiveAudioPlayer {
           }
         }
 
-        if (foundIdx >= 0 && foundIdx !== this.currentWordIdx) {
-          this.currentWordIdx = foundIdx;
-          if (b.ranges && foundIdx < b.ranges.length) {
-            const range = b.ranges[foundIdx];
-            const element = range.startContainer?.parentElement as HTMLElement | null;
-            this.highlightRenderer.highlightWord({ wordIndex: foundIdx, range, element });
-            this.scrollRangeIntoView(range);
+        if (foundIdx >= 0) {
+          const actualWordIdx = mapSpokenToRangeIdx(foundIdx);
+          if (actualWordIdx !== this.currentWordIdx) {
+            this.currentWordIdx = actualWordIdx;
+            if (b.ranges && actualWordIdx < b.ranges.length) {
+              const range = b.ranges[actualWordIdx];
+              const element = range.startContainer?.parentElement as HTMLElement | null;
+              this.highlightRenderer.highlightWord({ wordIndex: actualWordIdx, range, element });
+              this.scrollRangeIntoView(range);
+            }
+            this.updateProgressUI();
           }
-          this.updateProgressUI();
         }
 
         this.currentRafId = requestAnimationFrame(checkSync);
@@ -1045,7 +1404,7 @@ export class LiveAudioPlayer {
             this.prebufferedChunk = null;
             this.currentBlockIdx = afterIdx;
             this.currentWordIdx = 0;
-            this.playPrebufferedBlock(nextPrebuf.promise);
+            void this.playPrebufferedBlock(nextPrebuf.promise);
             return;
           }
 
@@ -1086,9 +1445,8 @@ export class LiveAudioPlayer {
       this.currentRafId = null;
     }
 
-    const engine = this.engine;
-    if (engine && 'cancel' in engine && typeof engine.cancel === 'function') {
-      engine.cancel();
+    if (this.engine && 'cancel' in this.engine && typeof this.engine.cancel === 'function') {
+      this.engine.cancel();
     }
 
     this.isPlaying = false;
@@ -1102,10 +1460,8 @@ export class LiveAudioPlayer {
 
   public resume(): void {
     if (!this.isPaused) return;
-
-    if (this.audioCtx && this.audioCtx.state === 'suspended') {
-      this.audioCtx.resume().catch(() => {});
-    }
+    this.stopPreview();
+    this.ensureAudioContext();
 
     this.isPlaying = true;
     this.isPaused = false;
@@ -1144,13 +1500,14 @@ export class LiveAudioPlayer {
       this.currentRafId = null;
     }
 
-    const engine = this.engine;
-    if (engine && 'cancel' in engine && typeof engine.cancel === 'function') {
-      engine.cancel();
+    if (this.engine && 'cancel' in this.engine && typeof this.engine.cancel === 'function') {
+      this.engine.cancel();
     }
 
     if (typeof document !== 'undefined') {
-      document.querySelectorAll('.speech-active-block').forEach((el) => el.classList.remove('speech-active-block'));
+      document
+        .querySelectorAll('.speech-active-block')
+        .forEach((el) => el.classList.remove('speech-active-block'));
     }
     this.highlightRenderer.clear();
     this.isPlaying = false;
@@ -1176,6 +1533,11 @@ export class LiveAudioPlayer {
     if (this.elements?.speedLabel) this.elements.speedLabel.textContent = label;
     if (this.elements?.mobileSpeedLabel) this.elements.mobileSpeedLabel.textContent = label;
 
+    if (this.prebufferedChunk) {
+      this.prebufferedChunk.abortController.abort();
+      this.prebufferedChunk = null;
+    }
+
     if (this.isPlaying) {
       const resumeWord = Math.max(0, this.currentWordIdx);
       this.speakCurrentBlock(resumeWord);
@@ -1190,16 +1552,16 @@ export class LiveAudioPlayer {
     this.currentWordIdx = 0;
     this.singleBlockMode = false;
 
-    // Calculate elapsed seconds across prior blocks
     let priorSec = 0;
     for (let i = 0; i < targetIdx; i++) {
       priorSec += this.blockDurations[i] || 0;
     }
     this.elapsedSeconds = priorSec;
 
-    // Update active line highlight in real time
     if (typeof document !== 'undefined') {
-      document.querySelectorAll('.speech-active-block').forEach((el) => el.classList.remove('speech-active-block'));
+      document
+        .querySelectorAll('.speech-active-block')
+        .forEach((el) => el.classList.remove('speech-active-block'));
     }
     const targetBlock = this.blocks[targetIdx];
     if (targetBlock?.element) {
@@ -1243,10 +1605,13 @@ export class LiveAudioPlayer {
       this.elements.extraControls?.classList.add('inline-flex');
       if (this.elements.tooltip) this.elements.tooltip.textContent = 'Pause narration';
 
-      // Mobile dock
       this.elements.mobileIconPlay?.classList.add('hidden');
       this.elements.mobileIconPause?.classList.remove('hidden');
-      this.elements.mobileDock?.classList.remove('translate-y-full', 'opacity-0', 'pointer-events-none');
+      this.elements.mobileDock?.classList.remove(
+        'translate-y-full',
+        'opacity-0',
+        'pointer-events-none'
+      );
       this.elements.mobileDock?.classList.add('translate-y-0', 'opacity-100');
     } else {
       this.elements.iconPlay?.classList.remove('hidden');
@@ -1255,11 +1620,14 @@ export class LiveAudioPlayer {
         this.elements.tooltip.textContent = this.isPaused ? 'Resume narration' : 'Listen to article';
       }
 
-      // Mobile dock
       this.elements.mobileIconPlay?.classList.remove('hidden');
       this.elements.mobileIconPause?.classList.add('hidden');
       if (!this.isPaused) {
-        this.elements.mobileDock?.classList.add('translate-y-full', 'opacity-0', 'pointer-events-none');
+        this.elements.mobileDock?.classList.add(
+          'translate-y-full',
+          'opacity-0',
+          'pointer-events-none'
+        );
         this.elements.mobileDock?.classList.remove('translate-y-0', 'opacity-100');
         this.elements.extraControls?.classList.add('hidden');
         this.elements.extraControls?.classList.remove('inline-flex');
@@ -1272,20 +1640,28 @@ export class LiveAudioPlayer {
     if (!this.elements || this.blocks.length === 0) return;
 
     if (this.singleBlockMode) {
-      const blockDur = Math.max(1, this.currentBlockDuration || this.blockDurations[this.currentBlockIdx] || 1);
+      const blockDur = Math.max(
+        1,
+        this.currentBlockDuration || this.blockDurations[this.currentBlockIdx] || 1
+      );
       const pct = Math.min(100, (this.elapsedSeconds / blockDur) * 100);
       if (!this.isScrubbing) {
         if (this.elements.seekBar) this.elements.seekBar.value = String(this.currentBlockIdx);
-        if (this.elements.mobileSeekBar) this.elements.mobileSeekBar.value = String(this.currentBlockIdx);
+        if (this.elements.mobileSeekBar)
+          this.elements.mobileSeekBar.value = String(this.currentBlockIdx);
       }
       if (this.elements.mobileProgressFill) {
         this.elements.mobileProgressFill.style.width = `${pct}%`;
       }
     } else {
-      const progressPct = Math.min(100, (this.currentBlockIdx / Math.max(1, this.blocks.length - 1)) * 100);
+      const progressPct = Math.min(
+        100,
+        (this.currentBlockIdx / Math.max(1, this.blocks.length - 1)) * 100
+      );
       if (!this.isScrubbing) {
         if (this.elements.seekBar) this.elements.seekBar.value = String(this.currentBlockIdx);
-        if (this.elements.mobileSeekBar) this.elements.mobileSeekBar.value = String(this.currentBlockIdx);
+        if (this.elements.mobileSeekBar)
+          this.elements.mobileSeekBar.value = String(this.currentBlockIdx);
       }
       if (this.elements.mobileProgressFill) {
         this.elements.mobileProgressFill.style.width = `${progressPct}%`;
@@ -1300,7 +1676,10 @@ export class LiveAudioPlayer {
     let totalStr: string;
 
     if (this.singleBlockMode) {
-      const blockDur = Math.max(1, this.currentBlockDuration || this.blockDurations[this.currentBlockIdx] || 1);
+      const blockDur = Math.max(
+        1,
+        this.currentBlockDuration || this.blockDurations[this.currentBlockIdx] || 1
+      );
       const elapsed = Math.min(blockDur, Math.max(0, this.elapsedSeconds));
       elapsedStr = this.formatTime(elapsed);
       totalStr = this.formatTime(blockDur);
@@ -1328,7 +1707,10 @@ export class LiveAudioPlayer {
     this.clockInterval = window.setInterval(() => {
       this.elapsedSeconds++;
       if (this.singleBlockMode) {
-        const blockDur = Math.max(1, this.currentBlockDuration || this.blockDurations[this.currentBlockIdx] || 1);
+        const blockDur = Math.max(
+          1,
+          this.currentBlockDuration || this.blockDurations[this.currentBlockIdx] || 1
+        );
         if (this.elapsedSeconds > blockDur) {
           this.elapsedSeconds = blockDur;
         }
@@ -1347,10 +1729,9 @@ export class LiveAudioPlayer {
   }
 
   private scrollBlockIntoView(el: HTMLElement): void {
-    if (!this.isAutoFollowEnabled || this.userScrolledManually || typeof window === 'undefined') return;
-
+    if (!this.isAutoFollowEnabled || this.userScrolledManually || typeof window === 'undefined')
+      return;
     this.markProgrammaticScroll();
-
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     try {
       el.scrollIntoView({
@@ -1363,18 +1744,20 @@ export class LiveAudioPlayer {
   private markProgrammaticScroll(): void {
     this.isProgrammaticScrolling = true;
     if (this.scrollTimeout) {
-      const clearFn = typeof window !== 'undefined' && window.clearTimeout ? window.clearTimeout : clearTimeout;
+      const clearFn =
+        typeof window !== 'undefined' && window.clearTimeout ? window.clearTimeout : clearTimeout;
       clearFn(this.scrollTimeout);
     }
-    const setFn = typeof window !== 'undefined' && window.setTimeout ? window.setTimeout : setTimeout;
+    const setFn =
+      typeof window !== 'undefined' && window.setTimeout ? window.setTimeout : setTimeout;
     this.scrollTimeout = setFn(() => {
       this.isProgrammaticScrolling = false;
     }, 700) as unknown as number;
   }
 
   private scrollRangeIntoView(range: Range): void {
-    if (!this.isAutoFollowEnabled || this.userScrolledManually || typeof window === 'undefined') return;
-
+    if (!this.isAutoFollowEnabled || this.userScrolledManually || typeof window === 'undefined')
+      return;
     const parent = range.startContainer?.parentElement;
     if (!parent || typeof parent.getBoundingClientRect !== 'function') return;
 
@@ -1404,11 +1787,9 @@ export class LiveAudioPlayer {
       } catch {}
     }
 
-    if (this.engine && 'setVoice' in this.engine && typeof this.engine.setVoice === 'function') {
-      this.engine.setVoice(voiceId);
-    }
-
+    this.engine = this.getActiveEngineForVoice(voiceId);
     this.syncVoiceModalUI();
+    void this.refreshDiagnosticsFooter();
 
     if (this.prebufferedChunk) {
       this.prebufferedChunk.abortController.abort();
@@ -1421,17 +1802,664 @@ export class LiveAudioPlayer {
     }
   }
 
-  public openVoiceModal(): void {
-    if (!this.elements?.voiceModal) return;
-    this.elements.voiceModal.classList.remove('hidden');
-    this.elements.voiceModal.classList.add('flex');
-    this.syncVoiceModalUI();
+  private selectVoiceFromModal(voiceId: string): void {
+    this.stopPreview();
+    const shouldResume = this.wasPlayingBeforeVoiceModal;
+    const anchor = this.pausedResumeAnchor;
+
+    this.setVoiceProfile(voiceId);
+    this.closeVoiceModal({ reason: 'selected' });
+
+    if (shouldResume && anchor) {
+      this.currentBlockIdx = anchor.blockIdx;
+      this.currentWordIdx = anchor.wordIdx;
+      this.resume();
+    }
   }
 
-  public closeVoiceModal(): void {
+  /**
+   * Auditions a voice card using a short personalized phrase ("Hi, I'm <Name>. This is how I sound.")
+   * WITHOUT disturbing article currentBlockIdx, currentWordIdx, or highlights.
+   */
+  public async previewVoice(voiceId: string): Promise<void> {
+    if (this.activePreviewVoiceId === voiceId) {
+      this.stopPreview();
+      return;
+    }
+
+    this.stopPreview();
+    this.activePreviewVoiceId = voiceId;
+    this.syncPreviewButtonsUI();
+
+    const voice = getVoiceById(voiceId, this.systemVoices);
+    const sampleText = voice?.sampleText || "Hi, I'm your reading voice. This is how I sound.";
+    const controller = new AbortController();
+    this.previewAbortController = controller;
+
+    try {
+      if (voiceId.startsWith('kokoro:') && this.kokoroState === 'ready' && this.kokoroEngine?.isReady()) {
+        const ctx = this.ensureAudioContext();
+        if (!ctx) throw new Error('AudioContext unavailable');
+        const res = await this.kokoroEngine.synthesize(
+          { id: `preview-${voiceId}-${Date.now()}`, text: sampleText, lang: 'en', voice: voiceId, speed: 1.0 },
+          controller.signal
+        );
+        if (controller.signal.aborted || this.activePreviewVoiceId !== voiceId) return;
+        this.playPreviewPcm(ctx, res.pcm, res.sampleRate, voiceId);
+        return;
+      }
+
+      if (voiceId.startsWith('kitten:') && this.nanoState === 'ready' && this.nanoEngine?.isReady()) {
+        const ctx = this.ensureAudioContext();
+        if (!ctx) throw new Error('AudioContext unavailable');
+        const res = await this.nanoEngine.synthesize(
+          { id: `preview-${voiceId}-${Date.now()}`, text: sampleText, lang: 'en', voice: voiceId, speed: 1.0 },
+          controller.signal
+        );
+        if (controller.signal.aborted || this.activePreviewVoiceId !== voiceId) return;
+        this.playPreviewPcm(ctx, res.pcm, res.sampleRate, voiceId);
+        return;
+      }
+
+      // System voice audition (isolated utterance; never mutates article engine state)
+      if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {}
+        const rawVoices = (() => {
+          try {
+            const list = window.speechSynthesis.getVoices();
+            return Array.isArray(list) ? list : [];
+          } catch {
+            return [];
+          }
+        })();
+        const chosen = resolveSystemVoice(voiceId, rawVoices);
+        const utt = new SpeechSynthesisUtterance(sampleText);
+        if (chosen) {
+          utt.voice = chosen;
+          utt.lang = chosen.lang || 'en-US';
+        }
+        utt.rate = 1.0;
+        utt.pitch = 1.0;
+        utt.onend = () => {
+          if (this.activePreviewVoiceId === voiceId) {
+            this.activePreviewVoiceId = null;
+            this.syncPreviewButtonsUI();
+          }
+        };
+        utt.onerror = () => {
+          if (this.activePreviewVoiceId === voiceId) {
+            this.activePreviewVoiceId = null;
+            this.syncPreviewButtonsUI();
+          }
+        };
+        window.speechSynthesis.speak(utt);
+      } else {
+        this.activePreviewVoiceId = null;
+        this.syncPreviewButtonsUI();
+      }
+    } catch {
+      if (this.activePreviewVoiceId === voiceId) {
+        this.activePreviewVoiceId = null;
+        this.syncPreviewButtonsUI();
+      }
+    }
+  }
+
+  private playPreviewPcm(
+    ctx: AudioContext,
+    pcm: Float32Array,
+    sampleRate: number,
+    voiceId: string
+  ): void {
+    const buffer = ctx.createBuffer(1, pcm.length, sampleRate || 24000);
+    buffer.getChannelData(0).set(pcm);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    this.previewSource = source;
+    source.onended = () => {
+      if (this.previewSource === source) this.previewSource = null;
+      if (this.activePreviewVoiceId === voiceId) {
+        this.activePreviewVoiceId = null;
+        this.syncPreviewButtonsUI();
+      }
+    };
+    source.start();
+  }
+
+  public stopPreview(): void {
+    if (this.previewAbortController) {
+      this.previewAbortController.abort();
+      this.previewAbortController = null;
+    }
+    if (this.previewSource) {
+      try {
+        this.previewSource.stop();
+        this.previewSource.disconnect();
+      } catch {}
+      this.previewSource = null;
+    }
+    if (this.activePreviewVoiceId) {
+      if (
+        this.activePreviewVoiceId.startsWith('sys:') &&
+        typeof window !== 'undefined' &&
+        typeof window.speechSynthesis !== 'undefined'
+      ) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {}
+      }
+      this.activePreviewVoiceId = null;
+      this.syncPreviewButtonsUI();
+    }
+  }
+
+  private syncPreviewButtonsUI(): void {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('.audio-voice-preview-btn').forEach((btn) => {
+      const id = btn.getAttribute('data-voice-id');
+      const isPreviewing = id === this.activePreviewVoiceId;
+      btn.classList.toggle('is-previewing', isPreviewing);
+      btn.setAttribute('aria-pressed', String(isPreviewing));
+      btn.innerHTML = isPreviewing
+        ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5 pointer-events-none"><rect x="6" y="6" width="12" height="12"></rect></svg>`
+        : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5 pointer-events-none"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
+    });
+  }
+
+  private ensureVoiceModalInBody(): void {
+    if (typeof document === 'undefined' || !this.elements?.voiceModal) return;
+    const modal = this.elements.voiceModal;
+    document.querySelectorAll('#audio-reader-voice-modal').forEach((node) => {
+      if (node !== modal) node.remove();
+    });
+    if (modal.parentElement !== document.body) {
+      document.body.appendChild(modal);
+    }
+  }
+
+  private getVisibleVoiceOptions(): HTMLButtonElement[] {
+    const modal = this.elements?.voiceModal;
+    if (!modal) return [];
+
+    const isVisibleInsideModal = (el: HTMLElement): boolean => {
+      let cur: HTMLElement | null = el;
+      while (cur && cur !== modal) {
+        if (cur.classList.contains('hidden') || cur.hasAttribute('hidden')) {
+          return false;
+        }
+        cur = cur.parentElement;
+      }
+      return true;
+    };
+
+    const all = Array.from(
+      modal.querySelectorAll('.audio-voice-option')
+    ) as HTMLButtonElement[];
+    return all.filter((btn) => !btn.disabled && isVisibleInsideModal(btn));
+  }
+
+  private setRovingTabindex(activeOption: HTMLElement | null): void {
+    const options = this.getVisibleVoiceOptions();
+    if (options.length === 0) return;
+
+    const target =
+      activeOption && options.includes(activeOption as HTMLButtonElement)
+        ? activeOption
+        : options.find((opt) => opt.getAttribute('data-voice-id') === this.currentVoiceProfile) ||
+          options[0];
+
+    for (const opt of options) {
+      opt.setAttribute('tabindex', opt === target ? '0' : '-1');
+    }
+  }
+
+  private focusVoiceOptionAt(index: number): void {
+    const options = this.getVisibleVoiceOptions();
+    if (options.length === 0) return;
+
+    const wrapped = ((index % options.length) + options.length) % options.length;
+    const next = options[wrapped];
+    this.setRovingTabindex(next);
+    if (typeof next.focus === 'function') {
+      next.focus();
+    }
+    if (typeof next.scrollIntoView === 'function') {
+      try {
+        next.scrollIntoView({ block: 'nearest' });
+      } catch {}
+    }
+  }
+
+  private focusInitialVoiceOption(): void {
+    const options = this.getVisibleVoiceOptions();
+    if (options.length > 0) {
+      const selectedIdx = options.findIndex(
+        (opt) => opt.getAttribute('data-voice-id') === this.currentVoiceProfile
+      );
+      this.focusVoiceOptionAt(selectedIdx >= 0 ? selectedIdx : 0);
+      return;
+    }
+    if (this.elements?.voiceModalClose && typeof this.elements.voiceModalClose.focus === 'function') {
+      this.elements.voiceModalClose.focus();
+    }
+  }
+
+  private handleVoiceModalKeydown(e: KeyboardEvent): void {
+    const modal = this.elements?.voiceModal;
+    if (!modal || modal.classList.contains('hidden')) return;
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      this.closeVoiceModal({ reason: 'dismissed' });
+      return;
+    }
+
+    const activeEl =
+      (e.target && typeof (e.target as HTMLElement).closest === 'function'
+        ? (e.target as HTMLElement)
+        : null) ||
+      (document.activeElement && typeof (document.activeElement as HTMLElement).closest === 'function'
+        ? (document.activeElement as HTMLElement)
+        : null);
+
+    const focusedCard = activeEl?.closest('.audio-voice-option') as HTMLButtonElement | null;
+    const focusedPreview = activeEl?.closest('.audio-voice-preview-btn') as HTMLButtonElement | null;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const options = this.getVisibleVoiceOptions();
+      if (options.length === 0) return;
+
+      e.preventDefault();
+      const currentVoiceId =
+        focusedCard?.getAttribute('data-voice-id') ||
+        focusedPreview?.getAttribute('data-voice-id') ||
+        null;
+      const currentIdx = currentVoiceId
+        ? options.findIndex((opt) => opt.getAttribute('data-voice-id') === currentVoiceId)
+        : -1;
+
+      if (currentIdx < 0) {
+        this.focusVoiceOptionAt(e.key === 'ArrowDown' ? 0 : options.length - 1);
+      } else {
+        this.focusVoiceOptionAt(e.key === 'ArrowDown' ? currentIdx + 1 : currentIdx - 1);
+      }
+      return;
+    }
+
+    const isSpace = e.code === 'Space' || e.key === ' ';
+    if (isSpace) {
+      if (focusedCard) {
+        const vId = focusedCard.getAttribute('data-voice-id');
+        if (vId) {
+          e.preventDefault();
+          void this.previewVoice(vId);
+        }
+        return;
+      }
+      if (focusedPreview) {
+        const vId = focusedPreview.getAttribute('data-voice-id');
+        if (vId) {
+          e.preventDefault();
+          void this.previewVoice(vId);
+        }
+        return;
+      }
+      // Allow native Space activation for other modal buttons (Download, Cancel, Clear cache, Close)
+      if (activeEl?.closest('button') && modal.contains(activeEl)) {
+        return;
+      }
+      e.preventDefault();
+      return;
+    }
+
+    if (e.key === 'Enter' && focusedCard) {
+      const vId = focusedCard.getAttribute('data-voice-id');
+      if (vId) {
+        e.preventDefault();
+        this.selectVoiceFromModal(vId);
+      }
+    }
+  }
+
+  public openVoiceModal(): void {
     if (!this.elements?.voiceModal) return;
-    this.elements.voiceModal.classList.add('hidden');
-    this.elements.voiceModal.classList.remove('flex');
+    this.ensureVoiceModalInBody();
+
+    const prev = document.activeElement;
+    if (prev && prev !== this.elements.voiceModal && !this.elements.voiceModal.contains(prev)) {
+      this.lastFocusedBeforeVoiceModal = prev as HTMLElement;
+    }
+
+    // Auto-pause active narration so reader can audition freely without losing their place
+    if (this.isPlaying) {
+      this.wasPlayingBeforeVoiceModal = true;
+      this.pausedResumeAnchor = {
+        blockIdx: this.currentBlockIdx,
+        wordIdx: this.currentWordIdx,
+      };
+      this.pause();
+    } else if (!this.wasPlayingBeforeVoiceModal) {
+      this.wasPlayingBeforeVoiceModal = false;
+      this.pausedResumeAnchor = null;
+    }
+
+    if (this.previousBodyOverflow === null) {
+      this.previousBodyOverflow = document.body.style.overflow;
+    }
+    document.body.style.overflow = 'hidden';
+    this.elements.voiceModal.classList.remove('hidden');
+    this.elements.voiceModal.classList.add('flex');
+
+    this.refreshSystemVoices();
+    this.updateDeviceNoteForKokoro();
+    this.renderVoiceModalContent();
+    this.focusInitialVoiceOption();
+    void this.maybeRestoreCachedKokoro();
+    void this.refreshDiagnosticsFooter();
+  }
+
+  public closeVoiceModal(opts: { reason?: 'selected' | 'dismissed' } = {}): void {
+    this.stopPreview();
+    const reason = opts.reason || 'dismissed';
+    const shouldResumeOnDismiss = reason === 'dismissed' && this.wasPlayingBeforeVoiceModal;
+    const anchor = this.pausedResumeAnchor;
+    const restoreTarget = this.lastFocusedBeforeVoiceModal;
+
+    this.wasPlayingBeforeVoiceModal = false;
+    this.pausedResumeAnchor = null;
+    this.lastFocusedBeforeVoiceModal = null;
+
+    if (this.elements?.voiceModal) {
+      this.elements.voiceModal.classList.add('hidden');
+      this.elements.voiceModal.classList.remove('flex');
+    }
+    if (this.previousBodyOverflow !== null) {
+      document.body.style.overflow = this.previousBodyOverflow;
+      this.previousBodyOverflow = null;
+    }
+
+    this.resetClearCacheButton();
+
+    if (
+      restoreTarget &&
+      typeof restoreTarget.focus === 'function' &&
+      typeof document.contains === 'function' &&
+      document.contains(restoreTarget)
+    ) {
+      try {
+        restoreTarget.focus();
+      } catch {}
+    }
+
+    if (shouldResumeOnDismiss && anchor) {
+      this.currentBlockIdx = anchor.blockIdx;
+      this.currentWordIdx = anchor.wordIdx;
+      this.resume();
+    }
+  }
+
+  private updateDeviceNoteForKokoro(): void {
+    if (!this.elements?.kokoroDeviceNote || typeof navigator === 'undefined') return;
+    const nav = navigator as unknown as Record<string, unknown>;
+    const mem = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : undefined;
+    const isNarrow = typeof window !== 'undefined' && window.innerWidth < 768;
+    const showTip = isNarrow || (mem !== undefined && mem < 4);
+    this.elements.kokoroDeviceNote.classList.toggle('hidden', !showTip);
+  }
+
+  private updateNanoProgressUI(percent: number, text: string): void {
+    if (this.elements?.nanoProgressWrap) {
+      this.elements.nanoProgressWrap.classList.remove('hidden');
+      this.elements.nanoProgressWrap.classList.add('flex');
+    }
+    if (this.elements?.nanoProgressBar) {
+      this.elements.nanoProgressBar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    }
+    if (this.elements?.nanoProgressText) {
+      this.elements.nanoProgressText.textContent = text;
+    }
+    if (this.elements?.nanoStatusPill) {
+      this.elements.nanoStatusPill.textContent = `Loading ${Math.round(percent)}%`;
+    }
+  }
+
+  private updateKokoroProgressUI(percent: number, text: string): void {
+    if (this.elements?.kokoroProgressWrap) {
+      this.elements.kokoroProgressWrap.classList.remove('hidden');
+      this.elements.kokoroProgressWrap.classList.add('flex');
+    }
+    if (this.elements?.kokoroProgressBar) {
+      this.elements.kokoroProgressBar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    }
+    if (this.elements?.kokoroProgressText) {
+      this.elements.kokoroProgressText.textContent = text;
+    }
+    if (this.elements?.kokoroStatusPill) {
+      this.elements.kokoroStatusPill.textContent = `Downloading ${Math.round(percent)}%`;
+    }
+  }
+
+  /**
+   * Builds a voice radio card strictly with safe DOM APIs (createElement + textContent)
+   * so unusual OS voice names can never inject HTML/script.
+   */
+  private createVoiceCardElement(voice: VoiceOption): HTMLElement {
+    const isSelected = voice.id === this.currentVoiceProfile;
+    const isPreviewing = voice.id === this.activePreviewVoiceId;
+
+    const row = document.createElement('div');
+    row.className = 'flex items-stretch gap-1.5';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = [
+      'audio-voice-option',
+      'group',
+      'flex-1',
+      'min-w-0',
+      'flex',
+      'items-start',
+      'justify-between',
+      'gap-2',
+      'p-2.5',
+      'rounded-xl',
+      'border',
+      'text-left',
+      'cursor-pointer',
+      'transition-colors',
+      isSelected ? 'border-primary bg-surface-container/60' : 'border-outline-variant hover:border-read-accent',
+    ].join(' ');
+    btn.setAttribute('data-voice-id', voice.id);
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(isSelected));
+
+    const textCol = document.createElement('div');
+    textCol.className = 'flex flex-col gap-0.5 min-w-0';
+
+    const titleRow = document.createElement('span');
+    titleRow.className =
+      'text-[12px] font-semibold text-read-text-primary group-hover:text-read-accent flex items-center gap-1.5 flex-wrap';
+    titleRow.textContent = voice.label;
+
+    const badge = document.createElement('span');
+    badge.className = `voice-badge pg-pill !py-0.5 !px-1.5 !text-[9px]${isSelected ? ' pg-pill--accent' : ''}`;
+    badge.textContent = voice.badge;
+    titleRow.appendChild(badge);
+
+    const desc = document.createElement('span');
+    desc.className = 'text-[10.5px] text-read-text-secondary truncate';
+    desc.textContent = voice.description;
+
+    textCol.appendChild(titleRow);
+    textCol.appendChild(desc);
+
+    const check = document.createElement('span');
+    check.className = `voice-check text-read-accent font-bold text-sm pt-0.5 shrink-0${isSelected ? '' : ' hidden'}`;
+    check.textContent = '✓';
+
+    btn.appendChild(textCol);
+    btn.appendChild(check);
+
+    // Compact one-click Sample preview icon button
+    const previewBtn = document.createElement('button');
+    previewBtn.type = 'button';
+    previewBtn.className = `audio-voice-preview-btn shrink-0 w-9 rounded-xl border border-outline-variant bg-surface-container/40 hover:border-read-accent text-read-text-secondary hover:text-read-accent flex items-center justify-center cursor-pointer transition-colors${isPreviewing ? ' is-previewing' : ''}`;
+    previewBtn.setAttribute('data-voice-id', voice.id);
+    previewBtn.setAttribute('aria-label', `Preview ${voice.label}`);
+    previewBtn.setAttribute('aria-pressed', String(isPreviewing));
+    previewBtn.title = `Preview ${voice.label}`;
+    previewBtn.innerHTML = isPreviewing
+      ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5 pointer-events-none"><rect x="6" y="6" width="12" height="12"></rect></svg>`
+      : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5 pointer-events-none"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
+
+    row.appendChild(btn);
+    row.appendChild(previewBtn);
+    return row;
+  }
+
+  private clearElementChildren(el: HTMLElement): void {
+    while (el.firstChild) {
+      el.removeChild(el.firstChild);
+    }
+  }
+
+  public renderVoiceModalContent(): void {
+    if (!this.elements || typeof document === 'undefined') return;
+
+    const modal = this.elements.voiceModal;
+    const activeEl = document.activeElement as HTMLElement | null;
+    const focusedVoiceId =
+      modal &&
+      !modal.classList.contains('hidden') &&
+      activeEl &&
+      typeof activeEl.closest === 'function' &&
+      modal.contains(activeEl)
+        ? activeEl.closest('.audio-voice-option')?.getAttribute('data-voice-id') || null
+        : null;
+
+    // 1. KittenTTS Nano section
+    if (this.elements.nanoVoiceList) {
+      this.clearElementChildren(this.elements.nanoVoiceList);
+      if (this.nanoState === 'ready') {
+        this.elements.nanoProgressWrap?.classList.add('hidden');
+        this.elements.nanoProgressWrap?.classList.remove('flex');
+        if (this.elements.nanoStatusPill) {
+          this.elements.nanoStatusPill.textContent = 'Ready · 8 voices';
+          this.elements.nanoStatusPill.classList.add('pg-pill--success');
+          this.elements.nanoStatusPill.classList.remove('pg-pill--warning');
+        }
+        for (const v of KITTEN_NANO_VOICES) {
+          this.elements.nanoVoiceList.appendChild(this.createVoiceCardElement(v));
+        }
+      } else if (this.nanoState === 'loading') {
+        this.updateNanoProgressUI(this.nanoProgress, `Loading neural voices… ${this.nanoProgress}%`);
+        const msg = document.createElement('p');
+        msg.className = 'text-[11px] text-read-text-secondary px-1';
+        msg.textContent = 'Browser voices remain instant while KittenTTS Nano loads.';
+        this.elements.nanoVoiceList.appendChild(msg);
+      } else if (this.nanoState === 'error') {
+        this.elements.nanoProgressWrap?.classList.add('hidden');
+        if (this.elements.nanoStatusPill) {
+          this.elements.nanoStatusPill.textContent = 'Offline fallback';
+          this.elements.nanoStatusPill.classList.remove('pg-pill--success');
+          this.elements.nanoStatusPill.classList.add('pg-pill--warning');
+        }
+        const msg = document.createElement('p');
+        msg.className = 'text-[11px] text-read-text-secondary px-1';
+        msg.textContent = this.nanoErrorMsg
+          ? `Using browser voices (${this.nanoErrorMsg}).`
+          : 'Neural pack unavailable — using browser voices.';
+        this.elements.nanoVoiceList.appendChild(msg);
+      } else {
+        if (this.elements.nanoStatusPill) {
+          this.elements.nanoStatusPill.textContent = 'Not loaded';
+          this.elements.nanoStatusPill.classList.remove('pg-pill--success', 'pg-pill--warning');
+        }
+        const msg = document.createElement('p');
+        msg.className = 'text-[11px] text-read-text-secondary px-1';
+        msg.textContent = '8 distinct on-device neural voices load quietly on idle.';
+        this.elements.nanoVoiceList.appendChild(msg);
+      }
+    }
+
+    // 2. Kokoro-82M HD section (opt-in download)
+    if (this.elements.kokoroVoiceList && this.elements.kokoroCta) {
+      if (this.kokoroState === 'ready') {
+        this.elements.kokoroCta.classList.add('hidden');
+        this.elements.kokoroVoiceList.classList.remove('hidden');
+        this.elements.kokoroVoiceList.classList.add('flex');
+        this.clearElementChildren(this.elements.kokoroVoiceList);
+        if (this.elements.kokoroStatusPill) {
+          this.elements.kokoroStatusPill.textContent = 'Ready · 11 voices';
+          this.elements.kokoroStatusPill.classList.add('pg-pill--success');
+        }
+        for (const v of KOKORO_HD_VOICES) {
+          this.elements.kokoroVoiceList.appendChild(this.createVoiceCardElement(v));
+        }
+      } else {
+        this.elements.kokoroCta.classList.remove('hidden');
+        this.elements.kokoroVoiceList.classList.add('hidden');
+        this.elements.kokoroVoiceList.classList.remove('flex');
+        const isLoading = this.kokoroState === 'loading';
+        if (this.elements.kokoroDownloadBtn) {
+          this.elements.kokoroDownloadBtn.classList.toggle('hidden', isLoading);
+        }
+        if (this.elements.kokoroProgressWrap) {
+          this.elements.kokoroProgressWrap.classList.toggle('hidden', !isLoading);
+          this.elements.kokoroProgressWrap.classList.toggle('flex', isLoading);
+        }
+        if (this.elements.kokoroError) {
+          this.elements.kokoroError.classList.toggle('hidden', !this.kokoroErrorMsg);
+          this.elements.kokoroError.textContent = this.kokoroErrorMsg;
+        }
+        if (isLoading) {
+          this.updateKokoroProgressUI(
+            this.kokoroProgress,
+            `Downloading HD pack… ${Math.round(this.kokoroProgress)}%`
+          );
+        } else if (this.elements.kokoroStatusPill) {
+          this.elements.kokoroStatusPill.textContent = 'Optional · ~92 MB';
+          this.elements.kokoroStatusPill.classList.remove('pg-pill--success');
+        }
+      }
+    }
+
+    // 3. Deduplicated Browser System Voices section (both Local and Online)
+    if (this.elements.systemVoiceList) {
+      this.clearElementChildren(this.elements.systemVoiceList);
+      if (this.systemVoices.length === 0) {
+        if (this.elements.systemStatusPill) {
+          this.elements.systemStatusPill.textContent = 'None detected';
+        }
+        const msg = document.createElement('p');
+        msg.className = 'text-[11px] text-read-text-secondary px-1';
+        msg.textContent = 'No English browser voices detected yet.';
+        this.elements.systemVoiceList.appendChild(msg);
+      } else {
+        if (this.elements.systemStatusPill) {
+          const n = this.systemVoices.length;
+          this.elements.systemStatusPill.textContent = `${n} ${n === 1 ? 'voice' : 'voices'} · 0 KB`;
+        }
+        for (const v of this.systemVoices) {
+          this.elements.systemVoiceList.appendChild(this.createVoiceCardElement(v));
+        }
+      }
+    }
+
+    this.syncVoiceModalUI();
+
+    const restored = focusedVoiceId
+      ? this.getVisibleVoiceOptions().find(
+          (opt) => opt.getAttribute('data-voice-id') === focusedVoiceId
+        ) || null
+      : null;
+    this.setRovingTabindex(restored);
+    if (restored && typeof restored.focus === 'function') {
+      restored.focus();
+    }
   }
 
   public syncVoiceModalUI(): void {
@@ -1441,16 +2469,124 @@ export class LiveAudioPlayer {
       const isSelected = id === this.currentVoiceProfile;
       btn.setAttribute('aria-checked', String(isSelected));
       const check = btn.querySelector('.voice-check');
+      const badge = btn.querySelector('.voice-badge');
       if (isSelected) {
         btn.classList.add('border-primary', 'bg-surface-container/60');
         btn.classList.remove('border-outline-variant');
         check?.classList.remove('hidden');
+        badge?.classList.add('pg-pill--accent');
       } else {
         btn.classList.remove('border-primary', 'bg-surface-container/60');
         btn.classList.add('border-outline-variant');
         check?.classList.add('hidden');
+        badge?.classList.remove('pg-pill--accent');
       }
     });
+    this.syncPreviewButtonsUI();
+  }
+
+  private getRuntimeStatusLabel(): string {
+    if (this.currentVoiceProfile.startsWith('kokoro:') && this.kokoroState === 'ready') {
+      return 'Active: Kokoro-82M HD (on-device)';
+    }
+    if (this.currentVoiceProfile.startsWith('kitten:') && this.nanoState === 'ready') {
+      return 'Active: KittenTTS Nano (on-device)';
+    }
+    const sys = this.systemVoices.find((v) => v.id === this.currentVoiceProfile);
+    if (sys) {
+      return sys.tier === 'system-online'
+        ? `Active: Online browser voice (${sys.label})`
+        : `Active: Local OS voice (${sys.label})`;
+    }
+    return this.systemVoices.length > 0
+      ? 'Active: Local OS voice fallback'
+      : 'Active: Waiting for voices';
+  }
+
+  public async refreshDiagnosticsFooter(): Promise<void> {
+    if (this.elements?.diagRuntimePill) {
+      this.elements.diagRuntimePill.textContent = this.getRuntimeStatusLabel();
+    }
+    if (this.elements?.diagCacheSummary) {
+      try {
+        const diag = await getTtsCacheDiagnostics();
+        const nanoTxt = diag.nanoCached
+          ? `Nano: ${formatBytesCompact(diag.nanoBytes)}`
+          : diag.nanoBytes > 0
+            ? `Nano: Partial (${formatBytesCompact(diag.nanoBytes)})`
+            : 'Nano: Not cached';
+        const hdTxt = diag.kokoroCached
+          ? `HD: ${formatBytesCompact(diag.kokoroBytes)}`
+          : diag.kokoroBytes > 0
+            ? `HD: Partial (${formatBytesCompact(diag.kokoroBytes)})`
+            : 'HD: Not downloaded';
+        const totalTxt = diag.totalBytes > 0 ? ` · Total ${formatBytesCompact(diag.totalBytes)}` : '';
+        this.elements.diagCacheSummary.textContent = `${nanoTxt} · ${hdTxt}${totalTxt}`;
+      } catch {
+        this.elements.diagCacheSummary.textContent = 'Cache: Unavailable in this browser context';
+      }
+    }
+  }
+
+  private resetClearCacheButton(): void {
+    this.clearCacheConfirmArmed = false;
+    if (this.clearCacheConfirmTimer) {
+      clearTimeout(this.clearCacheConfirmTimer);
+      this.clearCacheConfirmTimer = null;
+    }
+    if (this.elements?.diagClearCacheBtn) {
+      this.elements.diagClearCacheBtn.textContent = 'Clear cache';
+    }
+  }
+
+  private async handleClearCacheClick(): Promise<void> {
+    if (!this.clearCacheConfirmArmed) {
+      this.clearCacheConfirmArmed = true;
+      if (this.elements?.diagClearCacheBtn) {
+        this.elements.diagClearCacheBtn.textContent = 'Confirm clear?';
+      }
+      this.clearCacheConfirmTimer = setTimeout(() => this.resetClearCacheButton(), 4000);
+      return;
+    }
+
+    this.resetClearCacheButton();
+    this.stopPreview();
+    this.cancelKokoroHdDownload();
+
+    if (this.nanoEngine) {
+      this.nanoEngine.dispose();
+      this.nanoEngine = null;
+    }
+    if (this.kokoroEngine) {
+      this.kokoroEngine.dispose();
+      this.kokoroEngine = null;
+    }
+    this.nanoState = 'idle';
+    this.nanoProgress = 0;
+    this.kokoroState = 'idle';
+    this.kokoroProgress = 0;
+
+    await clearTtsCaches('all');
+
+    // Fall back seamlessly to first deduplicated system voice if active voice was neural
+    if (this.currentVoiceProfile.startsWith('kitten:') || this.currentVoiceProfile.startsWith('kokoro:')) {
+      const nextFallback = this.systemVoices[0]?.id || '';
+      this.currentVoiceProfile = nextFallback;
+      this.engine = this.systemEngine;
+      this.systemEngine.setVoice(nextFallback);
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          if (nextFallback) window.localStorage.setItem('pomegranate:tts:voice', nextFallback);
+          else window.localStorage.removeItem('pomegranate:tts:voice');
+        } catch {}
+      }
+    }
+
+    this.renderVoiceModalContent();
+    await this.refreshDiagnosticsFooter();
+    if (this.elements?.diagCacheSummary) {
+      this.elements.diagCacheSummary.textContent = 'Cache cleared · Using browser voices';
+    }
   }
 
   private dispatchState(state: 'playing' | 'paused' | 'stopped'): void {

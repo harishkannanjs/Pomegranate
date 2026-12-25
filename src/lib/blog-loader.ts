@@ -308,6 +308,75 @@ export function enhanceBlogData(
   return data;
 }
 
+const BLOG_FILE_EXT_RE = /\.(md|mdx)$/i;
+
+function pathKey(filePath: string): string {
+  const resolved = path.resolve(filePath);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * Recursively collects every Markdown/MDX source file currently present under Blogs/.
+ */
+function collectBlogFileKeys(blogsAbsDir: string): Set<string> {
+  const keys = new Set<string>();
+  const walk = (dir: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (BLOG_FILE_EXT_RE.test(entry.name)) {
+        keys.add(pathKey(fullPath));
+      }
+    }
+  };
+  walk(blogsAbsDir);
+  return keys;
+}
+
+/**
+ * Removes content-store entries whose backing Markdown file no longer exists on disk.
+ * Astro's glob loader early-returns when the base directory currently matches zero files,
+ * leaving previously cached entries behind; this sweep guarantees deleted posts vanish.
+ */
+function cleanupStaleStoreEntries(store: any, blogsAbsDir: string): void {
+  if (!store || typeof store.keys !== 'function' || typeof store.get !== 'function') return;
+
+  let existingFiles: Set<string>;
+  try {
+    existingFiles = collectBlogFileKeys(blogsAbsDir);
+  } catch {
+    return;
+  }
+
+  for (const key of Array.from(store.keys() as Iterable<string>)) {
+    const entry = store.get(key);
+    const id = String(entry?.id || key || '');
+    let filePresent = false;
+
+    if (entry?.filePath) {
+      filePresent = existingFiles.has(pathKey(path.resolve(process.cwd(), entry.filePath)));
+    } else if (id) {
+      const cleanId = id.replace(BLOG_FILE_EXT_RE, '').replace(/^\/+/, '');
+      filePresent =
+        existingFiles.has(pathKey(path.resolve(blogsAbsDir, `${cleanId}.md`))) ||
+        existingFiles.has(pathKey(path.resolve(blogsAbsDir, `${cleanId}.mdx`)));
+    }
+
+    if (!filePresent) {
+      try {
+        store.delete(key);
+      } catch {}
+    }
+  }
+}
+
 /**
  * Creates the Astro 5 Content Layer loader that points to `./Blogs` at repository root
  * and dynamically intercepts `parseData` to enrich entries.
@@ -318,76 +387,123 @@ export function createBlogLoader() {
   if (!fs.existsSync(path.resolve(process.cwd(), 'Blogs')) && fs.existsSync(path.resolve(process.cwd(), 'blogs'))) {
     blogsBase = './blogs';
   }
+  const blogsAbsDir = path.resolve(process.cwd(), blogsBase);
   const baseLoader = glob({ pattern: '**/*.{md,mdx}', base: blogsBase });
-  let watcherAttached = false;
+  let latestContext: any = null;
+  let resyncInFlight: Promise<void> | null = null;
+  let resyncQueued = false;
+
+  const touchRoutes = () => {
+    try {
+      const routes = [
+        path.resolve(process.cwd(), 'src', 'pages', 'blog', '[...slug].astro'),
+        path.resolve(process.cwd(), 'src', 'pages', 'index.astro'),
+        path.resolve(process.cwd(), 'src', 'pages', 'about.astro'),
+      ];
+      const now = new Date();
+      for (const r of routes) {
+        if (fs.existsSync(r)) {
+          try {
+            fs.utimesSync(r, now, now);
+          } catch {}
+        }
+      }
+    } catch {}
+  };
+
+  // Re-run the loader through Astro's serialized Content Layer queue when available so
+  // watcher events never race with API-triggered syncs or stack duplicate listeners.
+  const runSerializedSync = async (): Promise<boolean> => {
+    try {
+      const { pathToFileURL } = await import('node:url');
+      const clPath = path.resolve(process.cwd(), 'node_modules/astro/dist/content/content-layer.js');
+      if (!fs.existsSync(clPath)) return false;
+      const clModule: any = await import(/* @vite-ignore */ pathToFileURL(clPath).href);
+      const clInstance = clModule?.globalContentLayer?.get?.();
+      if (clInstance && typeof clInstance.sync === 'function') {
+        await clInstance.sync();
+        return true;
+      }
+    } catch {}
+    return false;
+  };
+
+  const resyncFromDisk = (): Promise<void> => {
+    if (resyncInFlight) {
+      resyncQueued = true;
+      return resyncInFlight;
+    }
+
+    resyncInFlight = (async () => {
+      do {
+        resyncQueued = false;
+        let synced = false;
+        try {
+          synced = await runSerializedSync();
+        } catch {}
+
+        if (!synced && latestContext) {
+          // Fallback for environments without the global Content Layer singleton
+          try {
+            await baseLoader.load(latestContext);
+            cleanupStaleStoreEntries(latestContext.store, blogsAbsDir);
+          } catch (err: any) {
+            latestContext.logger?.error(`[dynamic-blogs-root-loader] Error reloading blog entries: ${err.message}`);
+          }
+        }
+
+        touchRoutes();
+      } while (resyncQueued);
+    })().finally(() => {
+      resyncInFlight = null;
+    });
+
+    return resyncInFlight;
+  };
 
   return {
     name: 'dynamic-blogs-root-loader',
     load: async (context: any) => {
-      const originalParseData = context.parseData;
+      latestContext = context;
 
-      context.parseData = async (props: { id: string; data: Record<string, any>; filePath?: string }) => {
-        const enhanced = enhanceBlogData(props.id, props.data, props.filePath || '');
-        return originalParseData({
-          ...props,
-          data: enhanced,
-        });
-      };
+      if (!(context.parseData as any)?.__pomegranateEnriched) {
+        const originalParseData = context.parseData;
+        const wrappedParseData = async (props: { id: string; data: Record<string, any>; filePath?: string }) => {
+          const enhanced = enhanceBlogData(props.id, props.data, props.filePath || '');
+          return originalParseData({
+            ...props,
+            data: enhanced,
+          });
+        };
+        (wrappedParseData as any).__pomegranateEnriched = true;
+        context.parseData = wrappedParseData;
+      }
 
       const result = await baseLoader.load(context);
 
-      // Clean up any stale entries in store whose underlying files no longer exist
-      if (context.store) {
-        for (const key of Array.from(context.store.keys())) {
-          const entry = context.store.get(key);
-          const id = entry?.id || key;
-          const candidate1 = path.resolve(process.cwd(), 'Blogs', `${id}.md`);
-          const candidate2 = path.resolve(process.cwd(), 'Blogs', `${id}.mdx`);
-          const candidate3 = entry?.filePath ? path.resolve(process.cwd(), entry.filePath) : null;
-          const fileExists = (candidate3 && fs.existsSync(candidate3)) || fs.existsSync(candidate1) || fs.existsSync(candidate2);
-          if (!fileExists) {
-            context.store.delete(key);
-          }
-        }
-      }
+      // Remove any cached entries whose source files are gone from Blogs/
+      cleanupStaleStoreEntries(context.store, blogsAbsDir);
 
-      // Safeguard against Astro 5's glob loader early exit when base directory starts with 0 files
-      if (context.watcher && !watcherAttached) {
-        watcherAttached = true;
-        const absBlogsDir = path.resolve(process.cwd(), 'Blogs');
-        if (fs.existsSync(absBlogsDir)) {
-          context.watcher.add(absBlogsDir);
+      // Safeguard against Astro 5's glob loader early exit when the base directory starts
+      // with 0 files (it skips registering its own watchers in that case). Astro clears
+      // tracked listeners at the start of every full sync, so attach fresh listeners here.
+      if (context.watcher) {
+        if (fs.existsSync(blogsAbsDir)) {
+          context.watcher.add(blogsAbsDir);
         }
-        let debounceTimer: any = null;
-        const touchRoutes = () => {
-          try {
-            const routes = [
-              path.resolve(process.cwd(), 'src', 'pages', 'blog', '[...slug].astro'),
-              path.resolve(process.cwd(), 'src', 'pages', 'index.astro'),
-              path.resolve(process.cwd(), 'src', 'pages', 'about.astro'),
-            ];
-            const now = new Date();
-            for (const r of routes) {
-              if (fs.existsSync(r)) {
-                try { fs.utimesSync(r, now, now); } catch {}
-              }
-            }
-          } catch {}
-        };
+        const originalContext = context;
+        let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
         const handleBlogChange = (changedPath: string) => {
           const norm = String(changedPath || '').replace(/\\/g, '/');
-          if (norm.toLowerCase().includes('/blogs/') && /\.(md|mdx)$/i.test(norm)) {
-            if (debounceTimer) clearTimeout(debounceTimer);
-            debounceTimer = setTimeout(async () => {
-              try {
-                await baseLoader.load(context);
-              } catch (err: any) {
-                context.logger?.error(`[dynamic-blogs-root-loader] Error reloading blog entries: ${err.message}`);
-              }
-              touchRoutes();
-            }, 300);
-          }
+          if (!/(^|\/)blogs\//i.test(norm) || !BLOG_FILE_EXT_RE.test(norm)) return;
+          if (debounceTimer) clearTimeout(debounceTimer);
+          debounceTimer = setTimeout(() => {
+            debounceTimer = null;
+            resyncFromDisk().catch((err: any) => {
+              originalContext.logger?.error?.(`[dynamic-blogs-root-loader] Error resyncing blog entries: ${err?.message || err}`);
+            });
+          }, 300);
         };
 
         context.watcher.on('add', handleBlogChange);

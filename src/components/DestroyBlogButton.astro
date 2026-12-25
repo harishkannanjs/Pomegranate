@@ -117,10 +117,13 @@ const initialUrl = `https://destroy.spritefusion.com/?from=badge&url=${encodeURI
             const fallbackBlogUrl = btn.getAttribute('data-blog-url') || '';
             let currentBlogUrl = window.location.href;
 
+            const csHost = (document.body?.dataset?.devCsHost || '').toLowerCase();
             const isLocalhost =
               !window.location.hostname ||
               window.location.hostname === 'localhost' ||
-              window.location.hostname === '127.0.0.1';
+              window.location.hostname === '127.0.0.1' ||
+              window.location.hostname === '[::1]' ||
+              (Boolean(csHost) && window.location.host.toLowerCase() === csHost);
 
             if (isLocalhost && fallbackBlogUrl) {
               try {

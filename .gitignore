@@ -26,6 +26,7 @@ yarn-error.log*
 pnpm-debug.log*
 bun.lockb
 *.log
+dev-server.log
 
 # OS files
 .DS_Store

@@ -46,7 +46,7 @@
 4. **CI & Documentation**:
    - `.github/workflows/ci.yml`: Lines 46–47 (`test ! -d dist/profile`, `test ! -f dist/profile/index.html`).
    - `README.md`: Lines 33, 102, 247, 296 (`http://localhost:4321/profile`).
-   - `Blogs/standalone/welcome-to-glyph.md`: Lines 26, 45 (`/profile/`).
+   - `Blogs/standalone/welcome-to-pomegranate.md`: (renamed from old starter post).
    - `public/audio/manifest.json` and timing files: Transcribed text referencing the dashboard URL.
 
 ---

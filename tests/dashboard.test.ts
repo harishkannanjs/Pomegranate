@@ -108,14 +108,16 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(result).toContain('id="posts-list-standalone"');
     expect(result).toContain('id="posts-list-series"');
 
-    // 4. Deploy section & GitHub Device Flow (Phase 7 Multi-Target)
-    expect(result).toContain('Deploy &amp; GitHub Authentication');
-    expect(result).toContain('Multi-Target Deployment');
+    // 4. Deploy section & GitHub Account
+    expect(result).toContain('Publish &amp; Deploy');
+    expect(result).toContain('Save &amp; Push to GitHub');
+    expect(result).toContain('Latest Changes &amp; History');
+    expect(result).toContain('Hosting &amp; Live Sites');
     expect(result).toContain('GitHub Pages');
     expect(result).toContain('Vercel');
     expect(result).toContain('Netlify');
     expect(result).toContain('Cloudflare Pages');
-    expect(result).toContain('Connect GitHub (Device Flow)');
+    expect(result).toContain('GitHub Account (Localhost)');
 
     // 5. Privacy section
     expect(result).toContain('Privacy &amp; Data Storage');
@@ -123,13 +125,18 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(result).toContain('data-privacy-key="analytics"');
     expect(result).toContain('data-privacy-key="footerNote"');
 
-    // 6. Advanced section
+    // 6. Advanced section & deduplicated single homes
     expect(result).toContain('Advanced Operations');
+    expect(result).toContain('More publishing tools');
     expect(result).toContain('Export Site as ZIP');
-    expect(result).toContain('Undo Last Change (Git Revert)');
+    expect(result).toContain('Undo last push (Git Revert)');
     expect(result).toContain('id="raw-config-editor"');
     expect(result).toContain('data-action="disconnect-github"');
     expect(result).toContain('Disconnect GitHub');
+    // Each <Button> renders 1 TUI + 1 Standard sub-template (length 2 == single control)
+    expect(result.match(/data-action="export-site-zip"/g) || []).toHaveLength(2);
+    expect(result.match(/data-action="undo-last-change"/g) || []).toHaveLength(2);
+    expect(result).not.toContain('id="deploy-advanced-details"');
   });
 
   it('exposes features and privacy configurations in siteConfig', () => {
@@ -227,26 +234,23 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(gitPushHandlerBlock).toContain('git-commit-msg-inp');
   });
 
-  it('renders terminal query delete modal with [y] confirm and [n] decline options and comprehensive asset removal', async () => {
+  it('renders modern Move post to Trash confirmation modal', async () => {
     const container = await AstroContainer.create();
     const result = await container.renderToString(SettingsTab);
 
-    // Terminal query delete modal elements
+    // Modern Trash confirmation modal elements
     expect(result).toContain('id="delete-terminal-modal"');
-    expect(result).toContain('pomegranate rm --purge');
-    expect(result).toContain('id="delete-terminal-input"');
+    expect(result).toContain('Move post to Trash?');
     expect(result).toContain('id="delete-modal-confirm-btn"');
     expect(result).toContain('id="delete-modal-decline-btn"');
-    expect(result).toContain('[y] Confirm Deletion');
-    expect(result).toContain('[n] Decline');
+    expect(result).toContain('Move to Trash');
+    expect(result).toContain('Cancel');
 
-    // SettingsTab script contains terminal query validation and keyboard handling
+    // SettingsTab script keeps Escape handling and avoids native window.confirm
     const settingsSource = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/dashboard/SettingsTab.astro'),
       'utf-8'
     );
-    expect(settingsSource).toContain("val === 'y' || val === 'yes'");
-    expect(settingsSource).toContain("val === 'n' || val === 'no'");
     expect(settingsSource).not.toContain('if (!confirm(`Are you sure you want to delete');
   });
 

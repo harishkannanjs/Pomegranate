@@ -47,7 +47,7 @@ describe('AudioReader Component Rendering & UI', () => {
     const container = await AstroContainer.create();
     const result = await container.renderToString(AudioReader, {
       props: {
-        postSlug: 'standalone/welcome-to-glyph',
+        postSlug: 'standalone/welcome-to-pomegranate',
       },
     });
 

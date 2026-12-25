@@ -1,5 +1,6 @@
 ---
-// AudioReader.astro: On-device live neural audio player with word-by-word synced subtitle highlighting
+// AudioReader.astro: On-device live audio player with three-tier voice profiles,
+// one-click Sample preview, auto-pause/resume modal, and word-by-word synced highlighting.
 
 interface Props {
   postSlug?: string;
@@ -23,153 +24,151 @@ function formatSeconds(sec: number): string {
 {shouldRender && (
   <>
     <div
-  id="audio-reader-container"
-  class="inline-flex items-center gap-1.5 font-mono select-none"
-  data-audio-src={audioSrc}
-  data-initial-duration={initialDuration}
-  data-word-selector=".speech-word[data-u]"
->
-  <!-- Hidden Native Audio Element (Maintained for backward audio interface compatibility) -->
-  <audio id="audio-player-element" preload="none"></audio>
-
-  <!-- Serialized Subtitle / Lyric Timing Data for Accurate Section & Word Syncing -->
-  <!-- Serialized Subtitle / Lyric Timing Data for Accurate Section & Word Syncing -->
-  <script is:inline type="application/json" id="audio-timing-data" set:html={JSON.stringify(blocksTiming)} />
-  <script is:inline type="application/json" id="audio-timings-units" set:html={JSON.stringify(timingsData?.units || [])} />
-  <script is:inline type="application/json" id="audio-timings-lines" set:html={JSON.stringify(timingsData?.lines || [])} />
-
-  <!-- Persistent Main Button (Play / Pause / Resume) -->
-  <div class="relative group inline-flex">
-    <button
-      type="button"
-      id="audio-reader-main-btn"
-      class="flex items-center justify-center w-7 h-7 rounded-full text-primary hover:bg-surface-container transition-colors cursor-pointer select-none"
-      title="Listen to article narration"
-      aria-label="Listen to article narration"
+      id="audio-reader-container"
+      class="inline-flex items-center gap-1.5 font-mono select-none"
+      data-audio-src={audioSrc}
+      data-initial-duration={initialDuration}
+      data-word-selector=".speech-word[data-u]"
     >
-      <!-- State 1: Play Icon (Idle) -->
-      <svg
-        id="audio-icon-play"
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-        class="w-3.5 h-3.5 text-primary"
-      >
-        <polygon points="6 3 20 12 6 21 6 3"></polygon>
-      </svg>
+      <!-- Hidden Native Audio Element (Maintained for backward audio interface compatibility) -->
+      <audio id="audio-player-element" preload="none"></audio>
 
-      <!-- State 2: Pause Icon (Playing) -->
-      <svg
-        id="audio-icon-pause"
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-        class="w-3.5 h-3.5 text-primary hidden"
-      >
-        <rect x="6" y="4" width="4" height="16"></rect>
-        <rect x="14" y="4" width="4" height="16"></rect>
-      </svg>
-    </button>
+      <!-- Serialized Subtitle / Lyric Timing Data for Accurate Section & Word Syncing -->
+      <script is:inline type="application/json" id="audio-timing-data" set:html={JSON.stringify(blocksTiming)} />
+      <script is:inline type="application/json" id="audio-timings-units" set:html={JSON.stringify(timingsData?.units || [])} />
+      <script is:inline type="application/json" id="audio-timings-lines" set:html={JSON.stringify(timingsData?.lines || [])} />
 
-    <!-- Main Button Tooltip -->
-    <span
-      id="audio-reader-main-tooltip"
-      class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
-    >
-      Listen to article
-    </span>
-  </div>
-
-  <!-- Extended Transport Controls (Visible when active or playing) -->
-  <div id="audio-reader-extra-controls" class="hidden items-center gap-1.5 font-mono">
-    <!-- Time Display (Elapsed / Total) -->
-    <span
-      id="audio-reader-time-display"
-      class="text-[10px] text-on-surface-variant font-mono whitespace-nowrap px-1.5 py-0.5 bg-surface-container border border-outline-variant/60 rounded-[2px]"
-    >
-      00:00 / {formatSeconds(initialDuration)}
-    </span>
-
-    <!-- Seek / Scrub Slider (Block-level progression) -->
-    <div class="relative flex items-center">
-      <input
-        type="range"
-        id="audio-reader-seek-bar"
-        min="0"
-        max={initialDuration || 100}
-        step="1"
-        value="0"
-        aria-label="Seek audio playback by paragraph block"
-        class="audio-seek-slider w-20 sm:w-28 h-1.5 bg-surface-container-highest rounded-[2px] appearance-none cursor-pointer accent-primary border border-outline-variant"
-      />
-    </div>
-
-    <!-- Voice Profile Selector Button -->
-    <div class="relative group inline-flex">
-      <button
-        type="button"
-        id="audio-reader-voice-btn"
-        class="h-7 px-2.5 bg-surface-container border border-outline-variant hover:border-primary text-[10px] font-bold text-on-surface hover:text-primary rounded-full transition-colors cursor-pointer select-none flex items-center justify-center gap-1"
-        aria-label="Select neural voice acoustic profile"
-        title="Select neural voice acoustic profile"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3 h-3 text-primary pointer-events-none">
-          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-          <line x1="12" y1="19" x2="12" y2="22"></line>
-        </svg>
-        <span id="audio-reader-voice-label" class="hidden xl:inline text-[9px] uppercase tracking-tighter">VOICE</span>
-      </button>
-      <span
-        class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
-      >
-        Voice profile
-      </span>
-    </div>
-
-    <!-- Speed Button -->
-    <div class="relative group inline-flex">
-      <button
-        type="button"
-        id="audio-reader-speed-btn"
-        class="h-7 px-2.5 bg-surface-container border border-outline-variant hover:border-primary text-[10px] font-bold text-on-surface hover:text-primary rounded-full transition-colors cursor-pointer select-none flex items-center justify-center"
-        aria-label="Playback speed"
-      >
-        <span id="audio-reader-speed-label">1x</span>
-      </button>
-      <span
-        class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
-      >
-        Speed (click to toggle)
-      </span>
-    </div>
-
-    <!-- Stop Button -->
-    <div class="relative group inline-flex">
-      <button
-        type="button"
-        id="audio-reader-stop-btn"
-        class="flex items-center justify-center w-7 h-7 rounded-full text-on-surface-variant hover:text-error hover:bg-surface-container transition-colors cursor-pointer select-none"
-        title="Stop narration"
-        aria-label="Stop narration"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          class="w-2.5 h-2.5 pointer-events-none"
+      <!-- Persistent Main Button (Play / Pause / Resume) -->
+      <div class="relative group inline-flex">
+        <button
+          type="button"
+          id="audio-reader-main-btn"
+          class="flex items-center justify-center w-7 h-7 rounded-full text-primary hover:bg-surface-container transition-colors cursor-pointer select-none"
+          title="Listen to article narration"
+          aria-label="Listen to article narration"
         >
-          <rect x="4" y="4" width="16" height="16"></rect>
-        </svg>
-      </button>
-      <span
-        class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
-      >
-        Stop narration
-      </span>
-    </div>
+          <!-- State 1: Play Icon (Idle) -->
+          <svg
+            id="audio-icon-play"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            class="w-3.5 h-3.5 text-primary"
+          >
+            <polygon points="6 3 20 12 6 21 6 3"></polygon>
+          </svg>
 
-  </div>
+          <!-- State 2: Pause Icon (Playing) -->
+          <svg
+            id="audio-icon-pause"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            class="w-3.5 h-3.5 text-primary hidden"
+          >
+            <rect x="6" y="4" width="4" height="16"></rect>
+            <rect x="14" y="4" width="4" height="16"></rect>
+          </svg>
+        </button>
+
+        <!-- Main Button Tooltip -->
+        <span
+          id="audio-reader-main-tooltip"
+          class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
+        >
+          Listen to article
+        </span>
+      </div>
+
+      <!-- Extended Transport Controls (Visible when active or playing) -->
+      <div id="audio-reader-extra-controls" class="hidden items-center gap-1.5 font-mono">
+        <!-- Time Display (Elapsed / Total) -->
+        <span
+          id="audio-reader-time-display"
+          class="text-[10px] text-on-surface-variant font-mono whitespace-nowrap px-1.5 py-0.5 bg-surface-container border border-outline-variant/60 rounded-[2px]"
+        >
+          00:00 / {formatSeconds(initialDuration)}
+        </span>
+
+        <!-- Seek / Scrub Slider (Block-level progression) -->
+        <div class="relative flex items-center">
+          <input
+            type="range"
+            id="audio-reader-seek-bar"
+            min="0"
+            max={initialDuration || 100}
+            step="1"
+            value="0"
+            aria-label="Seek audio playback by paragraph block"
+            class="audio-seek-slider w-20 sm:w-28 h-1.5 bg-surface-container-highest rounded-[2px] appearance-none cursor-pointer accent-primary border border-outline-variant"
+          />
+        </div>
+
+        <!-- Voice Profile Selector Button -->
+        <div class="relative group inline-flex">
+          <button
+            type="button"
+            id="audio-reader-voice-btn"
+            class="h-7 px-2.5 bg-surface-container border border-outline-variant hover:border-primary text-[10px] font-bold text-on-surface hover:text-primary rounded-full transition-colors cursor-pointer select-none flex items-center justify-center gap-1"
+            aria-label="Select reading voice profile"
+            title="Select reading voice profile"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3 h-3 text-primary pointer-events-none">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="22"></line>
+            </svg>
+            <span id="audio-reader-voice-label" class="hidden xl:inline text-[9px] uppercase tracking-tighter">VOICE</span>
+          </button>
+          <span
+            class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
+          >
+            Voice profile
+          </span>
+        </div>
+
+        <!-- Speed Button -->
+        <div class="relative group inline-flex">
+          <button
+            type="button"
+            id="audio-reader-speed-btn"
+            class="h-7 px-2.5 bg-surface-container border border-outline-variant hover:border-primary text-[10px] font-bold text-on-surface hover:text-primary rounded-full transition-colors cursor-pointer select-none flex items-center justify-center"
+            aria-label="Playback speed"
+          >
+            <span id="audio-reader-speed-label">1x</span>
+          </button>
+          <span
+            class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
+          >
+            Speed (click to toggle)
+          </span>
+        </div>
+
+        <!-- Stop Button -->
+        <div class="relative group inline-flex">
+          <button
+            type="button"
+            id="audio-reader-stop-btn"
+            class="flex items-center justify-center w-7 h-7 rounded-full text-on-surface-variant hover:text-error hover:bg-surface-container transition-colors cursor-pointer select-none"
+            title="Stop narration"
+            aria-label="Stop narration"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              class="w-2.5 h-2.5 pointer-events-none"
+            >
+              <rect x="4" y="4" width="16" height="16"></rect>
+            </svg>
+          </button>
+          <span
+            class="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap bg-read-bg-surface-raised border border-read-border text-[10px] text-read-text-primary px-1.5 py-0.5 rounded-[2px] opacity-0 group-hover:opacity-100 transition-opacity z-30 font-mono select-none"
+          >
+            Stop narration
+          </span>
+        </div>
+      </div>
     </div>
 
     <!-- Compact Mobile Audio Dock (Slim sticky footer for mobile screens) -->
@@ -192,7 +191,6 @@ function formatSeconds(sec: number): string {
           class="flex items-center justify-center w-8 h-8 shrink-0 bg-surface-container border border-outline-variant text-primary rounded-[2px] active:scale-95 transition-transform cursor-pointer"
           aria-label="Play or pause audio narration"
         >
-          <!-- Play Icon -->
           <svg
             id="mobile-dock-icon-play"
             xmlns="http://www.w3.org/2000/svg"
@@ -202,7 +200,6 @@ function formatSeconds(sec: number): string {
           >
             <polygon points="6 3 20 12 6 21 6 3"></polygon>
           </svg>
-          <!-- Pause Icon -->
           <svg
             id="mobile-dock-icon-pause"
             xmlns="http://www.w3.org/2000/svg"
@@ -224,7 +221,6 @@ function formatSeconds(sec: number): string {
             </span>
             <span id="mobile-dock-time-display">00:00 / {formatSeconds(initialDuration)}</span>
           </div>
-          <!-- Seek / Scrub Range Slider -->
           <input
             type="range"
             id="mobile-audio-dock-seek-bar"
@@ -239,7 +235,6 @@ function formatSeconds(sec: number): string {
 
         <!-- Right Controls: Voice, Speed Toggle & Stop -->
         <div class="flex items-center gap-1.5 shrink-0">
-          <!-- Voice Profile Selector Button -->
           <button
             type="button"
             id="mobile-audio-dock-voice-btn"
@@ -254,7 +249,6 @@ function formatSeconds(sec: number): string {
             </svg>
           </button>
 
-          <!-- Speed Multiplier -->
           <button
             type="button"
             id="mobile-audio-dock-speed-btn"
@@ -264,7 +258,6 @@ function formatSeconds(sec: number): string {
             <span id="mobile-dock-speed-label">1x</span>
           </button>
 
-          <!-- Stop / Dismiss -->
           <button
             type="button"
             id="mobile-audio-dock-stop-btn"
@@ -285,132 +278,180 @@ function formatSeconds(sec: number): string {
       </div>
     </div>
 
-    <!-- Multi-Voice Acoustic Profile Modal Dialog -->
+    <!-- Unified Three-Tier Voice Profile Modal Dialog -->
     <div
       id="audio-reader-voice-modal"
-      class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4 font-mono select-none"
+      class="pg-modal-backdrop fixed inset-0 z-[100] hidden items-center justify-center p-4 overflow-y-auto select-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="audio-voice-modal-title"
     >
-      <div class="relative w-full max-w-sm bg-read-bg-surface-raised border border-read-border rounded-[4px] p-4 shadow-2xl flex flex-col gap-3">
+      <div class="pg-modal-panel relative w-full max-w-md max-h-[calc(100dvh-2rem)] my-auto flex flex-col">
         <!-- Modal Header -->
-        <div class="flex items-center justify-between border-b border-outline-variant/60 pb-2">
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-            <h2 id="audio-voice-modal-title" class="text-xs font-bold text-primary tracking-wider uppercase">
-              Neural Acoustic Profiles
-            </h2>
+        <div class="pg-modal-header border-b pg-modal-divider pb-3.5 shrink-0">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="pg-modal-icon pg-modal-icon--accent !w-9 !h-9">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+            </div>
+            <div class="space-y-0.5 pt-0.5 min-w-0">
+              <h2 id="audio-voice-modal-title" class="text-[14.5px] font-bold text-read-text-primary leading-snug">
+                Reading voice
+              </h2>
+              <p id="audio-voice-modal-subtitle" class="text-[11px] text-read-text-secondary">
+                ↑/↓ navigate · Space previews · Enter selects
+              </p>
+            </div>
           </div>
           <button
             type="button"
             id="audio-voice-modal-close"
-            class="text-on-surface-variant hover:text-primary text-xs px-1.5 py-0.5 rounded cursor-pointer border border-outline-variant hover:border-primary transition-colors"
-            aria-label="Close voice profile modal"
+            class="pg-modal-close"
+            aria-label="Close voice selector"
+            title="Close (Esc)"
           >
-            [ESC]
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
           </button>
         </div>
 
-        <p class="text-[11px] text-on-surface-variant leading-relaxed">
-          Select on-device neural vowel formant filter bank:
-        </p>
-
-        <!-- Voice Profiles List -->
-        <div class="flex flex-col gap-2" role="radiogroup" aria-label="Acoustic Voice Profiles">
-          <!-- 1. Warm Baritone -->
-          <button
-            type="button"
-            class="audio-voice-option group flex items-start justify-between p-2 rounded-[3px] border border-primary bg-surface-container/60 text-left cursor-pointer transition-colors"
-            data-voice-id="baritone"
-            role="radio"
-            aria-checked="true"
-          >
-            <div class="flex flex-col">
-              <span class="text-xs font-bold text-on-surface group-hover:text-primary flex items-center gap-1.5">
-                Warm Baritone
-                <span class="voice-badge text-[9px] px-1 py-0.2 bg-primary/10 text-primary border border-primary/30 rounded font-mono">108 Hz</span>
+        <!-- Scrollable Multi-Tier Voice Lists -->
+        <div
+          id="audio-reader-voice-body"
+          class="p-4 flex flex-col gap-4 overflow-y-auto terminal-scrollbar"
+          role="radiogroup"
+          aria-label="Reading voices"
+        >
+          <!-- Tier 1: KittenTTS Nano v0.8 (Fast default on-device neural) -->
+          <section class="flex flex-col gap-2" aria-labelledby="audio-tier-nano-heading">
+            <div class="flex items-center justify-between gap-2">
+              <h3 id="audio-tier-nano-heading" class="text-[11px] font-bold uppercase tracking-wider text-read-text-secondary">
+                On-Device Neural · KittenTTS Nano
+              </h3>
+              <span id="audio-nano-status-pill" class="pg-pill !py-0.5 !px-1.5 !text-[9.5px]">
+                Idle
               </span>
-              <span class="text-[10px] text-on-surface-variant">Deep resonance with warm chest formants</span>
             </div>
-            <span class="voice-check text-primary font-bold text-xs">✓</span>
-          </button>
+            <div id="audio-nano-progress-wrap" class="hidden flex-col gap-1">
+              <div class="h-1 w-full bg-surface-container-highest rounded-full overflow-hidden">
+                <div id="audio-nano-progress-bar" class="h-full bg-read-accent w-0 transition-all duration-150"></div>
+              </div>
+              <span id="audio-nano-progress-text" class="text-[10px] text-read-text-secondary"></span>
+            </div>
+            <div id="audio-nano-voice-list" class="flex flex-col gap-1.5">
+              <p class="text-[11px] text-read-text-secondary px-1">
+                Preparing 8 on-device neural voices in the background…
+              </p>
+            </div>
+          </section>
 
-          <!-- 2. Crisp Alto -->
-          <button
-            type="button"
-            class="audio-voice-option group flex items-start justify-between p-2 rounded-[3px] border border-outline-variant text-left cursor-pointer transition-colors"
-            data-voice-id="alto"
-            role="radio"
-            aria-checked="false"
-          >
-            <div class="flex flex-col">
-              <span class="text-xs font-bold text-on-surface group-hover:text-primary flex items-center gap-1.5">
-                Crisp Alto
-                <span class="voice-badge text-[9px] px-1 py-0.2 bg-surface-container text-on-surface-variant border border-outline-variant rounded font-mono">205 Hz</span>
+          <!-- Tier 2: Kokoro-82M HD Studio Pack (Opt-in download only) -->
+          <section class="flex flex-col gap-2 pt-2 border-t pg-modal-divider" aria-labelledby="audio-tier-kokoro-heading">
+            <div class="flex items-center justify-between gap-2">
+              <h3 id="audio-tier-kokoro-heading" class="text-[11px] font-bold uppercase tracking-wider text-read-text-secondary">
+                HD Studio Pack · Kokoro-82M
+              </h3>
+              <span id="audio-kokoro-status-pill" class="pg-pill !py-0.5 !px-1.5 !text-[9.5px]">
+                Optional · ~92 MB
               </span>
-              <span class="text-[10px] text-on-surface-variant">Bright, articulate higher register with crisp formants</span>
             </div>
-            <span class="voice-check text-primary font-bold text-xs hidden">✓</span>
-          </button>
 
-          <!-- 3. British Accent -->
-          <button
-            type="button"
-            class="audio-voice-option group flex items-start justify-between p-2 rounded-[3px] border border-outline-variant text-left cursor-pointer transition-colors"
-            data-voice-id="british"
-            role="radio"
-            aria-checked="false"
-          >
-            <div class="flex flex-col">
-              <span class="text-xs font-bold text-on-surface group-hover:text-primary flex items-center gap-1.5">
-                British Accent
-                <span class="voice-badge text-[9px] px-1 py-0.2 bg-surface-container text-on-surface-variant border border-outline-variant rounded font-mono">RP Filter</span>
-              </span>
-              <span class="text-[10px] text-on-surface-variant">Received Pronunciation cadence & refined vowel targets</span>
+            <div id="audio-kokoro-cta" class="p-3 rounded-xl border border-outline-variant bg-surface-container/40 flex flex-col gap-2">
+              <p class="text-[11px] text-read-text-secondary leading-relaxed">
+                11 studio-grade US &amp; UK voices stored locally with SHA-256 verification. Never downloaded automatically.
+              </p>
+              <p id="audio-kokoro-device-note" class="hidden text-[10px] text-read-text-secondary">
+                Tip: Best on desktop or Wi-Fi (~92 MB cached locally).
+              </p>
+              <div id="audio-kokoro-progress-wrap" class="hidden flex-col gap-1.5">
+                <div class="h-1.5 w-full bg-surface-container-highest rounded-full overflow-hidden">
+                  <div id="audio-kokoro-progress-bar" class="h-full bg-read-accent w-0 transition-all duration-150"></div>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[10px] text-read-text-secondary">
+                  <span id="audio-kokoro-progress-text">Downloading… 0%</span>
+                  <button
+                    type="button"
+                    id="audio-kokoro-cancel-btn"
+                    class="px-2 py-0.5 rounded-md border border-outline-variant hover:border-read-accent text-read-text-primary cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  id="audio-kokoro-download-btn"
+                  class="px-3 py-1.5 rounded-lg border border-primary bg-surface-container hover:bg-read-accent hover:text-white text-[11px] font-semibold text-read-text-primary transition-colors cursor-pointer"
+                >
+                  Download HD Pack (~92 MB)
+                </button>
+              </div>
+              <p id="audio-kokoro-error" class="hidden text-[10.5px] text-error"></p>
             </div>
-            <span class="voice-check text-primary font-bold text-xs hidden">✓</span>
-          </button>
 
-          <!-- 4. Natural Tenor -->
-          <button
-            type="button"
-            class="audio-voice-option group flex items-start justify-between p-2 rounded-[3px] border border-outline-variant text-left cursor-pointer transition-colors"
-            data-voice-id="tenor"
-            role="radio"
-            aria-checked="false"
-          >
-            <div class="flex flex-col">
-              <span class="text-xs font-bold text-on-surface group-hover:text-primary flex items-center gap-1.5">
-                Natural Tenor
-                <span class="voice-badge text-[9px] px-1 py-0.2 bg-surface-container text-on-surface-variant border border-outline-variant rounded font-mono">138 Hz</span>
+            <div id="audio-kokoro-voice-list" class="hidden flex-col gap-1.5"></div>
+          </section>
+
+          <!-- Tier 3: Browser System Voices (Instant, deduplicated by voiceURI) -->
+          <section class="flex flex-col gap-2 pt-2 border-t pg-modal-divider" aria-labelledby="audio-tier-system-heading">
+            <div class="flex items-center justify-between gap-2">
+              <h3 id="audio-tier-system-heading" class="text-[11px] font-bold uppercase tracking-wider text-read-text-secondary">
+                Browser Voices · Instant
+              </h3>
+              <span id="audio-system-status-pill" class="pg-pill !py-0.5 !px-1.5 !text-[9.5px]">
+                0 KB
               </span>
-              <span class="text-[10px] text-on-surface-variant">Neutral baseline acoustic formant profile</span>
             </div>
-            <span class="voice-check text-primary font-bold text-xs hidden">✓</span>
-          </button>
+            <div id="audio-system-voice-list" class="flex flex-col gap-1.5">
+              <p class="text-[11px] text-read-text-secondary px-1">
+                Checking available browser voices…
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <!-- Per-Device Diagnostics Footer -->
+        <div class="pg-modal-footer border-t pg-modal-divider px-4 py-3 shrink-0 flex flex-col gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="audio-diag-runtime-pill" class="pg-pill !py-0.5 !px-2 !text-[10px]">
+              Active: Checking…
+            </span>
+            <button
+              type="button"
+              id="audio-diag-clear-cache-btn"
+              class="px-2.5 py-1 rounded-md border border-outline-variant hover:border-error text-[10.5px] font-medium text-read-text-secondary hover:text-error transition-colors cursor-pointer"
+            >
+              Clear cache
+            </button>
+          </div>
+          <p id="audio-diag-cache-summary" class="text-[10px] text-read-text-secondary">
+            Cache: Checking local storage…
+          </p>
         </div>
       </div>
     </div>
 
-    <!-- Targeted word-span compatibility hook & cache pre-warming -->
+    <!-- Initialize reader & quietly pre-warm default KittenTTS Nano ONLY (never Kokoro-82M) -->
     <script>
       import { initLiveAudioReader } from '@/lib/tts/player';
-      import { prewarmTtsCache } from '@/lib/tts/cache-manager';
-      import { getRelativePath } from '@/site.config';
 
-      // Quietly pre-warm worker and acoustic dictionary in Cache Storage on idle
-      prewarmTtsCache(getRelativePath('/tts/v1/worker.js'));
+      const bootAudioReader = () => {
+        const player = initLiveAudioReader();
+        player.scheduleIdleNanoWarmup();
+      };
 
       if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => initLiveAudioReader());
+        document.addEventListener('DOMContentLoaded', bootAudioReader);
       } else {
-        initLiveAudioReader();
+        bootAudioReader();
       }
-      document.addEventListener('astro:page-load', () => {
-        initLiveAudioReader();
-        prewarmTtsCache(getRelativePath('/tts/v1/worker.js'));
-      });
+      document.addEventListener('astro:page-load', bootAudioReader);
       document.addEventListener('astro:after-swap', () => initLiveAudioReader());
       window.addEventListener('pomegranate:post-swapped', () => initLiveAudioReader());
     </script>
@@ -436,13 +477,26 @@ function formatSeconds(sec: number): string {
   }
 
   /* Active block text styling */
-
   :global(.speech-active-block a),
   :global(.speech-active-block span:not(.speech-word-active)),
   :global(.speech-active-block strong),
   :global(.speech-active-block em),
   :global(.speech-active-block code) {
     color: inherit;
+  }
+
+  /* Voice card focus ring & Sample preview button */
+  :global(.audio-voice-option:focus-visible),
+  :global(.audio-voice-preview-btn:focus-visible) {
+    outline: 2px solid var(--read-accent, #a3162c) !important;
+    outline-offset: 2px !important;
+    border-color: var(--read-accent, #a3162c) !important;
+  }
+
+  :global(.audio-voice-preview-btn.is-previewing) {
+    color: #ffffff !important;
+    border-color: var(--read-accent) !important;
+    background-color: var(--read-accent-fill, var(--read-accent, #a3162c)) !important;
   }
 
   /* Action button row at the rightest end of each readable line/block */
@@ -461,7 +515,6 @@ function formatSeconds(sec: number): string {
     transition: opacity 0.15s ease !important;
   }
 
-  /* Reveal button row while hovering over that line, when active, or on focus */
   :global(.speech-part-block:hover > .speech-line-controls:not(.force-hidden)),
   :global(.speech-part-block:focus-within > .speech-line-controls:not(.force-hidden)),
   :global(.speech-active-block > .speech-line-controls:not(.force-hidden)),
@@ -470,7 +523,6 @@ function formatSeconds(sec: number): string {
     pointer-events: auto !important;
   }
 
-  /* On touch devices without hover, keep controls accessible */
   @media (hover: none) {
     :global(.speech-line-controls) {
       opacity: 0.75 !important;
@@ -478,13 +530,11 @@ function formatSeconds(sec: number): string {
     }
   }
 
-  /* Force hidden when needed */
   :global(.speech-line-controls.force-hidden) {
     opacity: 0 !important;
     pointer-events: none !important;
   }
 
-  /* Unified row buttons: Skip, Stop/Resume, Play (button only, no option text) */
   :global(.speech-line-controls > button),
   :global(.part-listen-btn),
   :global(.speech-skip-btn),
@@ -518,6 +568,7 @@ function formatSeconds(sec: number): string {
   :global(.speech-line-controls > button:active) {
     transform: scale(0.92) !important;
   }
+
   :global(.speech-skip-icon),
   :global(.speech-skip-text),
   :global(.part-listen-icon),
@@ -543,14 +594,12 @@ function formatSeconds(sec: number): string {
     font-size: 9.5px !important;
   }
 
-  /* When actively playing: Listen button shows playing highlight */
   :global(.part-listen-btn.is-playing) {
     color: #ffffff !important;
     border-color: var(--read-accent) !important;
     background-color: var(--read-accent-fill, var(--read-accent, #a3162c)) !important;
   }
 
-  /* When actively playing: Stop button shows distinct danger/stop highlight */
   :global(.speech-active-block .speech-stop-btn.is-active-stop) {
     color: var(--chrome-danger, #ef4444) !important;
     border-color: var(--chrome-danger, #ef4444) !important;
@@ -561,8 +610,6 @@ function formatSeconds(sec: number): string {
     background-color: var(--chrome-danger, #ef4444) !important;
   }
 
-  /* Word-by-word synchronized lyric highlight (Karaoke Word-Fill Shading) */
-  /* Word-by-word synchronized highlight with diff color */
   :global(.speech-word[data-u]),
   :global(.speech-word) {
     display: inline;
@@ -583,12 +630,10 @@ function formatSeconds(sec: number): string {
     box-shadow: 0 0 0 2px var(--read-accent-fill, var(--read-accent, #a3162c)) !important;
     text-decoration: none !important;
     transition: background-color 0.04s linear, color 0.04s linear !important;
-
-    /* Progressive karaoke token metadata support */
     --karaoke-active-color: var(--read-accent, #e63956);
     --karaoke-base-color: #ffffff;
   }
-  /* Progressive gradient fill token declaration */
+
   :global(.speech-word-karaoke-layer) {
     background-image: linear-gradient(to right, var(--karaoke-active-color), var(--karaoke-base-color)) !important;
     -webkit-background-clip: text !important;
@@ -596,7 +641,6 @@ function formatSeconds(sec: number): string {
     -webkit-text-fill-color: transparent !important;
   }
 
-  /* All readable lines: Title, Paragraphs, Headings, Blockquotes, List Items */
   :global(.speech-part-block) {
     position: relative !important;
     border-left: 3px solid transparent !important;
@@ -623,7 +667,6 @@ function formatSeconds(sec: number): string {
     padding-right: 5.25rem !important;
   }
 
-  /* Active line highlighting */
   :global(.speech-active-block) {
     border-left-color: var(--read-accent, #e63956) !important;
     background-color: var(--chrome-hover-bg, rgba(255, 255, 255, 0.05)) !important;

@@ -71,25 +71,16 @@ export function patchAstroImmutableDataStore() {
   }
 
   let content = fs.readFileSync(dataStorePath, 'utf-8');
-  if (content.includes('pomegranate-data-store-patch')) {
+  if (content.includes('pomegranate-data-store-patch-v3')) {
     return;
   }
 
-  const targetFromModule = `  static async fromModule() {
-    try {
-      const data = await import("astro:data-layer-content");
-      if (data.default instanceof Map) {
-        return ImmutableDataStore.fromMap(data.default);
-      }
-      const map = devalue.unflatten(data.default);
-      return ImmutableDataStore.fromMap(map);
-    } catch {
-    }
-    return new ImmutableDataStore();
-  }`;
-
-  const replacementFromModule = `  /* pomegranate-data-store-patch */
+  const replacementFromModule = `  /* pomegranate-data-store-patch-v3 */
   static async fromModule() {
+    const isDevStore =
+      typeof process !== 'undefined' &&
+      process.env?.NODE_ENV !== 'production' &&
+      !process.argv?.includes?.('build');
     try {
       const data = await import("astro:data-layer-content");
       let map;
@@ -98,20 +89,29 @@ export function patchAstroImmutableDataStore() {
       } else if (data.default) {
         map = devalue.unflatten(data.default);
       }
-      if (!map || !map.has('blog') || map.get('blog')?.size === 0) {
+      if (isDevStore && (!map || !map.has('blog') || map.get('blog')?.size === 0)) {
         try {
           const fs = await import('node:fs');
           const path = await import('node:path');
+          let newestPath = null;
+          let newestMtime = -1;
           for (const cand of [
             path.resolve(process.cwd(), '.astro', 'data-store.json'),
             path.resolve(process.cwd(), 'node_modules', '.astro', 'data-store.json'),
           ]) {
             if (fs.existsSync(cand)) {
-              const raw = fs.readFileSync(cand, 'utf-8');
-              const diskMap = devalue.unflatten(JSON.parse(raw));
-              if (diskMap && diskMap.has('blog') && diskMap.get('blog')?.size > 0) {
-                return ImmutableDataStore.fromMap(diskMap);
+              const mt = fs.statSync(cand).mtimeMs;
+              if (mt > newestMtime) {
+                newestMtime = mt;
+                newestPath = cand;
               }
+            }
+          }
+          if (newestPath) {
+            const raw = fs.readFileSync(newestPath, 'utf-8');
+            const diskMap = devalue.unflatten(JSON.parse(raw));
+            if (diskMap && diskMap.has('blog')) {
+              return ImmutableDataStore.fromMap(diskMap);
             }
           }
         } catch {}
@@ -124,26 +124,54 @@ export function patchAstroImmutableDataStore() {
     return new ImmutableDataStore();
   }`;
 
-  const targetSingleton = `function dataStoreSingleton() {
-  let instance = void 0;
-  return {
-    get: async () => {
-      if (!instance) {
-        instance = ImmutableDataStore.fromModule();
-      }
-      return instance;
-    },
-    set: (store) => {
-      instance = store;
-    }
-  };
-}`;
-
   const replacementSingleton = `function dataStoreSingleton() {
   let instance = void 0;
+  let cachedMtimeMs = null;
+  let cachedStorePath = null;
+  let fsMod = null;
+  let pathMod = null;
   return {
     get: async () => {
-      if (!instance || !instance.hasCollection('blog') || instance.values('blog').length === 0) {
+      const isDevStore =
+        typeof process !== 'undefined' &&
+        process.env?.NODE_ENV !== 'production' &&
+        !process.argv?.includes?.('build');
+      if (isDevStore) {
+        try {
+          if (!fsMod) fsMod = await import('node:fs');
+          if (!pathMod) pathMod = await import('node:path');
+          let foundPath = null;
+          let foundMtime = -1;
+          for (const cand of [
+            pathMod.resolve(process.cwd(), '.astro', 'data-store.json'),
+            pathMod.resolve(process.cwd(), 'node_modules', '.astro', 'data-store.json'),
+          ]) {
+            if (fsMod.existsSync(cand)) {
+              const mt = fsMod.statSync(cand).mtimeMs;
+              if (mt > foundMtime) {
+                foundMtime = mt;
+                foundPath = cand;
+              }
+            }
+          }
+          if (foundPath) {
+            if (!instance || foundPath !== cachedStorePath || foundMtime !== cachedMtimeMs) {
+              const raw = fsMod.readFileSync(foundPath, 'utf-8');
+              const diskMap = devalue.unflatten(JSON.parse(raw));
+              if (diskMap instanceof Map) {
+                instance = await ImmutableDataStore.fromMap(diskMap);
+                cachedMtimeMs = foundMtime;
+                cachedStorePath = foundPath;
+                return instance;
+              }
+            }
+            return instance;
+          }
+        } catch {
+          if (instance) return instance;
+        }
+      }
+      if (!instance) {
         instance = await ImmutableDataStore.fromModule();
       }
       return instance;
@@ -155,19 +183,60 @@ export function patchAstroImmutableDataStore() {
 }`;
 
   let modified = false;
-  if (content.includes(targetFromModule)) {
-    content = content.replace(targetFromModule, replacementFromModule);
+  const fromModuleBlockRegex =
+    /(?:  \/\* pomegranate-data-store-patch(?:-v\d+)? \*\/\r?\n)?  static async fromModule\(\) \{[\s\S]*?    return new ImmutableDataStore\(\);\r?\n  \}/;
+  if (fromModuleBlockRegex.test(content)) {
+    content = content.replace(fromModuleBlockRegex, replacementFromModule);
     modified = true;
   }
-  if (content.includes(targetSingleton)) {
-    content = content.replace(targetSingleton, replacementSingleton);
+
+  const singletonBlockRegex = /function dataStoreSingleton\(\) \{[\s\S]*?\r?\n\}/;
+  if (singletonBlockRegex.test(content)) {
+    content = content.replace(singletonBlockRegex, replacementSingleton);
     modified = true;
   }
 
   if (modified) {
     fs.writeFileSync(dataStorePath, content, 'utf-8');
     console.log(
-      '[patch-astro] Successfully patched Astro data-store for Content Layer dev resilience.'
+      '[patch-astro] Successfully patched Astro data-store (v2) for Content Layer dev freshness.'
+    );
+  }
+}
+
+export function patchAstroRouteCacheHook() {
+  const pluginPath = path.resolve(
+    process.cwd(),
+    'node_modules',
+    'astro',
+    'dist',
+    'vite-plugin-astro-server',
+    'plugin.js'
+  );
+
+  if (!fs.existsSync(pluginPath)) {
+    return;
+  }
+
+  let content = fs.readFileSync(pluginPath, 'utf-8');
+  if (content.includes('pomegranate-route-cache-hook')) {
+    return;
+  }
+
+  const target = '      const controller = createController({ loader });';
+  const replacement = `      const controller = createController({ loader });
+      /* pomegranate-route-cache-hook */
+      globalThis.__pomegranateClearRouteCache = () => {
+        try {
+          pipeline.clearRouteCache();
+        } catch {}
+      };`;
+
+  if (content.includes(target)) {
+    content = content.replace(target, replacement);
+    fs.writeFileSync(pluginPath, content, 'utf-8');
+    console.log(
+      '[patch-astro] Successfully patched Astro dev server plugin with routeCache clear hook.'
     );
   }
 }
@@ -264,6 +333,7 @@ export function patchViteWatcherEbusy() {
 
 patchAstroDataStore();
 patchAstroImmutableDataStore();
+patchAstroRouteCacheHook();
 patchViteModuleRunnerTimeout();
 patchViteServerTransport();
 patchViteWatcherEbusy();

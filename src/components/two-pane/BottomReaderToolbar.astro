@@ -175,34 +175,39 @@ const tocHeadings = (headings || []).filter((h) => h.depth >= 1 && h.depth <= 4)
         <!-- TOC Popover Card -->
         <div
           id="toolbar-toc-popover"
-          class="hidden absolute bottom-full right-0 mb-3 w-72 sm:w-80 max-h-80 bg-surface-container-low/95 backdrop-blur-md border border-outline-variant p-3 shadow-2xl rounded-xl z-50 flex flex-col font-mono text-[12px]"
+          class="hidden pg-popover-panel absolute bottom-full right-0 mb-3 w-72 sm:w-80 max-h-80 p-3.5 z-50 flex flex-col text-[12px]"
+          role="dialog"
+          aria-label="Table of Contents"
         >
-          <div class="flex items-center justify-between pb-2 mb-2 border-b border-outline-variant text-[11px] uppercase tracking-wider text-outline font-semibold">
-            <span class="text-primary font-bold">&gt; Table of Contents</span>
+          <div class="flex items-center justify-between pb-2.5 mb-2 border-b pg-modal-divider">
+            <span class="text-[12.5px] font-bold text-read-text-primary">On this page</span>
             <button
               type="button"
               id="toolbar-toc-close-btn"
-              class="text-outline hover:text-primary text-[12px] cursor-pointer"
-              aria-label="Close TOC"
+              class="pg-modal-close !w-7 !h-7"
+              aria-label="Close table of contents"
             >
-              [X]
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
             </button>
           </div>
-          <nav id="toolbar-toc-nav" class="flex-1 overflow-y-auto terminal-scrollbar space-y-1.5 pr-1">
+          <nav id="toolbar-toc-nav" class="flex-1 overflow-y-auto terminal-scrollbar space-y-0.5 pr-1">
             {tocHeadings.length > 0 ? (
               tocHeadings.map((h) => (
                 <a
                   href={`#${h.slug}`}
-                  class={`block text-on-surface-variant hover:text-primary transition-colors truncate ${
-                    h.depth >= 3 ? 'pl-3 text-[11px]' : 'font-medium text-[12px]'
+                  class={`no-underline block px-2 py-1.5 rounded-lg text-read-text-secondary hover:text-read-text-primary hover:bg-read-bg-surface-raised transition-colors truncate ${
+                    h.depth >= 3 ? 'pl-4 text-[11px]' : 'font-medium text-[12px]'
                   }`}
                 >
                   {h.text}
                 </a>
               ))
             ) : (
-              <div id="toolbar-toc-empty-msg" class="p-3 text-center text-outline text-[11px]">
-                [No subheadings in this article]
+              <div id="toolbar-toc-empty-msg" class="p-3 text-center text-read-text-tertiary text-[11.5px]">
+                No subheadings in this article
               </div>
             )}
           </nav>

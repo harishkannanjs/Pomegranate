@@ -7,6 +7,7 @@ import CommandPalette from '@/components/CommandPalette.astro';
 import ThemeCarouselLauncher from '@/components/theme-carousel/ThemeCarouselLauncher.astro';
 import Toaster from '@/components/Toaster.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
+import { getCodespacesAllowedHost } from '@/lib/dev-host-guard';
 
 interface Props {
   title?: string;
@@ -43,6 +44,7 @@ const initialModeClass = initialResolvedDark ? 'dark' : 'light';
 
 const pageTitle = title || siteConfig.name || 'Pomegranate';
 const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.origin).href;
+const devCodespaceHost = import.meta.env.DEV ? getCodespacesAllowedHost(process.env, 4321) || '' : '';
 ---
 
 <!doctype html>
@@ -404,7 +406,10 @@ const resolvedOgImage = new URL(getRelativePath(image), Astro.site || Astro.url.
 
     <ClientRouter />
   </head>
-  <body class="bg-surface font-mono text-[14px] text-on-surface antialiased selection:bg-primary selection:text-on-primary min-h-screen flex flex-col justify-between transition-colors">
+  <body
+    class="bg-surface font-mono text-[14px] text-on-surface antialiased selection:bg-primary selection:text-on-primary min-h-screen flex flex-col justify-between transition-colors"
+    data-dev-cs-host={devCodespaceHost || undefined}
+  >
     <Header activePath={activePath} maxWidth={maxWidth} />
 
     <main class="w-full flex-1">

@@ -1,4 +1,6 @@
 ---
+import fs from 'node:fs';
+import path from 'node:path';
 import { getCollection } from 'astro:content';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import PostCard from '@/components/PostCard.astro';
@@ -12,7 +14,13 @@ import {
 } from '@/lib/config';
 
 // Fetch all posts and derive canonical repository telemetry
-const rawPosts = await getCollection('blog');
+const loadedPosts = await getCollection('blog');
+
+// In dev, never surface an entry whose Markdown source was deleted from Blogs/, even if
+// the Content Layer store has not caught up with that deletion yet.
+const rawPosts = import.meta.env.DEV
+  ? loadedPosts.filter((p) => !p.filePath || fs.existsSync(path.resolve(process.cwd(), p.filePath)))
+  : loadedPosts;
 const isStandaloneOn = isSectionEnabled(siteConfig, 'standalone');
 const isSeriesOn = isSectionEnabled(siteConfig, 'series');
 

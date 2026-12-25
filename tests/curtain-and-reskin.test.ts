@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const domino = require('@mixmark-io/domino');
@@ -133,6 +135,23 @@ describe('Live Split-Screen Curtain & Debounced Live Document Reskinning', () =>
       };
       handleReset();
       expect(curtainPos).toBe(50);
+    });
+
+    it('positions ORIGINAL and PREVIEW curtain badges symmetrically next to the center divider', () => {
+      const modalSrc = fs.readFileSync(
+        path.resolve(process.cwd(), 'src/components/theme-carousel/ThemeCarouselModal.tsx'),
+        'utf-8'
+      );
+      const originalBadgeMatch = modalSrc.match(
+        /data-testid="curtain-original-badge"[\s\S]*?style=\{\{\s*right:\s*'8px'\s*\}\}/
+      );
+      const previewBadgeMatch = modalSrc.match(
+        /data-testid="curtain-preview-badge"[\s\S]*?style=\{\{\s*left:\s*'8px'\s*\}\}/
+      );
+
+      expect(originalBadgeMatch).not.toBeNull();
+      expect(previewBadgeMatch).not.toBeNull();
+      expect(originalBadgeMatch![0]).not.toContain('-translate-x-full');
     });
   });
 });

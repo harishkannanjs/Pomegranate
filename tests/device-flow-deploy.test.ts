@@ -144,7 +144,7 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
         return new Response('Not found', { status: 404 });
       });
 
-      const res = await initiateDeviceFlow();
+      const res = await initiateDeviceFlow('Iv1.mocktestclientid');
       expect(res.deviceCode).toBe('dc_1234567890');
       expect(res.userCode).toBe('WDJB-MJHT');
       expect(res.verificationUri).toBe('https://github.com/login/device');
@@ -297,32 +297,65 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       const container = await AstroContainer.create();
       const result = await container.renderToString(SettingsTab);
 
-      // Section 4 Header & Multi-Target deploy panels
-      expect(result).toContain('Deploy &amp; GitHub Authentication');
-      expect(result).toContain('GitHub Account Connection (Device Flow)');
-      expect(result).toContain('Multi-Target Deployment (4 Targets)');
+      // Section 4 Header & Unified 4-Tile Hosting & Live Sites Panel
+      expect(result).toContain('Publish &amp; Deploy');
+      expect(result).toContain('GitHub Account (Localhost)');
+      expect(result).toContain('Hosting &amp; Live Sites');
+      expect(result).not.toContain('PIPELINE: ACTIVE');
 
-      // Target 1: GitHub Pages (Emphasized target)
-      expect(result).toContain('1. GitHub Pages');
-      expect(result).toContain('DEFAULT TARGET · ZERO SIGN-UP');
+      // All 4 tiles share top-right Live/Not setup badge and Remove/Unpublish CTA (no Pause live site controls)
+      for (const host of ['github', 'netlify', 'vercel', 'cloudflare']) {
+        expect(result).toContain(`data-host-tile="${host}"`);
+        expect(result).toContain(`data-host-badge="${host}"`);
+        expect(result).toContain(`data-host="${host}"`);
+        expect(result).not.toContain(`data-host-pause="${host}"`);
+        expect(result).not.toContain(`data-host-push-apply="${host}"`);
+      }
+      expect(result).not.toContain('Pause live site');
+      expect(result).not.toContain('Pause monitoring');
+      expect(result).not.toContain('id="host-pause-modal"');
+      expect(result).not.toContain('id="host-pause-note-input"');
+      expect(result).not.toContain('id="host-remove-pause-instead-btn"');
+      expect(result).toContain('Unpublish GitHub Pages');
+      expect(result).not.toContain('Turn off on GitHub');
+
+      // Guided Removal modal
+      expect(result).toContain('id="host-remove-modal"');
+      expect(result).toContain('id="host-remove-confirm-checkbox"');
+      expect(result).toContain('id="host-remove-check-gone-btn"');
+      expect(result).toContain('Also delete the GitHub repository? (optional, destructive)');
+
+      // Target 1: GitHub Pages (Default target)
+      expect(result).toContain('GitHub Pages');
+      expect(result).toContain('Default');
       expect(result).toContain('data-action="enable-pages"');
       expect(result).toContain('id="deploy-target-url"');
       expect(result).toContain('id="gh-pages-timeline-container"');
+      expect(result).toContain('id="deploy-setup-checklist"');
 
-      // Target 2: Vercel
-      expect(result).toContain('2. Vercel');
-      expect(result).toContain('data-action="deploy-vercel"');
-      expect(result).toContain('id="target-url-vercel"');
-
-      // Target 3: Netlify
-      expect(result).toContain('3. Netlify');
+      // External Hosting Guides (Option A: smooth external setup, 3-step cards)
+      expect(result).toContain('Netlify');
       expect(result).toContain('data-action="deploy-netlify"');
       expect(result).toContain('id="target-url-netlify"');
+      expect(result).toContain('Guide · needs check');
+      expect(result).toContain('data-host-steps="netlify"');
+      expect(result).toContain('Import existing repo');
+      expect(result).toContain('Pomegranate-9b804');
+      expect(result).not.toContain('app.netlify.com/start/deploy?repository=');
 
-      // Target 4: Cloudflare Pages
-      expect(result).toContain('4. Cloudflare Pages');
+      expect(result).toContain('Vercel');
+      expect(result).toContain('data-action="deploy-vercel"');
+      expect(result).toContain('id="target-url-vercel"');
+      expect(result).toContain('id="vercel-project-name"');
+      expect(result).toContain('id="vercel-url-preview"');
+      expect(result).toContain('data-host-steps="vercel"');
+
+      expect(result).toContain('Cloudflare Pages');
       expect(result).toContain('data-action="deploy-cloudflare"');
       expect(result).toContain('id="target-url-cloudflare"');
+      expect(result).toContain('Guide · needs setup');
+      expect(result).toContain('id="cf-copy-build-cmd-btn"');
+      expect(result).toContain('data-host-steps="cloudflare"');
 
       // Unified floating action dock handles saving all target URLs
       expect(result).toContain('id="settings-floating-dock"');

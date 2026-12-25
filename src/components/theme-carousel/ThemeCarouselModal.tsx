@@ -1,7 +1,13 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import FlexCarousel, { type FlexCarouselItem } from './FlexCarousel';
 import { THEME_SEQUENCE, THEME_META, applyTheme } from '../../lib/themes/switcher';
-import { capturePageSnapshot, generateDynamicThemePreview, type PageSnapshot } from './dynamicPreview';
+import {
+  captureLivePagePreviews,
+  capturePageSnapshot,
+  generateDynamicThemePreview,
+  getSyncCachedLivePagePreviews,
+  type PageSnapshot,
+} from './dynamicPreview';
 
 export interface ThemeCarouselModalProps {
   isOpen: boolean;
@@ -24,9 +30,12 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
   // Original document state reference for clean rollback on Escape/Cancel
   const originalStateRef = useRef({
     theme: 'pomegranate',
+    themeMode: 'tui' as string | null,
     mode: 'dark',
     accent: '',
     isDark: true,
+    bodyMode: null as string | null,
+    bodyScheme: null as string | null,
   });
 
   // Debounce timer for live document reskinning
@@ -54,6 +63,18 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
 
   // Dynamic snapshot of the current page where user initiated switcher
   const [pageSnapshot, setPageSnapshot] = useState<PageSnapshot>(() => capturePageSnapshot());
+
+  // Live rendered DOM-to-Canvas captures keyed by variant ('dark' | 'light'), seeded synchronously from memory cache
+  const [livePreviewsByVariant, setLivePreviewsByVariant] = useState<
+    Partial<Record<'dark' | 'light', Record<string, string>>>
+  >(() => {
+    const seeded: Partial<Record<'dark' | 'light', Record<string, string>>> = {};
+    const darkHit = getSyncCachedLivePagePreviews('dark');
+    const lightHit = getSyncCachedLivePagePreviews('light');
+    if (darkHit) seeded.dark = darkHit;
+    if (lightHit) seeded.light = lightHit;
+    return seeded;
+  });
 
   // Initial index in sequence
   const initialIndex = useMemo(() => {
@@ -107,7 +128,11 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
 
     const orig = originalStateRef.current;
     document.documentElement.setAttribute('data-theme', orig.theme);
-    document.documentElement.setAttribute('data-theme-mode', orig.mode);
+    if (orig.themeMode !== null) {
+      document.documentElement.setAttribute('data-theme-mode', orig.themeMode);
+    } else {
+      document.documentElement.removeAttribute('data-theme-mode');
+    }
     document.documentElement.setAttribute('data-mode', orig.mode);
     if (orig.accent) {
       document.documentElement.setAttribute('data-theme-accent', orig.accent);
@@ -120,6 +145,18 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
     } else {
       document.documentElement.classList.remove('dark');
       document.documentElement.classList.add('light');
+    }
+    if (document.body) {
+      if (orig.bodyMode !== null) {
+        document.body.setAttribute('data-mode', orig.bodyMode);
+      } else {
+        document.body.removeAttribute('data-mode');
+      }
+      if (orig.bodyScheme !== null) {
+        document.body.setAttribute('data-scheme', orig.bodyScheme);
+      } else {
+        document.body.removeAttribute('data-scheme');
+      }
     }
   }, []);
 
@@ -194,9 +231,12 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
       setAnnouncement(`Theme applied: ${centeredMeta.name} (${targetVariant})`);
       originalStateRef.current = {
         theme: targetTheme,
+        themeMode: centeredMeta.mode,
         mode: targetVariant,
         accent: centeredMeta?.accent || '',
         isDark: targetVariant === 'dark',
+        bodyMode: document.body?.hasAttribute('data-mode') ? centeredMeta.mode : null,
+        bodyScheme: document.body?.hasAttribute('data-scheme') ? targetVariant : null,
       };
       if (onApplied) onApplied(targetTheme, targetVariant);
       setIsApplying(false);
@@ -222,9 +262,12 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
     setAnnouncement(`Theme applied: ${centeredMeta.name} (${targetVariant})`);
     originalStateRef.current = {
       theme: targetTheme,
+      themeMode: centeredMeta.mode,
       mode: targetVariant,
       accent: centeredMeta?.accent || '',
       isDark: targetVariant === 'dark',
+      bodyMode: document.body?.hasAttribute('data-mode') ? centeredMeta.mode : null,
+      bodyScheme: document.body?.hasAttribute('data-scheme') ? targetVariant : null,
     };
     if (onApplied) onApplied(targetTheme, targetVariant);
 
@@ -280,13 +323,13 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
       const w = window.innerWidth;
       const h = window.innerHeight;
       if (h < 500 && w > h) {
-        setCardHeight(0.55); // Phone landscape
+        setCardHeight(0.62); // Phone landscape
       } else if (w < 640) {
-        setCardHeight(0.48); // Mobile portrait
+        setCardHeight(0.54); // Mobile portrait
       } else if (w < 1024) {
-        setCardHeight(0.48); // Tablet
+        setCardHeight(0.58); // Tablet
       } else {
-        setCardHeight(0.48); // Desktop
+        setCardHeight(0.58); // Desktop
       }
     };
 
@@ -297,19 +340,38 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
 
   // Sync state and capture live page snapshot when modal opens
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setLivePreviewsByVariant({});
+      return;
+    }
 
     // Record original state for clean rollback
     const docTheme = document.documentElement.getAttribute('data-theme') || 'pomegranate';
-    const docMode = document.documentElement.getAttribute('data-mode') || 'dark';
+    const docThemeMode = document.documentElement.getAttribute('data-theme-mode');
+    const docMode =
+      document.documentElement.getAttribute('data-mode') ||
+      (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
     const docAccent = document.documentElement.getAttribute('data-theme-accent') || '';
     const docIsDark = document.documentElement.classList.contains('dark');
+    const bodyMode = document.body?.getAttribute('data-mode') ?? null;
+    const bodyScheme = document.body?.getAttribute('data-scheme') ?? null;
     originalStateRef.current = {
       theme: docTheme,
+      themeMode: docThemeMode,
       mode: docMode,
       accent: docAccent,
       isDark: docIsDark,
+      bodyMode,
+      bodyScheme,
     };
+
+    // Seed synchronously from in-memory cache if page state already pre-warmed; otherwise fetch from IndexedDB/capture
+    const seeded: Partial<Record<'dark' | 'light', Record<string, string>>> = {};
+    const darkHit = getSyncCachedLivePagePreviews('dark');
+    const lightHit = getSyncCachedLivePagePreviews('light');
+    if (darkHit) seeded.dark = darkHit;
+    if (lightHit) seeded.light = lightHit;
+    setLivePreviewsByVariant(seeded);
 
     // Capture the exact page state where user opened the theme switcher
     setPageSnapshot(capturePageSnapshot());
@@ -338,6 +400,38 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
     };
   }, [isOpen]);
 
+  // Capture authentic live-rendered previews of the currently visited page for each variant
+  useEffect(() => {
+    if (!isOpen) return;
+    if (livePreviewsByVariant[previewVariant]) return;
+
+    let cancelled = false;
+    captureLivePagePreviews(previewVariant)
+      .then((captured) => {
+        if (cancelled) return;
+        setLivePreviewsByVariant((prev) => ({
+          ...prev,
+          [previewVariant]: captured,
+        }));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const snapshot = pageSnapshot || capturePageSnapshot();
+        const fallback: Record<string, string> = {};
+        for (const id of THEME_SEQUENCE) {
+          fallback[id] = generateDynamicThemePreview(id, previewVariant, snapshot);
+        }
+        setLivePreviewsByVariant((prev) => ({
+          ...prev,
+          [previewVariant]: fallback,
+        }));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, previewVariant, livePreviewsByVariant, pageSnapshot]);
+
   // Debounced live document reskinning on centered carousel change
   useEffect(() => {
     if (!isOpen || curtainActive) return;
@@ -350,7 +444,7 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
       const meta = THEME_META[targetTheme as keyof typeof THEME_META];
 
       document.documentElement.setAttribute('data-theme', targetTheme);
-      document.documentElement.setAttribute('data-theme-mode', targetVariant);
+      document.documentElement.setAttribute('data-theme-mode', meta?.mode || 'standard');
       document.documentElement.setAttribute('data-mode', targetVariant);
       if (meta?.accent) {
         document.documentElement.setAttribute('data-theme-accent', meta.accent);
@@ -361,6 +455,13 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
       } else {
         document.documentElement.classList.remove('dark');
         document.documentElement.classList.add('light');
+      }
+      if (
+        document.body &&
+        (document.body.hasAttribute('data-mode') || document.body.hasAttribute('data-scheme'))
+      ) {
+        document.body.setAttribute('data-mode', meta?.mode || 'standard');
+        document.body.setAttribute('data-scheme', targetVariant);
       }
     }, 120);
 
@@ -376,12 +477,19 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
       const iframeDoc = iframeRef.current.contentDocument;
       if (!iframeDoc) return;
       iframeDoc.documentElement.setAttribute('data-theme', centeredThemeId);
-      iframeDoc.documentElement.setAttribute('data-theme-mode', previewVariant);
+      iframeDoc.documentElement.setAttribute('data-theme-mode', centeredMeta.mode);
       iframeDoc.documentElement.setAttribute('data-mode', previewVariant);
       iframeDoc.documentElement.classList.toggle('dark', previewVariant === 'dark');
       iframeDoc.documentElement.classList.toggle('light', previewVariant === 'light');
       if (centeredMeta?.accent) {
         iframeDoc.documentElement.setAttribute('data-theme-accent', centeredMeta.accent);
+      }
+      if (
+        iframeDoc.body &&
+        (iframeDoc.body.hasAttribute('data-mode') || iframeDoc.body.hasAttribute('data-scheme'))
+      ) {
+        iframeDoc.body.setAttribute('data-mode', centeredMeta.mode);
+        iframeDoc.body.setAttribute('data-scheme', previewVariant);
       }
     } catch {}
   }, [curtainActive, centeredThemeId, previewVariant, centeredMeta]);
@@ -556,16 +664,23 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
     };
   }, [isDraggingCurtain]);
 
-  // Dynamically generate preview images for each theme based on the current page
+  // Active live-rendered previews for the current variant (falls back to other variant briefly while toggling)
+  const activePreviewMap =
+    livePreviewsByVariant[previewVariant] ||
+    livePreviewsByVariant[previewVariant === 'dark' ? 'light' : 'dark'] ||
+    null;
+
+  // Build carousel items from live-rendered captures of the current page
   const carouselItems: FlexCarouselItem[] = useMemo(() => {
+    if (!activePreviewMap) return [];
     const snapshot = pageSnapshot || capturePageSnapshot();
     return THEME_SEQUENCE.map((themeId) => {
       const meta = THEME_META[themeId];
       const isCurrentActive = themeId === activeThemeId && previewVariant === activeVariant;
       const subtitle = `${meta.mode.toUpperCase()} · ${isCurrentActive ? 'Active' : previewVariant === 'light' ? 'Light' : 'Dark'}`;
-
-      // Dynamically generated preview of the current page for this theme & mode
-      const dynamicSrc = generateDynamicThemePreview(themeId, previewVariant, snapshot);
+      const dynamicSrc =
+        activePreviewMap[themeId] ||
+        generateDynamicThemePreview(themeId, previewVariant, snapshot);
 
       return {
         src: dynamicSrc,
@@ -574,7 +689,7 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
         alt: `${meta.name} theme live preview (${meta.mode})`,
       };
     });
-  }, [previewVariant, activeThemeId, activeVariant, pageSnapshot]);
+  }, [activePreviewMap, previewVariant, activeThemeId, activeVariant, pageSnapshot]);
 
   // Mode-adaptive card radius: 0 for TUI mode, token radius for Standard mode
   const cardRadius = isTui ? 0 : 10;
@@ -638,12 +753,19 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
                 const iframeDoc = (e.target as HTMLIFrameElement).contentDocument;
                 if (!iframeDoc) return;
                 iframeDoc.documentElement.setAttribute('data-theme', centeredThemeId);
-                iframeDoc.documentElement.setAttribute('data-theme-mode', previewVariant);
+                iframeDoc.documentElement.setAttribute('data-theme-mode', centeredMeta.mode);
                 iframeDoc.documentElement.setAttribute('data-mode', previewVariant);
                 iframeDoc.documentElement.classList.toggle('dark', previewVariant === 'dark');
                 iframeDoc.documentElement.classList.toggle('light', previewVariant === 'light');
                 if (centeredMeta?.accent) {
                   iframeDoc.documentElement.setAttribute('data-theme-accent', centeredMeta.accent);
+                }
+                if (
+                  iframeDoc.body &&
+                  (iframeDoc.body.hasAttribute('data-mode') || iframeDoc.body.hasAttribute('data-scheme'))
+                ) {
+                  iframeDoc.body.setAttribute('data-mode', centeredMeta.mode);
+                  iframeDoc.body.setAttribute('data-scheme', previewVariant);
                 }
                 (e.target as HTMLIFrameElement).contentWindow?.scrollTo(window.scrollX, window.scrollY);
                 const iframeLauncher = iframeDoc.getElementById('theme-carousel-container');
@@ -743,14 +865,16 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
 
               {/* Curtain Comparison Badges */}
               <div
-                className="absolute top-20 -translate-x-full pr-3 font-mono text-[11px] font-bold tracking-wider text-[var(--read-text-primary)] bg-[var(--read-bg-surface-raised,#260B14)]/95 px-3 py-1.5 border border-[var(--read-border,#541928)] shadow-lg select-none whitespace-nowrap"
+                data-testid="curtain-original-badge"
+                className="absolute top-20 font-mono text-[11px] font-bold tracking-wider text-[var(--read-text-primary)] bg-[var(--read-bg-surface-raised,#260B14)]/95 px-3 py-1.5 border border-[var(--read-border,#541928)] shadow-lg select-none whitespace-nowrap"
                 style={{ right: '8px' }}
               >
                 ORIGINAL: {originalStateRef.current.theme.toUpperCase()}
               </div>
 
               <div
-                className="absolute top-20 pl-3 font-mono text-[11px] font-bold tracking-wider text-[var(--read-text-primary)] bg-[var(--read-bg-surface-raised,#260B14)]/95 px-3 py-1.5 border border-[var(--read-border,#541928)] shadow-lg select-none whitespace-nowrap"
+                data-testid="curtain-preview-badge"
+                className="absolute top-20 font-mono text-[11px] font-bold tracking-wider text-[var(--read-text-primary)] bg-[var(--read-bg-surface-raised,#260B14)]/95 px-3 py-1.5 border border-[var(--read-border,#541928)] shadow-lg select-none whitespace-nowrap"
                 style={{ left: '8px' }}
               >
                 PREVIEW: {centeredMeta.name.toUpperCase()} ({previewVariant})
@@ -827,12 +951,19 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
         style={{ opacity: isMorphing ? 0 : 1, transition: 'opacity 200ms ease-out' }}
       >
         {!curtainActive &&
-          (viewMode === 'carousel' && hasWebGL2 ? (
+          (carouselItems.length === 0 ? (
+            <div className="flex items-center justify-center w-full h-[70vh] min-h-[420px] max-h-[700px]">
+              <span className="font-mono text-xs tracking-wider uppercase text-[var(--read-text-secondary,#C9A0A8)] animate-pulse">
+                {isTui ? '[ RENDERING LIVE PAGE PREVIEWS... ]' : 'Rendering live page previews...'}
+              </span>
+            </div>
+          ) : viewMode === 'carousel' && hasWebGL2 ? (
             <div
               ref={carouselContainerRef}
-              className="relative w-full h-[70vh] min-h-[420px] max-h-[700px] overflow-hidden"
+              className="relative w-full h-[72vh] min-h-[440px] max-h-[740px] overflow-hidden"
             >
               <FlexCarousel
+                key={`carousel-${previewVariant}`}
                 items={carouselItems}
                 initialIndex={centeredIndex}
                 ariaLabel="Theme carousel"
@@ -928,7 +1059,9 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
               >
                 {THEME_SEQUENCE.map((themeId, idx) => {
                   const meta = THEME_META[themeId];
-                  const dynamicSrc = generateDynamicThemePreview(themeId, previewVariant, pageSnapshot);
+                  const dynamicSrc =
+                    activePreviewMap?.[themeId] ||
+                    generateDynamicThemePreview(themeId, previewVariant, pageSnapshot);
                   const isSelected = idx === centeredIndex;
                   const isCurrentActive = themeId === activeThemeId && previewVariant === activeVariant;
 
@@ -955,7 +1088,8 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
                         <img
                           src={dynamicSrc}
                           alt={meta.name}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain"
+                          style={{ transform: 'scale(1.08)' }}
                           loading="lazy"
                         />
                       </div>
@@ -1082,7 +1216,7 @@ export const ThemeCarouselModal: React.FC<ThemeCarouselModalProps> = ({
               alt={centeredMeta.name}
               className="w-full h-full object-cover transition-transform duration-500 ease-out"
               style={{
-                transform: morphStage >= 1 ? 'scale(1.04)' : 'scale(1)',
+                transform: morphStage >= 1 ? 'scale(1.08)' : 'scale(1.04)',
               }}
             />
             {/* Theme accent bloom border */}

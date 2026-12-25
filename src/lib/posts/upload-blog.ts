@@ -409,9 +409,10 @@ export async function saveUploadedBlogPost(
   const postSlug =
     type === 'series' ? `series/${githubSlug(cleanSeries)}/${fileSlug}` : `standalone/${fileSlug}`;
 
-  notifyPostsChange({ type: 'create', relPath: relFilePath, slug: postSlug });
   if (options.onAfterSave) {
     await options.onAfterSave();
+  } else {
+    notifyPostsChange({ type: 'create', relPath: relFilePath, slug: postSlug });
   }
 
   return {

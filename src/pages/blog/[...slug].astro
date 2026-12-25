@@ -21,69 +21,111 @@ export async function getStaticPaths() {
     return isProd ? !data.draft : true;
   });
 
-  const posts = isProd
+  const filteredRaw = isProd
     ? rawPosts
     : rawPosts.filter((p) => {
         if (!p.filePath) return true;
         return fs.existsSync(path.resolve(process.cwd(), p.filePath));
       });
 
+  let posts = filteredRaw;
+
   if (!isProd) {
+    const normalizeFileKey = (fp?: string | null): string =>
+      fp ? path.resolve(process.cwd(), fp).replace(/\\/g, '/').toLowerCase() : '';
+    const normBody = (s?: string): string => (s || '').replace(/\r\n/g, '\n').trim();
+    const postMap = new Map<string, (typeof filteredRaw)[0]>();
+
+    for (const entry of filteredRaw) {
+      const key = normalizeFileKey(entry.filePath) || entry.id;
+      postMap.set(key, entry);
+    }
+
     try {
-      const dataStorePath = path.resolve(process.cwd(), '.astro', 'data-store.json');
-      if (fs.existsSync(dataStorePath)) {
+      const storeCandidates = [
+        path.resolve(process.cwd(), '.astro', 'data-store.json'),
+        path.resolve(process.cwd(), 'node_modules', '.astro', 'data-store.json'),
+      ].filter((p) => fs.existsSync(p));
+      storeCandidates.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+      const dataStorePath = storeCandidates[0];
+      if (dataStorePath) {
         const devalue = await import('devalue');
         const raw = await fs.promises.readFile(dataStorePath, 'utf-8');
         const json = JSON.parse(raw);
         const map = devalue.unflatten(json);
         const blogMap = map?.get('blog');
         if (blogMap) {
-          const knownIds = new Set(posts.map((p) => p.id));
           for (const [id, rawEntry] of blogMap.entries()) {
-            if (!knownIds.has(id)) {
-              if (rawEntry.filePath && fs.existsSync(path.resolve(process.cwd(), rawEntry.filePath))) {
-                posts.push({
-                  ...rawEntry,
-                  collection: 'blog',
-                });
-                knownIds.add(id);
-              }
+            if (rawEntry.filePath && !fs.existsSync(path.resolve(process.cwd(), rawEntry.filePath))) {
+              continue;
+            }
+            const key = normalizeFileKey(rawEntry.filePath) || id;
+            const existing = postMap.get(key) as any;
+            const hasFreshRender = Boolean(
+              rawEntry.rendered?.html || rawEntry.deferredRender
+            );
+            const existingHasRender = Boolean(
+              existing?.rendered?.html || existing?.deferredRender
+            );
+            if (
+              !existing ||
+              (hasFreshRender && (!existingHasRender || rawEntry.digest !== existing.digest))
+            ) {
+              postMap.set(key, {
+                ...rawEntry,
+                collection: 'blog',
+              });
             }
           }
         }
       }
 
-      // Read directly from disk to capture newly uploaded or edited blogs before Content Layer store syncs
+      // Read directly from disk to capture newly uploaded or edited blogs before Content Layer store syncs.
+      // Deduplicate by normalized filePath (not id) so githubSlug vs toSlug differences never create duplicates.
       const { readAllPosts } = await import('@/lib/posts/reader');
       const diskPosts = readAllPosts();
-      const knownSlugs = new Set(posts.map((p) => p.id.replace(/\.(md|mdx)$/, '')));
       for (const dp of diskPosts) {
-        const cleanId = dp.id.replace(/\.(md|mdx)$/, '');
-        if (!knownSlugs.has(cleanId)) {
-          posts.push({
+        const key = normalizeFileKey(dp.filePath) || dp.id;
+        const existing = postMap.get(key) as any;
+        const diskData = {
+          title: dp.title,
+          description: dp.description,
+          pubDate: dp.pubDate,
+          updatedDate: dp.updatedDate,
+          tags: dp.tags,
+          draft: dp.draft,
+          heroImage: dp.heroImage,
+          series: dp.series,
+          seriesPart: dp.seriesPart,
+          seriesTotal: dp.seriesTotal,
+          words: dp.wordCount,
+          changelog: dp.changelog,
+        };
+        if (!existing) {
+          postMap.set(key, {
             id: dp.id,
             body: dp.body,
             collection: 'blog',
-            data: {
-              title: dp.title,
-              description: dp.description,
-              pubDate: dp.pubDate,
-              updatedDate: dp.updatedDate,
-              tags: dp.tags,
-              draft: dp.draft,
-              heroImage: dp.heroImage,
-              series: dp.series,
-              seriesPart: dp.seriesPart,
-              seriesTotal: dp.seriesTotal,
-              words: dp.wordCount,
-              changelog: dp.changelog,
-            },
+            data: diskData,
             filePath: dp.filePath,
           } as any);
-          knownSlugs.add(cleanId);
+        } else if (
+          !existing.deferredRender &&
+          existing.body !== undefined &&
+          normBody(existing.body) !== normBody(dp.body)
+        ) {
+          postMap.set(key, {
+            ...existing,
+            body: dp.body,
+            data: { ...existing.data, ...diskData },
+            rendered: undefined,
+            deferredRender: undefined,
+          } as any);
         }
       }
     } catch {}
+
+    posts = Array.from(postMap.values());
   }
 
   posts.sort((a, b) => {
@@ -269,14 +311,32 @@ let Content: any = null;
 let headings: { depth: number; slug: string; text: string }[] = [];
 let fallbackHtml = '';
 
-try {
-  const rendered = await render(post);
-  Content = rendered.Content;
-  headings = rendered.headings || [];
-} catch (renderErr) {
+const hasRenderedHtml = Boolean(
+  typeof (post as any).rendered?.html === 'string' && (post as any).rendered.html.trim().length > 0
+);
+const hasBody = Boolean(typeof post.body === 'string' && post.body.trim().length > 0);
+const canUseAstroRender = Boolean(
+  hasRenderedHtml ||
+    !hasBody ||
+    (post as any).deferredRender ||
+    ('render' in post && typeof (post as any).render === 'function')
+);
+
+if (canUseAstroRender) {
+  try {
+    const rendered = await render(post);
+    Content = rendered.Content;
+    headings = rendered.headings || [];
+  } catch {
+    // Fall through to markdown processor below
+  }
+}
+
+if (!Content && hasBody) {
   try {
     const { createMarkdownProcessor } = await import('@astrojs/markdown-remark');
-    const processor = await createMarkdownProcessor();
+    const { markdownConfig } = await import('@/lib/markdown-config');
+    const processor = await createMarkdownProcessor(markdownConfig as any);
     const result = await processor.render(post.body || '');
     fallbackHtml = result.code;
     headings = (result.metadata?.headings || []).map((h: any) => ({
@@ -285,7 +345,11 @@ try {
       text: h.text,
     }));
   } catch {
-    fallbackHtml = post.body || '';
+    const escaped = (post.body || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    fallbackHtml = `<pre><code>${escaped}</code></pre>`;
   }
 }
 ---

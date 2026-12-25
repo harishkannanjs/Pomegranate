@@ -1,9 +1,14 @@
 ---
+import fs from 'node:fs';
+import path from 'node:path';
 import { getCollection } from 'astro:content';
 import { siteConfig, getRelativePath } from '@/site.config';
 import { isSectionEnabled } from '@/lib/config';
 
-const rawPosts = await getCollection('blog', ({ data }) => !data.draft);
+const loadedPosts = await getCollection('blog', ({ data }) => !data.draft);
+const rawPosts = import.meta.env.DEV
+  ? loadedPosts.filter((p) => !p.filePath || fs.existsSync(path.resolve(process.cwd(), p.filePath)))
+  : loadedPosts;
 const standaloneOn = isSectionEnabled(siteConfig, 'standalone');
 const seriesOn = isSectionEnabled(siteConfig, 'series');
 
@@ -13,16 +18,17 @@ const posts = rawPosts.filter((p) => {
   if (!isSeries && !standaloneOn) return false;
   return true;
 });
+
 const searchData = posts.map((post) => ({
   id: post.id.replace(/\.(md|mdx)$/, ''),
   title: post.data.title,
-  description: post.data.description,
+  description: post.data.description || '',
   pubDate: new Date(post.data.pubDate).toISOString().split('T')[0],
   tags: post.data.tags || [],
   url: getRelativePath(`/blog/${post.id.replace(/\.(md|mdx)$/, '')}`),
 }));
 
-// Aggregate unique tags with counts (replaces /tags page)
+// Aggregate unique tags with counts
 const tagCounts: Record<string, number> = {};
 posts.forEach((post) => {
   (post.data.tags || []).forEach((tag) => {
@@ -32,97 +38,154 @@ posts.forEach((post) => {
 const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 ---
 
-<!-- Global Command Palette Modal Overlay with Embedded Tag Filter -->
+<!-- Global Search Command Palette -->
 <div
   id="command-palette-backdrop"
-  class="hidden fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-start justify-center pt-16 px-4 transition-all"
+  class="hidden pg-modal-backdrop fixed inset-0 z-50 flex items-start justify-center pt-[10vh] sm:pt-[12vh] px-3 sm:px-4"
   role="dialog"
   aria-modal="true"
-  aria-label="Command Palette Search"
+  aria-label="Search articles"
 >
   <div
     id="command-palette-box"
-    class="relative w-full max-w-[620px] bg-surface-container-low border border-outline-variant rounded-xl shadow-none flex flex-col font-mono"
+    class="pg-modal-panel relative w-full max-w-[660px] max-h-[78vh] flex flex-col"
   >
-    <!-- Prompt & Input Bar -->
-    <div class="flex items-center gap-2 px-4 py-2.5 border-b border-outline-variant bg-surface-container">
-      <span class="text-primary font-bold select-none text-[13px]">{siteConfig.handle ? siteConfig.handle.replace(/^@/, '') : 'user'}@terminal:~$</span>
+    <!-- Search Input Header -->
+    <div class="flex items-center gap-3 px-4 sm:px-5 py-3.5 border-b pg-modal-divider shrink-0">
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        width="18"
+        height="18"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="text-read-accent shrink-0"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="8"></circle>
+        <path d="m21 21-4.3-4.3"></path>
+      </svg>
+
       <input
         type="text"
         id="command-palette-input"
-        class="flex-1 bg-transparent text-on-surface font-mono text-[13px] placeholder:text-outline focus:outline-none"
-        placeholder="search articles or tags (e.g. #rust)..."
+        class="flex-1 min-w-0 bg-transparent text-read-text-primary text-[14px] sm:text-[15px] placeholder:text-read-text-tertiary focus:outline-none"
+        placeholder="Search articles, topics, or #tags..."
         autocomplete="off"
         spellcheck="false"
+        aria-label="Search articles"
       />
+
+      <button
+        type="button"
+        id="command-palette-clear-input"
+        class="hidden pg-modal-close !w-7 !h-7"
+        aria-label="Clear search query"
+        title="Clear search"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="m15 9-6 6"></path>
+          <path d="m9 9 6 6"></path>
+        </svg>
+      </button>
+
       <button
         type="button"
         id="command-palette-close"
-        class="text-on-surface-variant hover:text-on-surface p-1 transition-colors cursor-pointer text-xs"
+        class="pg-modal-close"
         aria-label="Close search"
+        title="Close (Esc)"
       >
-        [ESC]
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
       </button>
     </div>
 
-    <!-- Active Tag Filter Notification Banner -->
+    <!-- Active Tag Filter Chip Bar -->
     <div
       id="palette-filter-banner"
-      class="hidden px-4 py-1.5 bg-primary/10 border-b border-outline-variant text-[11px] flex items-center justify-between"
+      class="hidden px-4 sm:px-5 py-2 border-b pg-modal-divider flex items-center justify-between gap-2 text-[12px] shrink-0"
+      style="background-color: color-mix(in srgb, var(--read-accent) 8%, var(--read-bg-surface));"
     >
-      <div class="flex items-center gap-1.5 text-primary">
-        <span class="font-bold">&gt;</span>
-        <span>Filtering by tag: <strong id="active-tag-name" class="font-semibold text-primary underline"></strong></span>
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-read-text-secondary text-[11.5px]">Filtered by</span>
+        <span id="active-tag-name" class="pg-pill pg-pill--accent truncate"></span>
       </div>
       <button
         type="button"
         id="clear-tag-filter-btn"
-        class="text-on-surface-variant hover:text-primary transition-colors cursor-pointer font-mono"
+        class="inline-flex items-center gap-1 text-[11.5px] font-medium text-read-text-secondary hover:text-read-text-primary transition-colors cursor-pointer shrink-0"
       >
-        [clear tag filter ×]
+        <span>Clear filter</span>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
       </button>
     </div>
 
-    <!-- Results Container -->
-    <div
-      id="command-palette-results"
-      class="p-1.5 text-[13px] max-h-72 overflow-y-auto divide-y divide-outline-variant/30"
-    >
-      <div class="px-3 py-2 text-[11px] text-outline uppercase tracking-wider select-none" id="results-count-label">
-        All Articles ({searchData.length})
+    <!-- Results List -->
+    <div class="flex-1 min-h-0 overflow-y-auto terminal-scrollbar px-2.5 sm:px-3 py-2.5">
+      <div class="flex items-center justify-between px-2 pb-1.5 select-none">
+        <span class="text-[11px] font-semibold text-read-text-tertiary" id="results-count-label">
+          Articles ({searchData.length})
+        </span>
       </div>
-      <!-- Items populated by client script -->
+      <div id="command-palette-results" class="space-y-1">
+        <!-- Items populated by client script -->
+      </div>
     </div>
 
-    <!-- Bottom: Tags Index & Quick Filter (Replaces /tags page) -->
-    <div class="p-3 border-t border-outline-variant bg-surface-container-low select-none">
-      <div class="flex items-center justify-between text-[11px] text-outline mb-2">
-        <div class="flex items-center gap-1.5 font-medium">
-          <span class="text-primary font-bold">#</span>
-          <span class="uppercase tracking-wider">Browse By Tag ({sortedTags.length})</span>
+    <!-- Topic / Tag Quick Filter Bar -->
+    {sortedTags.length > 0 && (
+      <div class="px-4 sm:px-5 py-3 border-t pg-modal-divider shrink-0 select-none" style="background-color: color-mix(in srgb, var(--read-bg-surface-raised) 35%, var(--read-bg-surface));">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-semibold text-read-text-tertiary">Filter by topic</span>
+          <span class="text-[10.5px] text-read-text-tertiary">{sortedTags.length} topics</span>
         </div>
-        <span class="text-[10px] text-on-surface-variant">click to filter writeups</span>
+        <div class="flex flex-wrap gap-1.5 max-h-[4.75rem] overflow-y-auto terminal-scrollbar" id="command-palette-tags">
+          {sortedTags.map(([tag, count]) => (
+            <button
+              type="button"
+              data-search-tag={tag}
+              data-selected="false"
+              class="palette-tag-btn pg-tag-chip"
+              title={`Filter articles tagged #${tag}`}
+            >
+              <span>#{tag}</span>
+              <span class="pg-tag-count text-[10px] text-read-text-tertiary">{count}</span>
+            </button>
+          ))}
+        </div>
       </div>
-      <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto" id="command-palette-tags">
-        {sortedTags.map(([tag, count]) => (
-          <button
-            type="button"
-            data-search-tag={tag}
-            class="palette-tag-btn px-2 py-0.5 bg-surface-container border border-outline-variant hover:border-primary text-on-surface-variant hover:text-primary rounded-[2px] text-[11px] font-mono flex items-center gap-1 transition-colors cursor-pointer"
-            title={`Filter by #${tag}`}
-          >
-            <span class="text-primary font-bold">#</span>
-            <span>{tag}</span>
-            <span class="text-[10px] text-outline">({count})</span>
-          </button>
-        ))}
-      </div>
-    </div>
+    )}
 
-    <!-- Footer Bar -->
-    <div class="px-4 py-2 border-t border-outline-variant bg-surface-container-lowest text-[11px] text-outline flex items-center justify-between select-none">
-      <span>Use <kbd class="text-on-surface-variant bg-surface-container px-1 py-0.5 border border-outline-variant/50 rounded-[2px]">↑</kbd> <kbd class="text-on-surface-variant bg-surface-container px-1 py-0.5 border border-outline-variant/50 rounded-[2px]">↓</kbd> to navigate, <kbd class="text-on-surface-variant bg-surface-container px-1 py-0.5 border border-outline-variant/50 rounded-[2px]">↵</kbd> to open</span>
-      <span><kbd class="text-on-surface-variant bg-surface-container px-1 py-0.5 border border-outline-variant/50 rounded-[2px]">ESC</kbd> to exit</span>
+    <!-- Keyboard Navigation Footer -->
+    <div
+      class="px-4 sm:px-5 py-2.5 border-t pg-modal-divider text-[11px] text-read-text-tertiary flex items-center justify-between gap-3 flex-wrap select-none shrink-0"
+      style="background-color: color-mix(in srgb, var(--read-bg-surface-raised) 62%, var(--read-bg-surface));"
+    >
+      <div class="flex items-center gap-3 flex-wrap">
+        <span class="inline-flex items-center gap-1">
+          <kbd class="pg-kbd">↑</kbd>
+          <kbd class="pg-kbd">↓</kbd>
+          <span>Navigate</span>
+        </span>
+        <span class="inline-flex items-center gap-1">
+          <kbd class="pg-kbd">↵</kbd>
+          <span>Open</span>
+        </span>
+      </div>
+      <span class="inline-flex items-center gap-1">
+        <kbd class="pg-kbd">Esc</kbd>
+        <span>Close</span>
+      </span>
     </div>
   </div>
 </div>
@@ -134,11 +197,28 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
     let filteredItems = [];
     let pagefind = null;
     let selectedTag = null;
+    let previousFocus = null;
+    let abortCtrl = null;
 
-    // Load pagefind if available
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function safeUrl(value) {
+      const raw = String(value ?? '');
+      if (raw.startsWith('/') || raw.startsWith('http://') || raw.startsWith('https://')) {
+        return escapeHtml(raw);
+      }
+      return '#';
+    }
+
     async function loadPagefind() {
       try {
-        // @ts-ignore
         const targetUrl = typeof pagefindUrl !== 'undefined' ? pagefindUrl : '/pagefind/pagefind.js';
         pagefind = await import(/* @vite-ignore */ targetUrl);
         await pagefind.init();
@@ -153,13 +233,30 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
         backdrop: document.getElementById('command-palette-backdrop'),
         box: document.getElementById('command-palette-box'),
         input: document.getElementById('command-palette-input'),
+        clearInputBtn: document.getElementById('command-palette-clear-input'),
         closeBtn: document.getElementById('command-palette-close'),
         resultsContainer: document.getElementById('command-palette-results'),
+        countLabel: document.getElementById('results-count-label'),
         filterBanner: document.getElementById('palette-filter-banner'),
         activeTagName: document.getElementById('active-tag-name'),
         clearFilterBtn: document.getElementById('clear-tag-filter-btn'),
         tagButtons: document.querySelectorAll('.palette-tag-btn'),
       };
+    }
+
+    function isPaletteOpen() {
+      const { backdrop } = getElements();
+      return Boolean(backdrop && !backdrop.classList.contains('hidden'));
+    }
+
+    function syncClearInputBtn() {
+      const { input, clearInputBtn } = getElements();
+      if (!clearInputBtn) return;
+      if (input && input.value.length > 0) {
+        clearInputBtn.classList.remove('hidden');
+      } else {
+        clearInputBtn.classList.add('hidden');
+      }
     }
 
     function updateTagPillsUI() {
@@ -173,13 +270,9 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
 
       tagButtons.forEach((btn) => {
         const tag = btn.getAttribute('data-search-tag');
-        if (selectedTag && tag && tag.toLowerCase() === selectedTag.toLowerCase()) {
-          btn.classList.add('bg-primary/20', 'border-primary', 'text-primary', 'font-semibold');
-          btn.classList.remove('bg-surface-container', 'border-outline-variant', 'text-on-surface-variant');
-        } else {
-          btn.classList.remove('bg-primary/20', 'border-primary', 'text-primary', 'font-semibold');
-          btn.classList.add('bg-surface-container', 'border-outline-variant', 'text-on-surface-variant');
-        }
+        const active = Boolean(selectedTag && tag && tag.toLowerCase() === selectedTag.toLowerCase());
+        btn.setAttribute('data-selected', active ? 'true' : 'false');
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
     }
 
@@ -197,116 +290,153 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
     function openPalette(filterTag = null) {
       const { backdrop, input } = getElements();
       if (!backdrop || !input) return;
-      backdrop.classList.remove('hidden');
-      input.value = '';
-      if (filterTag) {
-        selectedTag = filterTag;
+      if (!isPaletteOpen()) {
+        previousFocus = document.activeElement;
       }
+      backdrop.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      input.value = '';
+      selectedTag = filterTag || null;
+      syncClearInputBtn();
       updateTagPillsUI();
       performSearch('');
-      input.focus();
+      requestAnimationFrame(() => input.focus());
     }
 
     function closePalette() {
       const { backdrop } = getElements();
-      if (!backdrop) return;
+      if (!backdrop || backdrop.classList.contains('hidden')) return;
       backdrop.classList.add('hidden');
+      document.body.style.overflow = '';
       activeIndex = -1;
+      if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+      previousFocus = null;
     }
 
-    // Expose open helpers globally so tag clicks anywhere trigger it
     window.openSearchPalette = openPalette;
     window.openSearchWithTag = function (tag) {
       openPalette(tag);
     };
 
-    function renderResults(items) {
-      const { resultsContainer } = getElements();
+    function renderResults(items, queryText) {
+      const { resultsContainer, countLabel } = getElements();
       if (!resultsContainer) return;
       filteredItems = items;
       activeIndex = items.length > 0 ? 0 : -1;
 
+      if (countLabel) {
+        const hasQuery = Boolean(queryText && queryText.trim());
+        const suffix = items.length === 1 ? 'article' : 'articles';
+        countLabel.textContent = hasQuery || selectedTag
+          ? `${items.length} matching ${suffix}`
+          : `All ${suffix} (${items.length})`;
+      }
+
       if (items.length === 0) {
         resultsContainer.innerHTML = `
-          <div class="p-6 text-center text-outline text-[12px] space-y-1 font-mono">
-            <div class="text-primary font-bold">&gt; No matching entries found</div>
-            <div class="text-[11px] text-on-surface-variant">Try refining your keyword or clearing the active tag filter.</div>
+          <div class="px-6 py-10 text-center space-y-3">
+            <div class="mx-auto pg-modal-icon pg-modal-icon--accent">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="m21 21-4.3-4.3"></path>
+                <path d="M8 11h6"></path>
+              </svg>
+            </div>
+            <div class="space-y-1">
+              <div class="text-[13.5px] font-semibold text-read-text-primary">No matching articles</div>
+              <div class="text-[12px] text-read-text-secondary">Try a different keyword or clear the active topic filter.</div>
+            </div>
+            <button type="button" id="palette-reset-search-btn" class="pg-btn pg-btn-secondary !text-[11.5px] !py-1.5 !px-3">
+              Reset search
+            </button>
           </div>
         `;
+        const resetBtn = document.getElementById('palette-reset-search-btn');
+        if (resetBtn) {
+          resetBtn.addEventListener('click', () => {
+            const { input } = getElements();
+            if (input) input.value = '';
+            selectedTag = null;
+            syncClearInputBtn();
+            updateTagPillsUI();
+            performSearch('');
+            input?.focus();
+          });
+        }
         return;
       }
 
       resultsContainer.innerHTML = items
-        .map(
-          (item, idx) => `
+        .map((item, idx) => {
+          const desc = item.description ? escapeHtml(item.description) : '';
+          const firstTag = item.tags && item.tags.length > 0 ? escapeHtml(item.tags[0]) : '';
+          const dateStr = item.pubDate ? escapeHtml(item.pubDate) : '';
+          return `
           <a
-            href="${item.url}"
+            href="${safeUrl(item.url)}"
             data-index="${idx}"
-            class="palette-item flex items-center justify-between px-3 py-2 rounded-[2px] transition-colors text-on-surface cursor-pointer ${
-              idx === 0 ? 'bg-surface-container text-primary font-medium' : 'hover:bg-surface-container hover:text-primary'
-            }"
+            data-active="${idx === 0 ? 'true' : 'false'}"
+            class="palette-item pg-result-row no-underline flex items-start justify-between gap-3 px-3 py-2.5 text-read-text-primary cursor-pointer"
           >
-            <div class="flex items-center gap-2 overflow-hidden pr-2">
-              <span class="text-primary font-bold select-none text-[12px]">${idx === 0 ? '&gt;' : ' '}</span>
-              <span class="truncate text-[13px]">${item.title}</span>
+            <div class="flex items-start gap-2.5 min-w-0 flex-1">
+              <span class="mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-read-text-tertiary" style="background-color: color-mix(in srgb, var(--read-bg-surface-raised) 80%, transparent);">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                </svg>
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="text-[13px] font-semibold text-read-text-primary truncate leading-snug">${escapeHtml(item.title)}</div>
+                ${desc ? `<div class="text-[11.5px] text-read-text-secondary truncate mt-0.5">${desc}</div>` : ''}
+              </div>
             </div>
-            <div class="flex items-center gap-2 shrink-0 text-[11px] text-outline">
-              ${
-                item.tags && item.tags.length > 0
-                  ? `<span class="bg-surface-container-high px-1.5 py-0.5 rounded-[2px] text-[10px] text-on-surface-variant hidden sm:inline">#${item.tags[0]}</span>`
-                  : ''
-              }
-              <span>${item.pubDate || ''}</span>
+            <div class="flex items-center gap-2 shrink-0 pt-0.5">
+              ${firstTag ? `<span class="pg-pill hidden sm:inline-flex">#${firstTag}</span>` : ''}
+              ${dateStr ? `<span class="text-[11px] text-read-text-tertiary tabular-nums">${dateStr}</span>` : ''}
             </div>
-          </a>
-        `
-        )
+          </a>`;
+        })
         .join('');
 
-      const itemElements = resultsContainer.querySelectorAll('.palette-item');
-      itemElements.forEach((el) => {
+      resultsContainer.querySelectorAll('.palette-item').forEach((el) => {
         el.addEventListener('mouseenter', () => {
           const idx = parseInt(el.getAttribute('data-index') || '0', 10);
-          updateActiveItem(idx);
+          updateActiveItem(idx, false);
         });
       });
     }
 
-    function updateActiveItem(newIndex) {
+    function updateActiveItem(newIndex, shouldScroll = true) {
       const { resultsContainer } = getElements();
       if (!resultsContainer || filteredItems.length === 0) return;
 
-      const itemElements = resultsContainer.querySelectorAll('.palette-item');
-      itemElements.forEach((el, idx) => {
-        const arrow = el.querySelector('span:first-child');
-        if (idx === newIndex) {
-          el.classList.add('bg-surface-container', 'text-primary', 'font-medium');
-          if (arrow) arrow.innerHTML = '&gt;';
+      resultsContainer.querySelectorAll('.palette-item').forEach((el, idx) => {
+        const isActive = idx === newIndex;
+        el.setAttribute('data-active', isActive ? 'true' : 'false');
+        if (isActive && shouldScroll) {
           el.scrollIntoView({ block: 'nearest' });
-        } else {
-          el.classList.remove('bg-surface-container', 'text-primary', 'font-medium');
-          if (arrow) arrow.innerHTML = '&nbsp;';
         }
       });
       activeIndex = newIndex;
     }
 
     async function performSearch(query) {
-      let q = query.trim().toLowerCase();
+      const rawQuery = query || '';
+      const q = rawQuery.trim().toLowerCase();
 
-      // If user typed `#tag`, detect tag query directly
       if (q.startsWith('#')) {
         const typedTag = q.slice(1).trim();
         if (typedTag) {
           const matching = initialPosts.filter((item) =>
             (item.tags || []).some((t) => t.toLowerCase().includes(typedTag))
           );
-          renderResults(matching);
+          renderResults(matching, rawQuery);
           return;
         }
       }
 
-      // 1. Base list scoped by selectedTag if active
       let pool = initialPosts;
       if (selectedTag) {
         pool = initialPosts.filter((item) =>
@@ -314,13 +444,11 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
         );
       }
 
-      // If no query string, display scoped pool
       if (!q) {
-        renderResults(pool);
+        renderResults(pool, rawQuery);
         return;
       }
 
-      // If pagefind is loaded and no tag filter is active
       if (pagefind && !selectedTag) {
         try {
           const search = await pagefind.search(q);
@@ -330,6 +458,7 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
                 const data = await r.data();
                 return {
                   title: data.meta?.title || data.url,
+                  description: data.excerpt ? data.excerpt.replace(/<[^>]+>/g, '') : '',
                   url: data.url,
                   pubDate: data.meta?.pubDate || '',
                   tags: data.filters?.tags || [],
@@ -337,7 +466,7 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
               })
             );
             if (pagefindResults.length > 0) {
-              renderResults(pagefindResults);
+              renderResults(pagefindResults, rawQuery);
               return;
             }
           }
@@ -346,60 +475,65 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
         }
       }
 
-      // In-memory filter on title, description, and tags
       const results = pool.filter((item) => {
         const titleMatch = item.title.toLowerCase().includes(q);
-        const descMatch = item.description.toLowerCase().includes(q);
+        const descMatch = (item.description || '').toLowerCase().includes(q);
         const tagMatch = (item.tags || []).some((t) => t.toLowerCase().includes(q));
         return titleMatch || descMatch || tagMatch;
       });
 
-      renderResults(results);
+      renderResults(results, rawQuery);
     }
 
     function bindEvents() {
-      const { backdrop, input, closeBtn, clearFilterBtn, tagButtons } = getElements();
+      if (abortCtrl) abortCtrl.abort();
+      abortCtrl = new AbortController();
+      const { signal } = abortCtrl;
+
+      const { backdrop, input, clearInputBtn, closeBtn, clearFilterBtn, tagButtons } = getElements();
       if (!backdrop || !input) return;
 
-      backdrop.onclick = (e) => {
+      backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) closePalette();
-      };
+      }, { signal });
 
-      if (closeBtn) {
-        closeBtn.onclick = () => closePalette();
-      }
+      closeBtn?.addEventListener('click', () => closePalette(), { signal });
 
-      if (clearFilterBtn) {
-        clearFilterBtn.onclick = () => setTagFilter(null);
-      }
+      clearInputBtn?.addEventListener('click', () => {
+        input.value = '';
+        syncClearInputBtn();
+        performSearch('');
+        input.focus();
+      }, { signal });
+
+      clearFilterBtn?.addEventListener('click', () => setTagFilter(null), { signal });
 
       tagButtons.forEach((btn) => {
-        btn.onclick = (e) => {
+        btn.addEventListener('click', (e) => {
           e.preventDefault();
           const tag = btn.getAttribute('data-search-tag');
           if (tag) setTagFilter(tag);
-        };
+        }, { signal });
       });
 
-      input.oninput = (e) => {
+      input.addEventListener('input', (e) => {
+        syncClearInputBtn();
         performSearch(e.target.value);
-      };
+      }, { signal });
 
-      input.onkeydown = (e) => {
+      input.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           e.preventDefault();
           closePalette();
         } else if (e.key === 'ArrowDown') {
           e.preventDefault();
           if (filteredItems.length > 0) {
-            const next = (activeIndex + 1) % filteredItems.length;
-            updateActiveItem(next);
+            updateActiveItem((activeIndex + 1) % filteredItems.length);
           }
         } else if (e.key === 'ArrowUp') {
           e.preventDefault();
           if (filteredItems.length > 0) {
-            const prev = (activeIndex - 1 + filteredItems.length) % filteredItems.length;
-            updateActiveItem(prev);
+            updateActiveItem((activeIndex - 1 + filteredItems.length) % filteredItems.length);
           }
         } else if (e.key === 'Enter') {
           e.preventDefault();
@@ -410,40 +544,37 @@ const sortedTags = Object.entries(tagCounts).sort((a, b) => b[1] - a[1] || a[0].
             }
           }
         }
-      };
+      }, { signal });
 
-      // Global hotkeys: Ctrl+K, Cmd+K, or "/"
-      window.onkeydown = (e) => {
-        const isInput = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
-        if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !isInput)) {
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isPaletteOpen()) {
+          e.preventDefault();
+          closePalette();
+          return;
+        }
+        const tag = document.activeElement?.tagName;
+        const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable;
+        if ((e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !isInput)) {
           e.preventDefault();
           openPalette();
         }
-      };
+      }, { signal });
 
-      // Header search button triggers
       const headerSearchBtn = document.getElementById('header-search-btn');
-      if (headerSearchBtn) {
-        headerSearchBtn.onclick = () => openPalette();
-      }
+      headerSearchBtn?.addEventListener('click', () => openPalette(), { signal });
 
-      // Any inline search triggers
-      const openSearchButtons = document.querySelectorAll('[data-open-search]');
-      openSearchButtons.forEach((btn) => {
-        btn.onclick = () => openPalette();
+      document.querySelectorAll('[data-open-search]').forEach((btn) => {
+        btn.addEventListener('click', () => openPalette(), { signal });
       });
 
-      // Global delegation for any tag badge click across all pages
       document.addEventListener('click', (e) => {
-        const tagBadge = e.target.closest('[data-tag-badge]');
+        const tagBadge = e.target.closest?.('[data-tag-badge]');
         if (tagBadge) {
           e.preventDefault();
           const tag = tagBadge.getAttribute('data-tag-badge');
-          if (tag) {
-            openPalette(tag);
-          }
+          if (tag) openPalette(tag);
         }
-      });
+      }, { signal });
     }
 
     bindEvents();

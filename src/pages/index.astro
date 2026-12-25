@@ -11,10 +11,12 @@ import CommandPalette from '@/components/CommandPalette.astro';
 import BrandAscii from '@/components/BrandAscii.astro';
 import ThemeToggle from '@/components/ThemeToggle.astro';
 import ThemeCarouselLauncher from '@/components/theme-carousel/ThemeCarouselLauncher.astro';
+import { getCodespacesAllowedHost } from '@/lib/dev-host-guard';
 import '@/styles/global.css';
 
 const isProd = import.meta.env.PROD;
 const isDev = import.meta.env.DEV;
+const devCodespaceHost = isDev ? getCodespacesAllowedHost(process.env, 4321) || '' : '';
 
 // 1. Load blog posts
 let rawPosts = await getCollection('blog', ({ data }) => {
@@ -25,41 +27,67 @@ if (!isProd) {
   try {
     const fs = await import('node:fs');
     const path = await import('node:path');
-    for (const dataStorePath of [
+
+    const normalizeFileKey = (fp?: string | null): string =>
+      fp ? path.resolve(process.cwd(), fp).replace(/\\/g, '/').toLowerCase() : '';
+    const postMap = new Map<string, any>();
+
+    // Never surface an entry whose Markdown source is gone. This covers the brief window
+    // where the dev Content Layer store has not caught up with a deletion yet.
+    for (const p of rawPosts as any[]) {
+      if (p.filePath && !fs.existsSync(path.resolve(process.cwd(), p.filePath))) {
+        continue;
+      }
+      const key = normalizeFileKey(p.filePath) || p.id;
+      postMap.set(key, p);
+    }
+
+    const storeCandidates = [
       path.resolve(process.cwd(), '.astro', 'data-store.json'),
       path.resolve(process.cwd(), 'node_modules', '.astro', 'data-store.json'),
-    ]) {
-      if (fs.existsSync(dataStorePath)) {
-        const devalue = await import('devalue');
-        const raw = await fs.promises.readFile(dataStorePath, 'utf-8');
-        const json = JSON.parse(raw);
-        const map = devalue.unflatten(json);
-        const blogMap = map?.get('blog');
-        if (blogMap && blogMap.size > 0) {
-          const knownIds = new Set(rawPosts.map((p) => p.id));
-          for (const [id, rawEntry] of blogMap.entries()) {
-            if (!knownIds.has(id)) {
-              if (rawEntry.filePath && fs.existsSync(path.resolve(process.cwd(), rawEntry.filePath))) {
-                rawPosts.push({
-                  ...rawEntry,
-                  collection: 'blog',
-                });
-                knownIds.add(id);
-              }
-            }
+    ].filter((p) => fs.existsSync(p));
+    storeCandidates.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+    const dataStorePath = storeCandidates[0];
+    if (dataStorePath) {
+      const devalue = await import('devalue');
+      const raw = await fs.promises.readFile(dataStorePath, 'utf-8');
+      const json = JSON.parse(raw);
+      const map = devalue.unflatten(json);
+      const blogMap = map?.get('blog');
+      if (blogMap && blogMap.size > 0) {
+        for (const [id, rawEntry] of blogMap.entries()) {
+          if (rawEntry.filePath && !fs.existsSync(path.resolve(process.cwd(), rawEntry.filePath))) {
+            continue;
           }
-          if (rawPosts.length > 0) break;
+          const key = normalizeFileKey(rawEntry.filePath) || id;
+          const existing = postMap.get(key);
+          const hasFreshRender = Boolean(
+            rawEntry.rendered?.html || rawEntry.deferredRender
+          );
+          const existingHasRender = Boolean(
+            existing?.rendered?.html || existing?.deferredRender
+          );
+          if (
+            !existing ||
+            (hasFreshRender && (!existingHasRender || rawEntry.digest !== existing.digest))
+          ) {
+            postMap.set(key, {
+              ...rawEntry,
+              collection: 'blog',
+            });
+          }
         }
       }
     }
 
+    // Deduplicate by normalized filePath (not id) so githubSlug vs toSlug differences
+    // (e.g. underscores or dots in filenames) never create duplicate feed entries.
     const { readAllPosts } = await import('@/lib/posts/reader');
     const diskPosts = readAllPosts();
-    const knownSlugs = new Set(rawPosts.map((p) => p.id.replace(/\.(md|mdx)$/, '')));
     for (const dp of diskPosts) {
-      const cleanId = dp.id.replace(/\.(md|mdx)$/, '');
-      if (!knownSlugs.has(cleanId)) {
-        rawPosts.push({
+      const key = normalizeFileKey(dp.filePath) || dp.id;
+      if (!postMap.has(key)) {
+        postMap.set(key, {
           id: dp.id,
           body: dp.body,
           collection: 'blog',
@@ -79,9 +107,10 @@ if (!isProd) {
           },
           filePath: dp.filePath,
         } as any);
-        knownSlugs.add(cleanId);
       }
     }
+
+    rawPosts = Array.from(postMap.values());
   } catch {}
 }
 
@@ -147,7 +176,8 @@ const clientPosts = allPosts.map((p) => {
 
 const visibleSeriesNames = new Set(clientPosts.filter((p) => p.series).map((p) => p.series));
 const visibleSeriesCount = visibleSeriesNames.size;
-const totalArticlesCount = clientPosts.length;
+const standaloneCount = clientPosts.filter((p) => !p.series).length;
+const latestCount = clientPosts.length;
 const allTags: string[] = [...new Set(clientPosts.flatMap((p) => p.tags))].sort();
 
 const authorName = siteConfig.author || siteConfig.name || 'Author';
@@ -267,6 +297,7 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
     data-author={authorName}
     data-initial-series={String(seriesOn)}
     data-initial-standalone={String(standaloneOn)}
+    data-dev-cs-host={devCodespaceHost || undefined}
     style="background-color: var(--read-bg-base, #160307);"
   >
     <script is:inline>
@@ -284,12 +315,12 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
     <div class="col">
       <header class="top">
         <a class="brand" href={getRelativePath('/')} aria-label="Pomegranate home">
-          <BrandAscii class="h-4 sm:h-[18px] text-ink hover:text-fill transition-colors" />
+          <BrandAscii class="h-3.5 sm:h-[18px] text-ink hover:text-fill transition-colors" />
           <span class="sr-only">pomegranate_</span>
         </a>
         <div class="ctl" id="topright">
           {isDev && (
-            <div class="header-settings-cluster flex items-center pr-2 border-r border-[var(--line,var(--faint))]" id="gear-group">
+            <div class="header-settings-cluster flex items-center pr-2 sm:pr-3 border-r border-[var(--line,var(--faint))]" id="gear-group">
               <a
                 class="icon header-nav-btn"
                 id="gear"
@@ -297,7 +328,7 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
                 aria-label="Settings (localhost only)"
                 title="Settings (localhost only)"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true">
                   <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
                   <circle cx="12" cy="12" r="3" />
                 </svg>
@@ -314,8 +345,8 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"
-              width="18"
-              height="18"
+              width="15"
+              height="15"
               fill="none"
               stroke="currentColor"
               stroke-width="1.8"
@@ -340,8 +371,8 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"
-              width="18"
-              height="18"
+              width="15"
+              height="15"
               fill="none"
               stroke="currentColor"
               stroke-width="1.8"
@@ -364,16 +395,12 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
       <main id="content">
         <div class="titlerow">
           <h1>Articles</h1>
-          <div class="stats" id="stats">
-            <span class="pill"><b>{totalArticlesCount}</b> articles</span>
-            {seriesOn && <span class="pill"><b>{visibleSeriesCount}</b> series</span>}
-          </div>
         </div>
 
         <div class="bar" id="bar" role="group" aria-label="Sort and filter articles">
-          <button type="button" class="tab" aria-pressed="true">Latest</button>
-          {standaloneOn && <button type="button" class="tab" aria-pressed="false">Standalone</button>}
-          {seriesOn && <button type="button" class="tab" aria-pressed="false">Series</button>}
+          <button type="button" class="tab" aria-pressed="true"><b>{latestCount}</b> Latest</button>
+          {standaloneOn && <button type="button" class="tab" aria-pressed="false"><b>{standaloneCount}</b> Standalone</button>}
+          {seriesOn && <button type="button" class="tab" aria-pressed="false"><b>{visibleSeriesCount}</b> Series</button>}
           <span class="sep" aria-hidden="true"></span>
           <button class="filt" id="filtbtn" type="button" aria-expanded="false" aria-controls="panel">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -619,6 +646,27 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
         width: 18px;
         height: 18px;
       }
+      /* Match blog page Header.astro navbar button, icon, and spacing sizes exactly */
+      .top .ctl {
+        gap: 8px;
+      }
+      @media (min-width: 640px) {
+        .top .ctl {
+          gap: 12px;
+        }
+      }
+      .top .icon,
+      .top .ctl #theme-toggle,
+      .top .ctl .header-nav-btn {
+        width: 28px;
+        height: 28px;
+      }
+      .top .icon svg,
+      .top .ctl #theme-toggle svg,
+      .top .ctl .header-nav-btn svg {
+        width: 14px;
+        height: 14px;
+      }
       [hidden] {
         display: none !important;
       }
@@ -638,28 +686,6 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
         font-weight: 700;
         color: var(--ink);
       }
-      .stats {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-height: 26px;
-        padding: 2px 11px;
-        font-size: 12px;
-        border-radius: var(--r);
-        background: var(--chip);
-        color: var(--mute);
-        border: var(--bd);
-        white-space: nowrap;
-      }
-      .pill b {
-        color: var(--ink);
-        font-weight: 700;
-      }
 
       .bar {
         display: flex;
@@ -676,9 +702,9 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
       }
       .tab, .filt {
         flex: none;
-        min-height: 36px;
+        min-height: 26px;
         padding: 4px 14px;
-        font-size: 13px;
+        font-size: 12px;
         border-radius: var(--r);
         background: var(--chip);
         color: var(--mute);
@@ -691,11 +717,18 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
       .tab:hover, .filt:hover {
         color: var(--ink);
       }
+      .tab b {
+        color: var(--ink);
+        font-weight: 700;
+      }
       .tab[aria-pressed="true"] {
         background: var(--fill);
         color: var(--on-fill);
         border-color: var(--fill);
         font-weight: 700;
+      }
+      .tab[aria-pressed="true"] b {
+        color: var(--on-fill);
       }
       body[data-mode="tui"] .tab::before { content: ""; opacity: 0; }
       body[data-mode="tui"] .tab::after { content: ""; opacity: 0; }
@@ -911,10 +944,12 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
         }
 
         const PAGE = 8;
+        const csHost = (document.body?.dataset?.devCsHost || '').toLowerCase();
         const isLocalhost = Boolean(
           location.hostname === 'localhost' ||
           location.hostname === '127.0.0.1' ||
-          location.hostname === '[::1]'
+          location.hostname === '[::1]' ||
+          (csHost && location.host.toLowerCase() === csHost)
         );
 
         const initialServerSeries = document.body.dataset.initialSeries !== 'false';
@@ -960,32 +995,21 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
 
         function render() {
           const vis = visible();
-          const stats = $('stats');
-          if (stats) {
-            stats.textContent = '';
-            const pa = el('span', 'pill');
-            pa.innerHTML = '<b>' + vis.length + '</b> articles';
-            stats.append(pa);
-            if (st.ser) {
-              const ps = el('span', 'pill');
-              const seriesSet = new Set(vis.filter((p) => Boolean(p.series)).map((p) => p.series));
-              ps.innerHTML = '<b>' + seriesSet.size + '</b> series';
-              stats.append(ps);
-            }
-          }
-
           const bar = $('bar');
           if (bar) {
             bar.textContent = '';
-            const tabs = [['latest', 'Latest']];
-            if (st.std) tabs.push(['standalone', 'Standalone']);
-            if (st.ser) tabs.push(['series', 'Series']);
+            const standaloneCount = vis.filter((p) => !p.series).length;
+            const seriesCount = new Set(vis.filter((p) => Boolean(p.series)).map((p) => p.series)).size;
+            const tabs = [['latest', 'Latest', vis.length]];
+            if (st.std) tabs.push(['standalone', 'Standalone', standaloneCount]);
+            if (st.ser) tabs.push(['series', 'Series', seriesCount]);
             if (!tabs.some((t) => t[0] === st.sort)) st.sort = 'latest';
 
-            tabs.forEach(([k, l]) => {
-              const b = el('button', 'tab', l);
+            tabs.forEach(([k, l, count]) => {
+              const b = el('button', 'tab');
               b.type = 'button';
               b.setAttribute('aria-pressed', String(st.sort === k));
+              b.append(el('b', null, String(count)), ' ' + l);
               b.onclick = () => {
                 st.sort = k;
                 st.shown = PAGE;
@@ -1167,6 +1191,41 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
         syncThemeState();
         render();
       })();
+    </script>
+
+    <script>
+      // Dev-only live refresh: when the dashboard creates, updates, deletes, or restores a
+      // post, re-read the server-rendered feed so this open page reflects it immediately.
+      const hot = (import.meta as any).hot;
+      if (hot) {
+        let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+        const refreshFeed = () => {
+          if (refreshTimer) clearTimeout(refreshTimer);
+          refreshTimer = setTimeout(async () => {
+            try {
+              const res = await fetch(window.location.href, {
+                cache: 'no-store',
+                headers: { accept: 'text/html' },
+              });
+              if (!res.ok) throw new Error(`Feed refresh failed: ${res.status}`);
+              const html = await res.text();
+              const doc = new DOMParser().parseFromString(html, 'text/html');
+              const feedEl = doc.getElementById('feed-data');
+              if (!feedEl) throw new Error('Feed data missing');
+              const nextPosts = JSON.parse(feedEl.textContent || '[]');
+              const feed = (window as any).__feed;
+              if (feed && typeof feed.setPosts === 'function') {
+                feed.setPosts(nextPosts);
+              } else {
+                window.location.reload();
+              }
+            } catch {
+              window.location.reload();
+            }
+          }, 150);
+        };
+        hot.on('pomegranate:posts-changed', refreshFeed);
+      }
     </script>
   </body>
 </html>

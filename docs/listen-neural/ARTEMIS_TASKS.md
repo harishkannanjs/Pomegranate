@@ -24,7 +24,7 @@ Per Section 15 of the Master Prompt, all mobile browser scenarios below were eva
 
 ### Task 1: Tap-Gated Web Audio Autoplay Unlock
 - **Natural Language Prompt**:
-  `"Open Chrome, navigate to http://localhost:4321/blog/standalone/welcome-to-glyph, wait for the page to load, tap the 'Listen' button on the reader toolbar, and verify that AudioContext transitions from suspended to running without autoplay rejection exceptions in logcat."`
+  `"Open Chrome, navigate to http://localhost:4321/blog/standalone/welcome-to-pomegranate, wait for the page to load, tap the 'Listen' button on the reader toolbar, and verify that AudioContext transitions from suspended to running without autoplay rejection exceptions in logcat."`
 - **Expected Observable**:
   1. User tap gesture unlocks Web Audio `AudioContext`.
   2. Main button icon transitions from play triangle to pause rect.

@@ -69,7 +69,7 @@ describe('Theme Switching Regression Tests (14 States)', () => {
       },
     };
     const targetPost =
-      posts.find((p) => p.id.includes('welcome-to-glyph')) || posts[0] || (mockPost as any);
+      posts.find((p) => p.id.includes('welcome-to-pomegranate')) || posts[0] || (mockPost as any);
     expect(targetPost).toBeDefined();
 
     let headings: any[] = [];

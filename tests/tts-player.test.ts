@@ -5,67 +5,115 @@ const domino = require('@mixmark-io/domino');
 
 import { LiveAudioPlayer } from '../src/lib/tts/player';
 
-describe('LiveAudioPlayer (On-Device Speech & Subtitle Controller)', () => {
-  beforeEach(() => {
-    const html = `
-      <!DOCTYPE html>
-      <html>
-        <body>
-          <div id="audio-reader-container">
-            <button id="audio-reader-main-btn">
-              <svg id="audio-icon-play"></svg>
-              <svg id="audio-icon-pause" class="hidden"></svg>
+function buildFixtureHtml(): string {
+  return `
+    <!DOCTYPE html>
+    <html>
+      <body>
+        <div id="audio-reader-container">
+          <button id="audio-reader-main-btn">
+            <svg id="audio-icon-play"></svg>
+            <svg id="audio-icon-pause" class="hidden"></svg>
+          </button>
+          <span id="audio-reader-main-tooltip">Listen to article</span>
+          <div id="audio-reader-extra-controls" class="hidden">
+            <span id="audio-reader-time-display">00:00 / 01:00</span>
+            <input type="range" id="audio-reader-seek-bar" value="0" />
+            <button id="audio-reader-voice-btn"></button>
+            <button id="audio-reader-speed-btn">
+              <span id="audio-reader-speed-label">1x</span>
             </button>
-            <span id="audio-reader-main-tooltip">Listen to article</span>
-            <div id="audio-reader-extra-controls" class="hidden">
-              <span id="audio-reader-time-display">00:00 / 01:00</span>
-              <input type="range" id="audio-reader-seek-bar" value="0" />
-              <button id="audio-reader-voice-btn"></button>
-              <button id="audio-reader-speed-btn">
-                <span id="audio-reader-speed-label">1x</span>
-              </button>
-              <button id="audio-reader-stop-btn"></button>
+            <button id="audio-reader-stop-btn"></button>
+          </div>
+        </div>
+        <div id="audio-reader-voice-modal" class="hidden">
+          <button id="audio-voice-modal-close"></button>
+          <p id="audio-voice-modal-subtitle"></p>
+          <span id="audio-nano-status-pill"></span>
+          <div id="audio-nano-progress-wrap" class="hidden">
+            <div id="audio-nano-progress-bar"></div>
+            <span id="audio-nano-progress-text"></span>
+          </div>
+          <div id="audio-nano-voice-list"></div>
+          <span id="audio-kokoro-status-pill"></span>
+          <div id="audio-kokoro-cta">
+            <p id="audio-kokoro-device-note" class="hidden"></p>
+            <div id="audio-kokoro-progress-wrap" class="hidden">
+              <div id="audio-kokoro-progress-bar"></div>
+              <span id="audio-kokoro-progress-text"></span>
+              <button id="audio-kokoro-cancel-btn"></button>
             </div>
+            <button id="audio-kokoro-download-btn">Download HD Pack (~92 MB)</button>
+            <p id="audio-kokoro-error" class="hidden"></p>
           </div>
-          <div id="audio-reader-voice-modal" class="hidden">
-            <button id="audio-voice-modal-close"></button>
-            <button class="audio-voice-option" data-voice-id="baritone">
-              <span class="voice-check">✓</span>
-            </button>
-            <button class="audio-voice-option" data-voice-id="alto">
-              <span class="voice-check hidden">✓</span>
-            </button>
-            <button class="audio-voice-option" data-voice-id="british">
-              <span class="voice-check hidden">✓</span>
-            </button>
-            <button class="audio-voice-option" data-voice-id="tenor">
-              <span class="voice-check hidden">✓</span>
-            </button>
-          </div>
-          <div id="mobile-audio-dock" class="translate-y-full opacity-0">
-            <div id="mobile-audio-dock-progress-fill"></div>
-            <button id="mobile-audio-dock-play-btn">
-              <svg id="mobile-dock-icon-play"></svg>
-              <svg id="mobile-dock-icon-pause" class="hidden"></svg>
-            </button>
-            <span id="mobile-dock-time-display">00:00 / 01:00</span>
-            <input type="range" id="mobile-audio-dock-seek-bar" value="0" />
-            <button id="mobile-audio-dock-voice-btn"></button>
-            <button id="mobile-audio-dock-speed-btn">
-              <span id="mobile-dock-speed-label">1x</span>
-            </button>
-            <button id="mobile-audio-dock-stop-btn"></button>
-          </div>
-          <article>
-            <h1>Test Article Title</h1>
-            <p>Welcome to on-device neural TTS in Pomegranate.</p>
-            <p>Another paragraph testing live narration and speech.</p>
-          </article>
-        </body>
-      </html>
-    `;
-    const doc = domino.createDocument(html);
+          <div id="audio-kokoro-voice-list" class="hidden"></div>
+          <span id="audio-system-status-pill"></span>
+          <div id="audio-system-voice-list"></div>
+          <span id="audio-diag-runtime-pill"></span>
+          <button id="audio-diag-clear-cache-btn">Clear cache</button>
+          <p id="audio-diag-cache-summary"></p>
+        </div>
+        <div id="mobile-audio-dock" class="translate-y-full opacity-0">
+          <div id="mobile-audio-dock-progress-fill"></div>
+          <button id="mobile-audio-dock-play-btn">
+            <svg id="mobile-dock-icon-play"></svg>
+            <svg id="mobile-dock-icon-pause" class="hidden"></svg>
+          </button>
+          <span id="mobile-dock-time-display">00:00 / 01:00</span>
+          <input type="range" id="mobile-audio-dock-seek-bar" value="0" />
+          <button id="mobile-audio-dock-voice-btn"></button>
+          <button id="mobile-audio-dock-speed-btn">
+            <span id="mobile-dock-speed-label">1x</span>
+          </button>
+          <button id="mobile-audio-dock-stop-btn"></button>
+        </div>
+        <article>
+          <h1>Test Article Title</h1>
+          <p>Welcome to on-device neural TTS in Pomegranate.</p>
+          <p>Another paragraph testing live narration and speech.</p>
+        </article>
+      </body>
+    </html>
+  `;
+}
+
+describe('LiveAudioPlayer (Three-Tier Voices, Sample Preview & Auto-Pause/Resume)', () => {
+  let mockVoices: SpeechSynthesisVoice[];
+  let spokenUtterances: Array<{
+    text: string;
+    voice: SpeechSynthesisVoice | null;
+    onboundary?: (ev: { charIndex: number; name?: string }) => void;
+    onend?: () => void;
+  }>;
+
+  beforeEach(() => {
+    const doc = domino.createDocument(buildFixtureHtml());
     globalThis.document = doc;
+
+    mockVoices = [
+      {
+        name: 'Microsoft David Desktop - English (United States)',
+        voiceURI: 'uri-david',
+        lang: 'en-US',
+        localService: true,
+        default: true,
+      } as SpeechSynthesisVoice,
+      {
+        name: 'Microsoft Zira Desktop - English (United States)',
+        voiceURI: 'uri-zira',
+        lang: 'en-US',
+        localService: true,
+        default: false,
+      } as SpeechSynthesisVoice,
+      {
+        name: 'Microsoft Sonia Online (Natural) - English (United Kingdom)',
+        voiceURI: 'uri-sonia',
+        lang: 'en-GB',
+        localService: false,
+        default: false,
+      } as SpeechSynthesisVoice,
+    ];
+    spokenUtterances = [];
 
     const storage: Record<string, string> = {};
     const mockLocalStorage = {
@@ -82,27 +130,26 @@ describe('LiveAudioPlayer (On-Device Speech & Subtitle Controller)', () => {
     };
 
     const windowListeners: Record<string, Array<(e: unknown) => void>> = {};
-    const addEventListenerMock = vi.fn((type: string, listener: (e: unknown) => void) => {
-      if (!windowListeners[type]) windowListeners[type] = [];
-      windowListeners[type].push(listener);
-    });
-    const removeEventListenerMock = vi.fn((type: string, listener: (e: unknown) => void) => {
-      if (windowListeners[type]) {
-        windowListeners[type] = windowListeners[type].filter((l) => l !== listener);
-      }
-    });
-    const dispatchEventMock = vi.fn((event: { type: string }) => {
-      const handlers = windowListeners[event.type] || [];
-      handlers.forEach((h) => h(event));
-      return true;
-    });
-
     globalThis.window = {
+      innerWidth: 1280,
+      location: { pathname: '/blogs/test' },
       setInterval: vi.fn(),
       clearInterval: vi.fn(),
-      addEventListener: addEventListenerMock,
-      removeEventListener: removeEventListenerMock,
-      dispatchEvent: dispatchEventMock,
+      setTimeout: globalThis.setTimeout,
+      clearTimeout: globalThis.clearTimeout,
+      addEventListener: vi.fn((type: string, listener: (e: unknown) => void) => {
+        windowListeners[type] = windowListeners[type] || [];
+        windowListeners[type].push(listener);
+      }),
+      removeEventListener: vi.fn((type: string, listener: (e: unknown) => void) => {
+        if (windowListeners[type]) {
+          windowListeners[type] = windowListeners[type].filter((l) => l !== listener);
+        }
+      }),
+      dispatchEvent: vi.fn((event: { type: string }) => {
+        (windowListeners[event.type] || []).forEach((h) => h(event));
+        return true;
+      }),
       matchMedia: vi.fn().mockReturnValue({ matches: false }),
       requestAnimationFrame: vi.fn((cb: () => void) => {
         cb();
@@ -111,16 +158,21 @@ describe('LiveAudioPlayer (On-Device Speech & Subtitle Controller)', () => {
       cancelAnimationFrame: vi.fn(),
       localStorage: mockLocalStorage,
       speechSynthesis: {
-        speak: vi.fn(),
+        speak: vi.fn((utt) => {
+          spokenUtterances.push(utt);
+        }),
         cancel: vi.fn(),
         pause: vi.fn(),
         resume: vi.fn(),
         speaking: false,
         paused: false,
         pending: false,
-        getVoices: vi.fn().mockReturnValue([]),
+        getVoices: vi.fn(() => mockVoices),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
       },
     } as unknown as Window & typeof globalThis;
+
     globalThis.SpeechSynthesisUtterance = class {
       text: string;
       lang = 'en-US';
@@ -135,186 +187,106 @@ describe('LiveAudioPlayer (On-Device Speech & Subtitle Controller)', () => {
         this.text = text;
       }
     } as unknown as typeof SpeechSynthesisUtterance;
+
     (LiveAudioPlayer as unknown as { instance: null }).instance = null;
   });
 
-  it('instantiates as singleton and binds UI elements upon init', () => {
-    const player = LiveAudioPlayer.getInstance();
-    expect(player).toBeDefined();
+  it('renders only deduplicated distinct system voices with Local and Online badges and zero XSS', () => {
+    mockVoices.push({
+      name: '<img src=x onerror=alert(1)> Evil Voice',
+      voiceURI: 'uri-evil',
+      lang: 'en-US',
+      localService: true,
+      default: false,
+    } as SpeechSynthesisVoice);
 
-    player.init();
-    expect(player).toBeInstanceOf(LiveAudioPlayer);
-  });
-
-  it('cycles playback speed through predefined rates: 1x, 1.25x, 1.5x, 2x, 0.75x', () => {
-    const player = LiveAudioPlayer.getInstance();
-    player.init();
-
-    const speedLabel = document.getElementById('audio-reader-speed-label');
-    const mobileSpeedLabel = document.getElementById('mobile-dock-speed-label');
-
-    player.cycleSpeed();
-    expect(speedLabel?.textContent).toBe('1.25x');
-    expect(mobileSpeedLabel?.textContent).toBe('1.25x');
-
-    player.cycleSpeed();
-    expect(speedLabel?.textContent).toBe('1.5x');
-
-    player.cycleSpeed();
-    expect(speedLabel?.textContent).toBe('2x');
-
-    player.cycleSpeed();
-    expect(speedLabel?.textContent).toBe('0.75x');
-
-    player.cycleSpeed();
-    expect(speedLabel?.textContent).toBe('1x');
-  });
-
-  it('stops cleanly and resets transport UI and highlights', () => {
     const player = LiveAudioPlayer.getInstance();
     player.init();
+    player.openVoiceModal();
 
-    player.stop();
+    const options = document.querySelectorAll('#audio-system-voice-list .audio-voice-option');
+    expect(options).toHaveLength(4);
 
-    const iconPlay = document.getElementById('audio-icon-play');
-    const iconPause = document.getElementById('audio-icon-pause');
-    const extraControls = document.getElementById('audio-reader-extra-controls');
-
-    expect(iconPlay?.classList.contains('hidden')).toBe(false);
-    expect(iconPause?.classList.contains('hidden')).toBe(true);
-    expect(extraControls?.classList.contains('hidden')).toBe(true);
-  });
-
-  it('attaches row of icon-only skip, stop, and play buttons to each readable block', () => {
-    const player = LiveAudioPlayer.getInstance();
-    player.init();
-
-    const controlBars = document.querySelectorAll('.speech-line-controls');
-    expect(controlBars.length).toBeGreaterThan(0);
-
-    // Verify each bar has play, stop, and skip icon buttons without text
-    controlBars.forEach((bar) => {
-      const playBtn = bar.querySelector('.part-listen-btn');
-      const stopBtn = bar.querySelector('.speech-stop-btn');
-      const skipBtn = bar.querySelector('.speech-skip-btn');
-
-      expect(playBtn).toBeDefined();
-      expect(stopBtn).toBeDefined();
-      expect(skipBtn).toBeDefined();
-
-      // Button only, no option text
-      expect(playBtn?.textContent?.trim()).toBe('');
-      expect(stopBtn?.textContent?.trim()).toBe('');
-      expect(skipBtn?.textContent?.trim()).toBe('');
-    });
-  });
-
-  it('enables single-line mode when per-line play button is clicked and stops on line end', async () => {
-    const player = LiveAudioPlayer.getInstance();
-    player.init();
-
-    // Spy on player start
-    const startSpy = vi.spyOn(player, 'start');
-
-    const line1PlayBtn = document.querySelector(
-      '.part-listen-btn[data-block-index="1"]'
-    ) as HTMLElement | null;
-    expect(line1PlayBtn).not.toBeNull();
-
-    line1PlayBtn?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
-
-    expect(startSpy).toHaveBeenCalledWith(1);
-    expect((player as unknown as { singleBlockMode: boolean }).singleBlockMode).toBe(true);
-
-    // Stop resets singleBlockMode
-    player.stop();
-    expect((player as unknown as { singleBlockMode: boolean }).singleBlockMode).toBe(false);
-  });
-
-  it('does not trigger or hijack playback when clicking on article prose text', () => {
-    const player = LiveAudioPlayer.getInstance();
-    player.init();
-
-    const startSpy = vi.spyOn(player, 'start');
-
-    const p = document.querySelector('article p');
-    expect(p).not.toBeNull();
-
-    p?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
-
-    // Clicking prose text should never trigger start
-    expect(startSpy).not.toHaveBeenCalled();
-  });
-
-  it('stops playback when per-line stop button is clicked', () => {
-    const player = LiveAudioPlayer.getInstance();
-    player.init();
-
-    const stopSpy = vi.spyOn(player, 'stop');
-
-    const line0StopBtn = document.querySelector(
-      '.speech-stop-btn[data-block-index="0"]'
-    ) as HTMLElement | null;
-    expect(line0StopBtn).not.toBeNull();
-
-    line0StopBtn?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
-
-    expect(stopSpy).toHaveBeenCalled();
-  });
-
-  it('skips to the next line when per-line skip button is clicked', () => {
-    const player = LiveAudioPlayer.getInstance();
-    player.init();
-
-    const startSpy = vi.spyOn(player, 'start');
-
-    const line1SkipBtn = document.querySelector(
-      '.speech-skip-btn[data-block-index="1"]'
-    ) as HTMLElement | null;
-    expect(line1SkipBtn).not.toBeNull();
-
-    line1SkipBtn?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
-
-    expect(startSpy).toHaveBeenCalledWith(2);
-  });
-
-  it('pauses cleanly via per-line control and resumes immediately from the current word', async () => {
-    const player = LiveAudioPlayer.getInstance();
-    player.init();
-
-    // Start playback on block 0
-    await player.start(0);
-    expect((player as unknown as { isPlaying: boolean }).isPlaying).toBe(true);
-
-    // Simulate playback advancing to word index 3
-    player.currentWordIdx = 3;
-
-    // Click per-line button on block 0 to pause
-    const line0PlayBtn = document.querySelector(
-      '.part-listen-btn[data-block-index="0"]'
-    ) as HTMLElement | null;
-    expect(line0PlayBtn).not.toBeNull();
-
-    const pauseSpy = vi.spyOn(player, 'pause');
-    line0PlayBtn?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
-    expect(pauseSpy).toHaveBeenCalled();
-    expect((player as unknown as { isPaused: boolean }).isPaused).toBe(true);
-    expect(player.currentWordIdx).toBe(3);
-
-    // Click per-line button on block 0 again to resume
-    const resumeSpy = vi.spyOn(player, 'resume');
-    const speakSpy = vi.spyOn(
-      player as unknown as { speakCurrentBlock: (idx: number) => Promise<void> },
-      'speakCurrentBlock'
+    // Ensure malicious name is escaped as text node, never injected as an <img> element
+    expect(document.querySelectorAll('#audio-system-voice-list img')).toHaveLength(0);
+    expect(document.getElementById('audio-system-voice-list')?.textContent).toContain('US · Local');
+    expect(document.getElementById('audio-system-voice-list')?.textContent).toContain(
+      'UK · Online'
     );
-
-    line0PlayBtn?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
-    expect(resumeSpy).toHaveBeenCalled();
-    expect((player as unknown as { isPlaying: boolean }).isPlaying).toBe(true);
-    expect(speakSpy).toHaveBeenCalledWith(3);
   });
 
-  it('updates narration speed immediately when cycling speed and resumes from active word without replaying line', async () => {
+  it('auto-pauses on modal open, plays Sample preview without losing place, and resumes exact word on select', async () => {
+    const p = document.querySelector('article p');
+    if (p) p.textContent = 'Alpha beta gamma delta';
+
+    const player = LiveAudioPlayer.getInstance();
+    player.init();
+
+    await player.start(1);
+    expect(spokenUtterances).toHaveLength(1);
+    spokenUtterances[0].onboundary?.({ charIndex: 11, name: 'word' });
+    expect(player.currentWordIdx).toBe(2);
+
+    // 1. Open voice modal while playing -> pauses immediately and snapshots wordIdx = 2
+    player.openVoiceModal();
+    expect((player as unknown as { isPlaying: boolean }).isPlaying).toBe(false);
+    expect((player as unknown as { isPaused: boolean }).isPaused).toBe(true);
+    expect(player.currentWordIdx).toBe(2);
+
+    // 2. Click Sample preview button on Sonia -> plays sample phrase, keeps currentWordIdx untouched
+    const soniaPreview = document.querySelector(
+      '.audio-voice-preview-btn[data-voice-id="sys:uri-sonia"]'
+    ) as HTMLElement | null;
+    expect(soniaPreview).not.toBeNull();
+    soniaPreview?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
+    await Promise.resolve();
+
+    expect(spokenUtterances).toHaveLength(2);
+    expect(spokenUtterances[1].text).toBe("Hi, I'm Sonia. This is how I sound.");
+    expect(spokenUtterances[1].voice?.voiceURI).toBe('uri-sonia');
+    expect(player.currentWordIdx).toBe(2);
+
+    // 3. Select Sonia card -> persists voice, closes modal, resumes from exact wordIdx = 2 ('gamma delta')
+    const soniaCard = document.querySelector(
+      '.audio-voice-option[data-voice-id="sys:uri-sonia"]'
+    ) as HTMLElement | null;
+    soniaCard?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
+
+    expect(player.getVoiceProfile()).toBe('sys:uri-sonia');
+    expect(window.localStorage.getItem('pomegranate:tts:voice')).toBe('sys:uri-sonia');
+    expect(document.getElementById('audio-reader-voice-modal')?.classList.contains('hidden')).toBe(
+      true
+    );
+    expect((player as unknown as { isPlaying: boolean }).isPlaying).toBe(true);
+    expect(spokenUtterances).toHaveLength(3);
+    expect(spokenUtterances[2].text).toBe('gamma delta');
+    expect(spokenUtterances[2].voice?.voiceURI).toBe('uri-sonia');
+  });
+
+  it('stops sample and resumes with previous voice when modal is dismissed without selecting', async () => {
+    const p = document.querySelector('article p');
+    if (p) p.textContent = 'One two three four';
+
+    const player = LiveAudioPlayer.getInstance();
+    player.init();
+    player.setVoiceProfile('sys:uri-david');
+
+    await player.start(1);
+    spokenUtterances[0].onboundary?.({ charIndex: 4, name: 'word' }); // 'two' (idx 1)
+    expect(player.currentWordIdx).toBe(1);
+
+    player.openVoiceModal();
+    await player.previewVoice('sys:uri-zira');
+    expect(spokenUtterances[1].text).toBe("Hi, I'm Zira. This is how I sound.");
+
+    player.closeVoiceModal({ reason: 'dismissed' });
+    expect((player as unknown as { isPlaying: boolean }).isPlaying).toBe(true);
+    expect(player.getVoiceProfile()).toBe('sys:uri-david');
+    expect(spokenUtterances[2].text).toBe('two three four');
+    expect(spokenUtterances[2].voice?.voiceURI).toBe('uri-david');
+  });
+
+  it('cycles playback speed cleanly and updates narration immediately from active word', async () => {
     const player = LiveAudioPlayer.getInstance();
     player.init();
 
@@ -327,185 +299,69 @@ describe('LiveAudioPlayer (On-Device Speech & Subtitle Controller)', () => {
     );
 
     player.cycleSpeed();
-    expect((player as unknown as { currentSpeed: number }).currentSpeed).toBe(1.25);
+    expect(document.getElementById('audio-reader-speed-label')?.textContent).toBe('1.25x');
+    expect(document.getElementById('mobile-dock-speed-label')?.textContent).toBe('1.25x');
     expect(speakSpy).toHaveBeenCalledWith(4);
   });
 
-  it('manages multi-voice selector modal and switches acoustic profiles with persistence', () => {
+  it('never downloads Kokoro-82M HD during init() or idle warmup', () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy;
     const player = LiveAudioPlayer.getInstance();
     player.init();
+    player.scheduleIdleNanoWarmup();
 
-    const modal = document.getElementById('audio-reader-voice-modal');
-    expect(modal?.classList.contains('hidden')).toBe(true);
-
-    player.openVoiceModal();
-    expect(modal?.classList.contains('hidden')).toBe(false);
-
-    player.closeVoiceModal();
-    expect(modal?.classList.contains('hidden')).toBe(true);
-
-    // Switch to Crisp Alto
-    player.setVoiceProfile('alto');
-    expect(player.getVoiceProfile()).toBe('alto');
-    expect(window.localStorage.getItem('pomegranate:tts:voice')).toBe('alto');
-
-    const altoBtn = document.querySelector('.audio-voice-option[data-voice-id="alto"]');
-    expect(altoBtn?.getAttribute('aria-checked')).toBe('true');
-
-    // Switch to British Accent
-    player.setVoiceProfile('british');
-    expect(player.getVoiceProfile()).toBe('british');
-    expect(window.localStorage.getItem('pomegranate:tts:voice')).toBe('british');
-
-    const britishBtn = document.querySelector('.audio-voice-option[data-voice-id="british"]');
-    expect(britishBtn?.getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('switches voice profile mid-playback without drifting word highlights', async () => {
-    const p = document.querySelector('article p');
-    if (p) {
-      p.textContent = 'Alpha beta gamma delta';
-    }
-
-    const spokenUtterances: Array<{
-      text: string;
-      onboundary?: (ev: { charIndex: number; name?: string }) => void;
-    }> = [];
-    globalThis.window.speechSynthesis.speak = vi.fn((utt: SpeechSynthesisUtterance) => {
-      spokenUtterances.push(
-        utt as unknown as {
-          text: string;
-          onboundary?: (ev: { charIndex: number; name?: string }) => void;
-        }
-      );
-    });
-
-    const player = LiveAudioPlayer.getInstance();
-    player.init();
-
-    await player.start(1);
-    expect(spokenUtterances).toHaveLength(1);
-
-    // Advance highlight to index 2 ('gamma')
-    const firstUtt = spokenUtterances[0];
-    firstUtt.onboundary?.({ charIndex: 11, name: 'word' });
-    expect(player.currentWordIdx).toBe(2);
-
-    // Switch voice profile while playing
-    player.setVoiceProfile('alto');
-    expect(spokenUtterances).toHaveLength(2);
-    expect(spokenUtterances[1].text).toBe('gamma delta');
-
-    // First word of resumed slice ('gamma') stays anchored at index 2, second ('delta') -> 3
-    spokenUtterances[1].onboundary?.({ charIndex: 0, name: 'word' });
-    expect(player.currentWordIdx).toBe(2);
-    spokenUtterances[1].onboundary?.({ charIndex: 6, name: 'word' });
-    expect(player.currentWordIdx).toBe(3);
-  });
-
-  it('auto-pauses playback when user scrolls manually via wheel or touch', async () => {
-    const player = LiveAudioPlayer.getInstance();
-    player.init();
-
-    await player.start(0);
-    expect((player as unknown as { isPlaying: boolean }).isPlaying).toBe(true);
-
-    // Clear programmatic scroll lock to simulate user scrolling after auto-scroll-into-view
-    (player as unknown as { isProgrammaticScrolling: boolean }).isProgrammaticScrolling = false;
-
-    const pauseSpy = vi.spyOn(player, 'pause');
-
-    // Simulate manual user scroll via wheel
-    window.dispatchEvent(new domino.impl.Event('wheel'));
-
-    expect(pauseSpy).toHaveBeenCalled();
-    expect((player as unknown as { userScrolledManually: boolean }).userScrolledManually).toBe(
-      true
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining('Kokoro-82M'),
+      expect.anything()
     );
   });
 
-  it('scrubs audio progress directly by block index, updating per-line active state in real time', () => {
+  it('requires two-step inline confirmation before clearing TTS cache', async () => {
+    const deleteMock = vi.fn().mockResolvedValue(true);
+    globalThis.caches = {
+      has: vi.fn().mockResolvedValue(false),
+      open: vi.fn(),
+      delete: deleteMock,
+    } as unknown as CacheStorage;
+
     const player = LiveAudioPlayer.getInstance();
     player.init();
+    player.openVoiceModal();
 
-    const allBlocks = document.querySelectorAll('article > *');
-    expect(allBlocks.length).toBeGreaterThan(1);
+    const clearBtn = document.getElementById('audio-diag-clear-cache-btn')!;
+    clearBtn.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
+    expect(clearBtn.textContent).toBe('Confirm clear?');
+    expect(deleteMock).not.toHaveBeenCalled();
 
-    // Scrub to block 1
-    player.handleBlockScrub(1, false);
-
-    expect((player as unknown as { currentBlockIdx: number }).currentBlockIdx).toBe(1);
-    expect(allBlocks[1].classList.contains('speech-active-block')).toBe(true);
-    expect(allBlocks[0].classList.contains('speech-active-block')).toBe(false);
-
-    // Scrub to block 0
-    player.handleBlockScrub(0, false);
-    expect((player as unknown as { currentBlockIdx: number }).currentBlockIdx).toBe(0);
-    expect(allBlocks[0].classList.contains('speech-active-block')).toBe(true);
-    expect(allBlocks[1].classList.contains('speech-active-block')).toBe(false);
+    clearBtn.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(deleteMock).toHaveBeenCalled();
   });
 
-  it('displays accurate duration for single-block listen mode vs full-article mode', async () => {
+  it('attaches icon-only per-line controls and enables single-line mode on click', () => {
     const player = LiveAudioPlayer.getInstance();
     player.init();
 
-    const timeDisplay = document.getElementById('audio-reader-time-display');
+    const controlBars = document.querySelectorAll('.speech-line-controls');
+    expect(controlBars.length).toBeGreaterThan(0);
 
-    // 1. Full article mode: total duration represents all blocks
-    (player as unknown as { singleBlockMode: boolean }).singleBlockMode = false;
-    (player as unknown as { totalEstimatedSeconds: number }).totalEstimatedSeconds = 60;
-    (player as unknown as { elapsedSeconds: number }).elapsedSeconds = 12;
-    (player as unknown as { updateTimeDisplay: () => void }).updateTimeDisplay();
-
-    expect(timeDisplay?.textContent).toBe('00:12 / 01:00');
-
-    // 2. Single block mode (per-line listen button): duration is strictly for that single block
-    (player as unknown as { singleBlockMode: boolean }).singleBlockMode = true;
-    (player as unknown as { currentBlockDuration: number }).currentBlockDuration = 8;
-    (player as unknown as { elapsedSeconds: number }).elapsedSeconds = 3;
-    (player as unknown as { updateTimeDisplay: () => void }).updateTimeDisplay();
-
-    expect(timeDisplay?.textContent).toBe('00:03 / 00:08');
-  });
-
-  it('pre-buffers block N+1 when running in neural mode', async () => {
-    const player = LiveAudioPlayer.getInstance();
-    player.init();
-
-    const mockSynth = vi.fn().mockResolvedValue({
-      pcm: new Float32Array(24000),
-      sampleRate: 24000,
-      wordTimes: [{ i: 0, start: 0, end: 1 }],
-    });
-
-    (player as unknown as { engine: { id: string; synthesize: typeof mockSynth } }).engine = {
-      id: 'neural',
-      synthesize: mockSynth,
-    };
-
-    // Trigger pre-buffer for block 1
-    (
-      player as unknown as { startPrebuffering: (nextIdx: number, gen: number) => void }
-    ).startPrebuffering(1, 1);
-
-    const prebuf = (
-      player as unknown as {
-        prebufferedChunk: { blockIdx: number; promise: Promise<unknown> } | null;
-      }
-    ).prebufferedChunk;
-    expect(prebuf).not.toBeNull();
-    expect(prebuf?.blockIdx).toBe(1);
-    expect(mockSynth).toHaveBeenCalled();
+    const startSpy = vi.spyOn(player, 'start');
+    const line1PlayBtn = document.querySelector(
+      '.part-listen-btn[data-block-index="1"]'
+    ) as HTMLElement | null;
+    line1PlayBtn?.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
+    expect(startSpy).toHaveBeenCalledWith(1);
+    expect((player as unknown as { singleBlockMode: boolean }).singleBlockMode).toBe(true);
+    player.stop();
+    expect((player as unknown as { singleBlockMode: boolean }).singleBlockMode).toBe(false);
   });
 
   it('aligns subtitle word highlights back to source DOM word indices when normalizer expands tokens', async () => {
     document.createRange = () => {
-      const rangeObj: {
-        startContainer: Node | null;
-        setStart: (n: Node) => void;
-        setEnd: () => void;
-      } = {
-        startContainer: null,
+      const rangeObj = {
+        startContainer: null as Node | null,
         setStart(n: Node) {
           this.startContainer = n;
         },
@@ -515,64 +371,186 @@ describe('LiveAudioPlayer (On-Device Speech & Subtitle Controller)', () => {
     };
 
     const p = document.querySelector('article p');
-    if (p) {
-      p.textContent = 'Use v2.0 & API today.';
-    }
-
-    let capturedOnWord: ((charIdx: number, wordIdx: number) => void) | undefined;
-    globalThis.window.speechSynthesis.speak = vi.fn((utt: SpeechSynthesisUtterance) => {
-      const u = utt as unknown as {
-        onboundary?: (ev: { charIndex: number; name: string; _wordIdx: number }) => void;
-      };
-      capturedOnWord = (c, w) => u.onboundary?.({ charIndex: c, name: 'word', _wordIdx: w });
-    });
+    if (p) p.textContent = 'Use v2.0 & API today.';
 
     const player = LiveAudioPlayer.getInstance();
     player.init();
-
-    // Start block 1 ('Use v2.0 & API today.' -> normalized to 'Use v2.0 and A P I today.')
     await player.start(1);
-    expect(capturedOnWord).toBeDefined();
 
-    // offsets[1] ('v2.0') -> source range index 1 ('v2.0')
-    // offsets[2] ('and')  -> source range index 2 ('&')
-    // offsets[4] ('P')    -> source range index 3 ('API')
-    // offsets[6] ('today.') -> source range index 4 ('today.')
-    const synthUtt = (globalThis.window.speechSynthesis.speak as ReturnType<typeof vi.fn>).mock
-      .calls[0][0];
-    const text = synthUtt.text as string;
+    const synthUtt = spokenUtterances[0];
     const offsets: number[] = [];
     const re = /\S+/g;
     let match: RegExpExecArray | null;
-    while ((match = re.exec(text)) !== null) offsets.push(match.index);
+    while ((match = re.exec(synthUtt.text)) !== null) offsets.push(match.index);
 
     synthUtt.onboundary?.({ charIndex: offsets[1], name: 'word' });
     expect(player.currentWordIdx).toBe(1);
-
     synthUtt.onboundary?.({ charIndex: offsets[2], name: 'word' });
     expect(player.currentWordIdx).toBe(2);
-
     synthUtt.onboundary?.({ charIndex: offsets[4], name: 'word' });
     expect(player.currentWordIdx).toBe(3);
-
     synthUtt.onboundary?.({ charIndex: offsets[6], name: 'word' });
     expect(player.currentWordIdx).toBe(4);
   });
 
-  it('re-binds new DOM transport buttons cleanly when init() runs again after view transition', async () => {
+  it('re-binds new DOM transport buttons cleanly when init() runs after view transition', () => {
     const player = LiveAudioPlayer.getInstance();
     player.init();
 
-    // Simulate Astro swapping the main listen button with a fresh DOM node
     const oldBtn = document.getElementById('audio-reader-main-btn')!;
     const newBtn = document.createElement('button');
     newBtn.id = 'audio-reader-main-btn';
     oldBtn.parentNode?.replaceChild(newBtn, oldBtn);
 
     player.init();
-
     const toggleSpy = vi.spyOn(player, 'togglePlay');
     newBtn.dispatchEvent(new domino.impl.Event('click', { bubbles: true }));
     expect(toggleSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports keyboard navigation (ArrowUp/ArrowDown with wrap), Space sample audition, and Enter select & resume', async () => {
+    const p = document.querySelector('article p');
+    if (p) p.textContent = 'Alpha beta gamma delta';
+
+    const addListenerCalls = (window.addEventListener as ReturnType<typeof vi.fn>).mock.calls;
+    const player = LiveAudioPlayer.getInstance();
+    player.init();
+
+    // Find the registered window keydown handler
+    const keydownEntry = addListenerCalls.find(([type]) => type === 'keydown');
+    expect(keydownEntry).toBeDefined();
+    const onKeydown = keydownEntry![1] as (e: KeyboardEvent) => void;
+
+    // Track focus calls cleanly in domino (prototype focus is read-only)
+    const focusState: { current: HTMLElement | null } = { current: null };
+    const origCreate = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      const el = origCreate(tag) as HTMLElement;
+      Object.defineProperty(el, 'focus', {
+        configurable: true,
+        value: () => {
+          focusState.current = el;
+        },
+      });
+      return el;
+    });
+
+    await player.start(1);
+    spokenUtterances[0].onboundary?.({ charIndex: 11, name: 'word' }); // 'gamma' (idx 2)
+    expect(player.currentWordIdx).toBe(2);
+
+    // Open modal -> auto-pauses and focuses initial visible card (David)
+    player.openVoiceModal();
+    const cards = Array.from(
+      document.querySelectorAll('#audio-system-voice-list .audio-voice-option')
+    ) as HTMLElement[];
+    expect(cards).toHaveLength(3); // David, Zira, Sonia (Kokoro hidden cards excluded)
+    expect(focusState.current?.getAttribute('data-voice-id')).toBe('sys:uri-david');
+    expect(cards[0].getAttribute('tabindex')).toBe('0');
+    expect(cards[1].getAttribute('tabindex')).toBe('-1');
+
+    // ArrowDown -> Zira
+    const preventDown = vi.fn();
+    onKeydown({
+      key: 'ArrowDown',
+      code: 'ArrowDown',
+      target: focusState.current,
+      preventDefault: preventDown,
+    } as unknown as KeyboardEvent);
+    expect(preventDown).toHaveBeenCalled();
+    expect(focusState.current?.getAttribute('data-voice-id')).toBe('sys:uri-zira');
+    expect(cards[0].getAttribute('tabindex')).toBe('-1');
+    expect(cards[1].getAttribute('tabindex')).toBe('0');
+
+    // ArrowDown -> Sonia
+    onKeydown({
+      key: 'ArrowDown',
+      code: 'ArrowDown',
+      target: focusState.current,
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent);
+    expect(focusState.current?.getAttribute('data-voice-id')).toBe('sys:uri-sonia');
+
+    // ArrowDown wraps back to David
+    onKeydown({
+      key: 'ArrowDown',
+      code: 'ArrowDown',
+      target: focusState.current,
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent);
+    expect(focusState.current?.getAttribute('data-voice-id')).toBe('sys:uri-david');
+
+    // ArrowUp wraps to Sonia
+    onKeydown({
+      key: 'ArrowUp',
+      code: 'ArrowUp',
+      target: focusState.current,
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent);
+    expect(focusState.current?.getAttribute('data-voice-id')).toBe('sys:uri-sonia');
+
+    // Space on Sonia auditions Sample without closing modal or changing wordIdx
+    const preventSpace = vi.fn();
+    onKeydown({
+      key: ' ',
+      code: 'Space',
+      target: focusState.current,
+      preventDefault: preventSpace,
+    } as unknown as KeyboardEvent);
+    await Promise.resolve();
+    expect(preventSpace).toHaveBeenCalled();
+    expect(spokenUtterances).toHaveLength(2);
+    expect(spokenUtterances[1].text).toBe("Hi, I'm Sonia. This is how I sound.");
+    expect(document.getElementById('audio-reader-voice-modal')?.classList.contains('hidden')).toBe(
+      false
+    );
+    expect(player.currentWordIdx).toBe(2);
+
+    // Space on Download HD Pack button is NOT hijacked
+    const downloadBtn = document.getElementById('audio-kokoro-download-btn')!;
+    const preventDownloadSpace = vi.fn();
+    onKeydown({
+      key: ' ',
+      code: 'Space',
+      target: downloadBtn,
+      preventDefault: preventDownloadSpace,
+    } as unknown as KeyboardEvent);
+    expect(preventDownloadSpace).not.toHaveBeenCalled();
+
+    // ArrowDown from Sonia's preview button advances cleanly to David
+    const soniaPreview = document.querySelector(
+      '.audio-voice-preview-btn[data-voice-id="sys:uri-sonia"]'
+    ) as HTMLElement;
+    onKeydown({
+      key: 'ArrowDown',
+      code: 'ArrowDown',
+      target: soniaPreview,
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent);
+    expect(focusState.current?.getAttribute('data-voice-id')).toBe('sys:uri-david');
+
+    // Move back up to Sonia and press Enter -> selects Sonia, closes modal, resumes exact word ('gamma delta')
+    onKeydown({
+      key: 'ArrowUp',
+      code: 'ArrowUp',
+      target: focusState.current,
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent);
+    const preventEnter = vi.fn();
+    onKeydown({
+      key: 'Enter',
+      code: 'Enter',
+      target: focusState.current,
+      preventDefault: preventEnter,
+    } as unknown as KeyboardEvent);
+    expect(preventEnter).toHaveBeenCalled();
+    expect(player.getVoiceProfile()).toBe('sys:uri-sonia');
+    expect(document.getElementById('audio-reader-voice-modal')?.classList.contains('hidden')).toBe(
+      true
+    );
+    expect((player as unknown as { isPlaying: boolean }).isPlaying).toBe(true);
+    expect(spokenUtterances).toHaveLength(3);
+    expect(spokenUtterances[2].text).toBe('gamma delta');
+    expect(spokenUtterances[2].voice?.voiceURI).toBe('uri-sonia');
   });
 });

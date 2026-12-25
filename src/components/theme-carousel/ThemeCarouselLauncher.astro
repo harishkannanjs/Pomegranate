@@ -27,6 +27,80 @@
     let isPrefetching = false;
     let isOpen = false;
     let isOpening = false;
+    let prewarmTimer: number | undefined;
+    let prewarmIdleId: number | undefined;
+    let prewarmSeq = 0;
+
+    function cancelScheduledPrewarm(): void {
+      prewarmSeq++;
+      if (prewarmTimer !== undefined) {
+        clearTimeout(prewarmTimer);
+        prewarmTimer = undefined;
+      }
+      if (prewarmIdleId !== undefined && typeof (window as any).cancelIdleCallback === 'function') {
+        try {
+          (window as any).cancelIdleCallback(prewarmIdleId);
+        } catch {}
+        prewarmIdleId = undefined;
+      }
+    }
+
+    function scheduleIdleTask(fn: () => void, timeoutMs: number): void {
+      if (typeof (window as any).requestIdleCallback === 'function') {
+        prewarmIdleId = (window as any).requestIdleCallback(() => {
+          prewarmIdleId = undefined;
+          fn();
+        }, { timeout: timeoutMs });
+      } else {
+        prewarmTimer = window.setTimeout(() => {
+          prewarmTimer = undefined;
+          fn();
+        }, 250);
+      }
+    }
+
+    function scheduleLivePreviewPrewarm(): void {
+      cancelScheduledPrewarm();
+      const seq = prewarmSeq;
+      const activeVariant: 'dark' | 'light' =
+        document.documentElement.classList.contains('dark') ||
+        document.documentElement.getAttribute('data-mode') !== 'light'
+          ? 'dark'
+          : 'light';
+      const oppositeVariant: 'dark' | 'light' = activeVariant === 'dark' ? 'light' : 'dark';
+
+      // Immediately hydrate in-memory cache from local IndexedDB if already saved
+      import('./dynamicPreview')
+        .then(async ({ hydrateCachedLivePagePreviews, prewarmLivePagePreviews }) => {
+          if (seq !== prewarmSeq) return;
+          const [activeHit, oppositeHit] = await Promise.all([
+            hydrateCachedLivePagePreviews(activeVariant),
+            hydrateCachedLivePagePreviews(oppositeVariant),
+          ]);
+          if (seq !== prewarmSeq || isOpen || isOpening) return;
+          if (activeHit && oppositeHit) return;
+
+          prewarmTimer = window.setTimeout(() => {
+            prewarmTimer = undefined;
+            if (seq !== prewarmSeq || isOpen || isOpening) return;
+            prefetchModal();
+            scheduleIdleTask(async () => {
+              if (seq !== prewarmSeq || isOpen || isOpening) return;
+              if (!activeHit) {
+                await prewarmLivePagePreviews(activeVariant);
+              }
+              if (seq !== prewarmSeq || isOpen || isOpening) return;
+              if (!oppositeHit) {
+                scheduleIdleTask(() => {
+                  if (seq !== prewarmSeq || isOpen || isOpening) return;
+                  prewarmLivePagePreviews(oppositeVariant).catch(() => {});
+                }, 1500);
+              }
+            }, 600);
+          }, 50);
+        })
+        .catch(() => {});
+    }
 
     // Feature flag determination (Phase 5: true by default)
     function isCarouselEnabled(): boolean {
@@ -69,6 +143,7 @@
       const container = document.getElementById('theme-carousel-container');
       if (!container) return;
 
+      cancelScheduledPrewarm();
       isOpening = true;
       try {
         container.setAttribute('aria-hidden', 'false');
@@ -240,6 +315,7 @@
 
     // Handle view transitions / Astro navigation cleanup
     document.addEventListener('astro:before-swap', () => {
+      cancelScheduledPrewarm();
       if (isOpen) {
         closeModal();
       }
@@ -251,16 +327,25 @@
       }
     });
 
-    document.addEventListener('astro:page-load', bindTriggers);
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', bindTriggers);
-    } else {
+    const onPageReady = () => {
       bindTriggers();
+      if (document.readyState === 'complete') {
+        scheduleLivePreviewPrewarm();
+      } else {
+        window.addEventListener('load', () => scheduleLivePreviewPrewarm(), { once: true });
+      }
+    };
+
+    document.addEventListener('astro:page-load', onPageReady);
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', onPageReady);
+    } else {
+      onPageReady();
     }
 
-    // Idle prefetch if supported
+    // Note: prefetchModal is also kicked off immediately after window.load inside scheduleLivePreviewPrewarm
     if (typeof (window as any).requestIdleCallback === 'function') {
-      (window as any).requestIdleCallback(prefetchModal, { timeout: 4000 });
+      (window as any).requestIdleCallback(prefetchModal, { timeout: 2000 });
     }
   })();
 </script>

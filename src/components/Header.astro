@@ -168,7 +168,10 @@ const isSettingsActive = isDev
       }
 
       function enforceLocalhostOnly() {
-        const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+        const csHost = (document.body?.dataset?.devCsHost || '').toLowerCase();
+        const isLocal =
+          ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname) ||
+          (Boolean(csHost) && window.location.host.toLowerCase() === csHost);
         if (!isLocal) {
           const clusters = document.querySelectorAll('.header-settings-cluster');
           clusters.forEach((el) => {

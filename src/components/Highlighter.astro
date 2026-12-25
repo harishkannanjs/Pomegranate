@@ -200,31 +200,33 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     aria-hidden="true"
   ></div>
 
-  <!-- "Your Highlights" Popover Card (Matching Table of Contents Popover Overlay) -->
+  <!-- "Your Highlights" Popover Card -->
   <div
     id="highlighter-drawer"
-    class="hidden absolute bottom-full right-0 mb-3 w-80 sm:w-96 max-w-[calc(100vw-2rem)] max-h-80 sm:max-h-96 bg-surface-container-low/95 backdrop-blur-md border border-outline-variant p-3 shadow-2xl rounded-xl z-50 flex-col font-mono text-[12px]"
+    class="hidden pg-popover-panel absolute bottom-full right-0 mb-3 w-80 sm:w-96 max-w-[calc(100vw-2rem)] max-h-80 sm:max-h-96 p-3.5 z-50 flex-col text-[12px]"
     role="dialog"
     aria-labelledby="highlighter-drawer-title"
     aria-modal="true"
   >
     <!-- Popover Header -->
-    <div class="flex items-center justify-between pb-2 mb-2 border-b border-outline-variant text-[11px] uppercase tracking-wider text-outline font-semibold shrink-0">
-      <div class="flex items-center gap-1.5">
-        <span class="text-primary font-bold">&gt;</span>
-        <h2 id="highlighter-drawer-title" class="font-mono text-[11px] font-bold text-primary inline">
-          Your Highlights
+    <div class="flex items-center justify-between pb-2.5 mb-2 border-b pg-modal-divider shrink-0">
+      <div class="flex items-center gap-2">
+        <h2 id="highlighter-drawer-title" class="text-[12.5px] font-bold text-read-text-primary inline">
+          Your highlights
         </h2>
-        <span id="drawer-count-badge" class="font-mono text-[10px] text-primary font-bold">(0)</span>
+        <span id="drawer-count-badge" class="pg-pill pg-pill--accent !py-0.5 !px-1.5 !text-[10px]">0</span>
       </div>
 
       <button
         type="button"
         id="highlighter-drawer-close-btn"
-        class="text-outline hover:text-primary text-[12px] cursor-pointer"
+        class="pg-modal-close !w-7 !h-7"
         aria-label="Close highlights"
       >
-        [x]
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
       </button>
     </div>
 
@@ -406,6 +408,7 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
   import { highlighterTTS, type TTSPlayState } from '@/lib/highlighter/tts';
   import type { StoredHighlight } from '@/lib/highlighter/types';
   import { dynaura, ensureToaster } from '@/lib/toast';
+  import { showConfirmDialog } from '@/lib/confirm-dialog';
 
   let cleanupHighlighter: (() => void) | null = null;
 
@@ -1222,11 +1225,18 @@ const { postSlug, postTitle = 'Blog Post' } = Astro.props;
     // Clear all action
     clearAllBtn?.addEventListener(
       'click',
-      () => {
+      async () => {
         const highlights = loadHighlights(postSlug);
         if (highlights.length === 0) return;
 
-        if (!confirm('Are you sure you want to clear all highlights on this post? This cannot be undone.')) {
+        const confirmed = await showConfirmDialog({
+          title: 'Clear all highlights?',
+          message: `This removes all ${highlights.length} saved highlight${highlights.length === 1 ? '' : 's'} on this post. This cannot be undone.`,
+          confirmLabel: 'Clear highlights',
+          cancelLabel: 'Cancel',
+          variant: 'danger',
+        });
+        if (!confirmed) {
           return;
         }
 

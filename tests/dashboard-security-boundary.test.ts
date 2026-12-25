@@ -84,7 +84,7 @@ describe('Security Boundary: Local-Only Dashboard Isolation', () => {
       expect(basename).not.toContain('SettingsTab');
     }
 
-    // String audit: Ensure sensitive dashboard tokens and UI markers never leak into built assets
+    // String audit: Ensure sensitive dashboard tokens and UI markers never leak into built assets (18 patterns)
     const forbiddenPatterns = [
       'Pomegranate Dashboard',
       'DEV // LOCALHOST',
@@ -94,6 +94,16 @@ describe('Security Boundary: Local-Only Dashboard Isolation', () => {
       'rendered-markdown-output',
       'disconnect-github',
       'data-privacy-key="analytics"',
+      'deploy-publish-card',
+      'deploy-changes-panel',
+      'deploy-diff-modal',
+      'deploy-discard-modal',
+      'deploy-setup-checklist',
+      'deploy-more-tools-details',
+      'gh-auth-system-git-view',
+      'cs-warnings-panel',
+      'cs-resume-box',
+      'host-remove-modal',
     ];
 
     for (const file of distFiles) {

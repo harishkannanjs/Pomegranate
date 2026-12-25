@@ -788,14 +788,14 @@ describe('Phase 8: Highlighter Tests', () => {
       const container = await AstroContainer.create();
       const result = await container.renderToString(HighlighterComponent, {
         props: {
-          postSlug: 'standalone/welcome-to-glyph',
+          postSlug: 'standalone/welcome-to-pomegranate',
           postTitle: 'Welcome to Pomegranate',
         },
       });
 
       // Root container and metadata
       expect(result).toContain('id="highlighter-root"');
-      expect(result).toContain('data-post-slug="standalone/welcome-to-glyph"');
+      expect(result).toContain('data-post-slug="standalone/welcome-to-pomegranate"');
       expect(result).toContain('data-post-title="Welcome to Pomegranate"');
 
       // Toolbar toggle button

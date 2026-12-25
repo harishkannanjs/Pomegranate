@@ -83,19 +83,27 @@ const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
         <!-- Mobile floating TOC modal/overlay -->
         <div
           id="mobile-toc-modal"
-          class="hidden xl:hidden fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+          class="hidden xl:hidden pg-modal-backdrop fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Table of Contents"
         >
-          <div class="relative w-full max-w-[420px] bg-surface-container-low border border-outline-variant rounded-xl p-4 font-mono text-[12px] max-h-[70vh] flex flex-col">
-            <div class="flex items-center justify-between pb-2 mb-2 border-b border-outline-variant shrink-0">
-              <span class="text-primary font-bold">&gt; Table of Contents</span>
-              <button type="button" id="mobile-toc-close" class="text-outline hover:text-on-surface text-[11px] cursor-pointer">[Close]</button>
+          <div class="pg-modal-panel relative w-full max-w-[420px] max-h-[70vh] flex flex-col">
+            <div class="flex items-center justify-between px-4 py-3 border-b pg-modal-divider shrink-0">
+              <span class="text-[13.5px] font-bold text-read-text-primary">Table of contents</span>
+              <button type="button" id="mobile-toc-close" class="pg-modal-close !w-7 !h-7" aria-label="Close table of contents">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
             </div>
-            <nav class="flex-1 overflow-y-auto overflow-x-auto space-y-1.5 py-1 terminal-scrollbar mr-1 mb-1">
+            <nav class="flex-1 overflow-y-auto overflow-x-auto space-y-1 p-3 terminal-scrollbar">
               {tocHeadings.map((h) => (
                 <a
                   href={`#${h.slug}`}
-                  class={`mobile-toc-link block text-on-surface-variant hover:text-primary transition-colors break-words ${
-                    h.depth === 3 ? 'pl-3 text-[11px]' : 'font-medium'
+                  class={`mobile-toc-link no-underline block px-2.5 py-1.5 rounded-lg text-read-text-secondary hover:text-read-text-primary hover:bg-read-bg-surface-raised transition-colors break-words ${
+                    h.depth === 3 ? 'pl-5 text-[11.5px]' : 'text-[12.5px] font-medium'
                   }`}
                 >
                   {h.text}

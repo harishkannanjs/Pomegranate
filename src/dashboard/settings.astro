@@ -4,9 +4,9 @@ import FileUploadTab from '@/components/dashboard/FileUploadTab.astro';
 import SettingsTab from '@/components/dashboard/SettingsTab.astro';
 import TabBar from '@/components/chrome/TabBar.astro';
 import OnboardingWizard from '@/components/dashboard/OnboardingWizard.astro';
+import UpdateBanner from '@/components/dashboard/UpdateBanner.astro';
 import profileData from '../../profile.json';
 import { siteConfig } from '@/site.config';
-import StatusBar from '@/components/patterns/StatusBar.astro';
 
 const dashboardTabs = [
   { id: 'settings', label: 'Settings', active: true },
@@ -27,33 +27,34 @@ const dashboardTabs = [
 >
   <OnboardingWizard initialProfile={profileData} />
   <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 font-mono space-y-6">
-    <!-- Persistent Top Status Bar -->
-    <StatusBar
-      title="Settings"
-      badge="DEV // LOCALHOST"
-      pills={[
-        { key: 'AUTHOR', value: siteConfig.author || 'User' },
-        { key: 'ACCESS', value: 'LOCAL_ONLY', accent: true },
-        { key: 'ENGINE', value: 'ASTRO 5 STATIC' },
-        { key: 'STORAGE', value: 'LOCAL_STORAGE' },
-        { key: 'STATUS', value: 'ONLINE', accent: true },
-      ]}
-    />
-
-    <!-- Dashboard Navigation & Mode-Aware TabBar -->
+    <!-- Dashboard Header Row: Settings Identity + Mode-Aware TabBar -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-read-border">
-      <div class="flex items-center gap-2">
-        <span
-          class="w-1 h-3.5 bg-read-accent rounded-[1px] inline-block shrink-0"
-          aria-hidden="true"
-        ></span>
-        <h2 class="text-xs font-mono font-bold uppercase tracking-wider text-read-text-primary">
-          Control Navigation
-        </h2>
-        <span class="text-[11px] text-read-text-tertiary">(Settings · File Upload)</span>
+      <div class="flex items-center gap-2.5 min-w-0 select-none">
+        <span class="text-read-accent font-bold text-sm leading-none" aria-hidden="true">
+          &gt;_
+        </span>
+        <h1 class="text-sm font-bold text-read-text-primary uppercase tracking-tight truncate">
+          Settings
+        </h1>
+        <span class="text-[10px] font-bold px-1.5 py-0.5 border border-read-accent/40 bg-read-bg-base text-read-accent rounded-[2px] shrink-0">
+          DEV // LOCALHOST
+        </span>
       </div>
       <TabBar tabs={dashboardTabs} />
     </div>
+
+    <!-- Dev-only Upstream Update Notifier -->
+    <UpdateBanner />
+
+    <!-- Persistent Unsaved-Changes Indicator (Git working tree / unpushed commits) -->
+    <button
+      type="button"
+      id="pm-unsaved-git-banner"
+      class="hidden w-full text-left px-3 py-2 bg-read-bg-base border border-read-accent/50 rounded-[2px] text-[11px] font-mono text-read-text-primary flex items-center justify-between gap-2 cursor-pointer hover:border-read-accent transition-colors"
+    >
+      <span id="pm-unsaved-git-text" class="font-semibold"></span>
+      <span class="text-read-accent font-bold shrink-0">Save to GitHub →</span>
+    </button>
 
     <!-- Tab 1: Settings Tab (Appearance, Features, Posts, Deploy, Privacy, Advanced) -->
     <div id="tab-content-settings">
@@ -198,10 +199,80 @@ const dashboardTabs = [
     switchActiveTab(initialTab);
   }
 
+  function initUnsavedGitGuard() {
+    const banner = document.getElementById('pm-unsaved-git-banner');
+    const textEl = document.getElementById('pm-unsaved-git-text');
+    let hasUnsavedGit = false;
+
+    const refreshGitBadge = async () => {
+      try {
+        const res = await fetch('/api/git-status');
+        if (!res.ok) return;
+        const data = await res.json();
+        const changedCount = Array.isArray(data.changedFiles) ? data.changedFiles.length : 0;
+        const unpushedCount = Number(data.unpushedCommits) || 0;
+        const total = changedCount + unpushedCount;
+        hasUnsavedGit = total > 0;
+        if (banner && textEl) {
+          if (hasUnsavedGit) {
+            const label =
+              changedCount > 0 && unpushedCount > 0
+                ? `${changedCount} unsaved ${changedCount === 1 ? 'change' : 'changes'} · ${unpushedCount} unpushed ${unpushedCount === 1 ? 'commit' : 'commits'} — Save to GitHub`
+                : changedCount > 0
+                  ? `${changedCount} unsaved ${changedCount === 1 ? 'change' : 'changes'} — Save to GitHub`
+                  : `${unpushedCount} unpushed ${unpushedCount === 1 ? 'commit' : 'commits'} — Save to GitHub`;
+            textEl.textContent = label;
+            banner.classList.remove('hidden');
+          } else {
+            banner.classList.add('hidden');
+          }
+        }
+      } catch {}
+    };
+
+    banner?.addEventListener('click', () => {
+      if (typeof (window as any).switchDashboardTab === 'function') {
+        (window as any).switchDashboardTab('settings');
+      }
+      document.getElementById('settings-cat-tab-deploy')?.click();
+      setTimeout(() => {
+        (
+          document.getElementById('deploy-publish-card') ||
+          document.getElementById('cs-publish-root')
+        )?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    });
+
+    if (!(window as any).__pmBeforeUnloadBound) {
+      (window as any).__pmBeforeUnloadBound = true;
+      window.addEventListener('beforeunload', (e) => {
+        if ((window as any).__pmHasUnsavedGit) {
+          e.preventDefault();
+          e.returnValue = '';
+        }
+      });
+    }
+
+    const syncAndTrack = async () => {
+      await refreshGitBadge();
+      (window as any).__pmHasUnsavedGit = hasUnsavedGit;
+    };
+
+    syncAndTrack();
+    window.addEventListener('pomegranate:git-status-changed', syncAndTrack);
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initDashboardNavigation);
+    document.addEventListener('DOMContentLoaded', () => {
+      initDashboardNavigation();
+      initUnsavedGitGuard();
+    });
   } else {
     initDashboardNavigation();
+    initUnsavedGitGuard();
   }
-  document.addEventListener('astro:page-load', initDashboardNavigation);
+  document.addEventListener('astro:page-load', () => {
+    initDashboardNavigation();
+    initUnsavedGitGuard();
+  });
 </script>

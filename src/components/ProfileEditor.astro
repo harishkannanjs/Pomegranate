@@ -615,7 +615,12 @@ const currentProfile = {
 <script is:inline define:vars={{ currentProfile, baseUrl: getRelativePath('/') }}>
   (function () {
     let profile = { ...currentProfile };
-    const isDev = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const csHost = (document.body?.dataset?.devCsHost || '').toLowerCase();
+    const isDev =
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname === '[::1]' ||
+      (Boolean(csHost) && window.location.host.toLowerCase() === csHost);
 
     function resolveAssetUrl(url) {
       if (!url) return '';

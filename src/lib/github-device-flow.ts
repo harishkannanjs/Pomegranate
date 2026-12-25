@@ -24,6 +24,7 @@ export interface AuthStatus {
   avatarUrl?: string;
   scope?: string;
   expired?: boolean;
+  clientIdConfigured?: boolean;
 }
 
 export interface DevicePollResult {
@@ -76,7 +77,16 @@ function getAuthFilePath(): string {
  * Returns configured client_id from process.env or fallback default.
  */
 export function getClientId(): string {
-  return process.env.GITHUB_CLIENT_ID || DEFAULT_CLIENT_ID;
+  return (process.env.GITHUB_CLIENT_ID || DEFAULT_CLIENT_ID).trim();
+}
+
+/**
+ * Returns true only when a real GitHub OAuth Client ID is configured
+ * (i.e. GITHUB_CLIENT_ID is set and not the placeholder default).
+ */
+export function isClientIdConfigured(env: Record<string, string | undefined> = process.env): boolean {
+  const envId = (env.GITHUB_CLIENT_ID || '').trim();
+  return Boolean(envId && envId !== DEFAULT_CLIENT_ID);
 }
 
 /**
@@ -167,7 +177,14 @@ export function clearAuthToken(): void {
  * Initiates GitHub Device Flow by requesting a user_code and device_code.
  */
 export async function initiateDeviceFlow(clientId?: string): Promise<DeviceCodeResponse> {
-  const resolvedClientId = clientId || getClientId();
+  const resolvedClientId = (clientId || getClientId()).trim();
+  if (!clientId && !isClientIdConfigured()) {
+    const err = new Error(
+      'GitHub sign-in is not configured on this machine. Local push uses your computer\'s Git login.'
+    ) as Error & { code?: string };
+    err.code = 'CLIENT_ID_NOT_CONFIGURED';
+    throw err;
+  }
   const res = await fetch(GITHUB_DEVICE_CODE_URL, {
     method: 'POST',
     headers: {
@@ -292,9 +309,10 @@ export async function pollDeviceToken(deviceCode: string, clientId?: string): Pr
  * Returns safe authentication status (never exposes raw token to frontend).
  */
 export async function getAuthStatus(verifyWithApi = false): Promise<AuthStatus> {
+  const clientIdConfigured = isClientIdConfigured();
   const auth = readStoredAuth();
   if (!auth) {
-    return { connected: false };
+    return { connected: false, clientIdConfigured };
   }
 
   if (verifyWithApi) {
@@ -310,7 +328,7 @@ export async function getAuthStatus(verifyWithApi = false): Promise<AuthStatus> 
       if (res.status === 401) {
         // Token expired or revoked on GitHub
         clearAuthToken();
-        return { connected: false, expired: true };
+        return { connected: false, expired: true, clientIdConfigured };
       }
       if (res.ok) {
         const user = (await res.json()) as any;
@@ -319,6 +337,7 @@ export async function getAuthStatus(verifyWithApi = false): Promise<AuthStatus> 
           username: user.login || auth.username,
           avatarUrl: user.avatar_url || auth.avatarUrl,
           scope: auth.scope,
+          clientIdConfigured,
         };
       }
     } catch {}
@@ -329,6 +348,7 @@ export async function getAuthStatus(verifyWithApi = false): Promise<AuthStatus> 
     username: auth.username,
     avatarUrl: auth.avatarUrl,
     scope: auth.scope,
+    clientIdConfigured,
   };
 }
 

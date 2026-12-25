@@ -1,0 +1,27 @@
+{
+  "name": "Pomegranate",
+  // Pinned to Node.js 24 (Bookworm) matching tested local Node v24.19.0.
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24-bookworm",
+  "remoteEnv": {
+    "PATH": "${containerEnv:PATH}:${containerEnv:HOME}/.bun/bin"
+  },
+  "forwardPorts": [4321],
+  "portsAttributes": {
+    "4321": {
+      "label": "Pomegranate admin",
+      "onAutoForward": "openBrowser"
+      // SECURITY: Never set "visibility": "public" here. Keep port 4321 Private (default)
+      // because the dev dashboard and /api/* endpoints can modify repository files.
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start-dev.sh",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "editor.formatOnSave": false,
+        "files.eol": "\n"
+      }
+    }
+  }
+}

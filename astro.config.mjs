@@ -3,8 +3,7 @@ import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
-import remarkMath from 'remark-math';
-import rehypeKatex from 'rehype-katex';
+import { markdownConfig } from './src/lib/markdown-config.ts';
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,9 +14,42 @@ import yaml from 'js-yaml';
 
 import { moveToTrash, purgeExpiredTrash, listTrash, deletePermanently, emptyAllTrash, readTrashContent } from './src/lib/trash.ts';
 import { applyTagsToMarkdown } from './src/lib/batch.ts';
+import { checkDevApiRequest, getCodespacesAllowedHost } from './src/lib/dev-host-guard.ts';
+import {
+  UPSTREAM_REPO,
+  FALLBACK_RESUME_URL,
+  buildGitHubRepoUrls,
+  ensureForkAndAlign,
+  getCurrentBranch,
+  getGitRemotes,
+  isForkRemote,
+  isMergeInProgress,
+  parseGitHubRemote,
+  pushChangesInCodespaces,
+  readPomegranateState,
+  sanitizeGitOutput,
+  sharedGitMutex,
+  writePomegranateState,
+} from './src/lib/codespaces-git.ts';
+import {
+  applyUpstreamUpdate,
+  checkForUpdates,
+  readLocalVersion,
+} from './src/lib/update-check.ts';
+import {
+  checkLiveDeployStatus,
+  checkSiteReachable,
+  discardUncommittedFile,
+  getGitDiffForFile,
+  getRevertEligibility,
+  getUnifiedDeployStatus,
+  resolveCanonicalGitHubRepo,
+  resolveRootHostSiteUrl,
+} from './src/lib/deploy-status.ts';
 import {
   patchAstroDataStore,
   patchAstroImmutableDataStore,
+  patchAstroRouteCacheHook,
   patchViteModuleRunnerTimeout,
   patchViteServerTransport,
   patchViteWatcherEbusy,
@@ -35,6 +67,7 @@ import {
 // Ensure Astro 5 data-store has Windows EPERM resilience and Vite has robust transport timeout
 patchAstroDataStore();
 patchAstroImmutableDataStore();
+patchAstroRouteCacheHook();
 patchViteModuleRunnerTimeout();
 patchViteServerTransport();
 patchViteWatcherEbusy();
@@ -141,6 +174,13 @@ if (productionBase === undefined && !isRootHost) {
 }
 if (isRootHost) {
   productionBase = undefined;
+  let profileSiteUrl = '';
+  try {
+    const pRaw = fs.readFileSync(path.resolve(process.cwd(), 'profile.json'), 'utf-8');
+    const pData = JSON.parse(pRaw);
+    profileSiteUrl = typeof pData.siteUrl === 'string' ? pData.siteUrl : '';
+  } catch {}
+  site = resolveRootHostSiteUrl(process.env, profileSiteUrl);
 }
 
 const isDev =
@@ -232,35 +272,11 @@ function profileDevMiddleware() {
         next();
       });
 
-      const invalidateBlogRoutes = async () => {
+      const invalidateBlogRoutes = async (eventData) => {
         try {
-          const routesToInvalidate = [
-            path.resolve(process.cwd(), 'src', 'pages', 'blog', '[...slug].astro'),
-            path.resolve(process.cwd(), 'src', 'pages', 'index.astro'),
-            path.resolve(process.cwd(), 'src', 'pages', 'about.astro'),
-            path.resolve(process.cwd(), 'src', 'dashboard', 'settings.astro'),
-            path.resolve(process.cwd(), 'src', 'site.config.ts'),
-            path.resolve(process.cwd(), 'profile.json'),
-          ];
-
-          if (server.moduleGraph) {
-            for (const rPath of routesToInvalidate) {
-              const mod = server.moduleGraph.getModuleById(rPath);
-              if (mod) {
-                server.moduleGraph.invalidateModule(mod);
-              }
-            }
-            const dataStoreVirtualMod = server.moduleGraph.getModuleById('\0astro:data-layer-content');
-            if (dataStoreVirtualMod) {
-              server.moduleGraph.invalidateModule(dataStoreVirtualMod);
-            }
-            const contentVirtualMod = server.moduleGraph.getModuleById('\0astro:content');
-            if (contentVirtualMod) {
-              server.moduleGraph.invalidateModule(contentVirtualMod);
-            }
-          }
-
-          // In dev mode, trigger Content Layer sync so Astro loads and compiles new blog entries
+          // 1. In dev mode, trigger Content Layer sync FIRST so .astro/data-store.json,
+          //    content-modules.mjs, and content-assets.mjs are completely flushed with
+          //    rendered HTML before any module or cache invalidation runs.
           try {
             const { pathToFileURL } = await import('node:url');
             const clPath = path.resolve(process.cwd(), 'node_modules/astro/dist/content/content-layer.js');
@@ -273,27 +289,64 @@ function profileDevMiddleware() {
             }
           } catch {}
 
-          // In dev mode, dynamic content loading in src/pages/index.astro and blog routes
-          // refreshes automatically via custom event and module invalidation without touching files
+          // 2. Clear Astro's dev routeCache so getStaticPaths() re-runs against the synced store
+          if (typeof globalThis.__pomegranateClearRouteCache === 'function') {
+            globalThis.__pomegranateClearRouteCache();
+          }
+
+          // 3. Invalidate Vite module graph using normalized POSIX forward-slash paths
+          if (server.moduleGraph) {
+            const routesToInvalidate = [
+              path.resolve(process.cwd(), 'src', 'pages', 'blog', '[...slug].astro'),
+              path.resolve(process.cwd(), 'src', 'pages', 'index.astro'),
+              path.resolve(process.cwd(), 'src', 'pages', 'about.astro'),
+              path.resolve(process.cwd(), 'src', 'dashboard', 'settings.astro'),
+              path.resolve(process.cwd(), 'src', 'site.config.ts'),
+              path.resolve(process.cwd(), 'profile.json'),
+              path.resolve(process.cwd(), 'node_modules', 'astro', 'dist', 'content', 'data-store.js'),
+            ];
+
+            for (const rPath of routesToInvalidate) {
+              const posixPath = rPath.replace(/\\/g, '/');
+              const mods = server.moduleGraph.getModulesByFile?.(posixPath);
+              if (mods) {
+                for (const mod of mods) {
+                  server.moduleGraph.invalidateModule(mod);
+                }
+              }
+              const modById = server.moduleGraph.getModuleById(posixPath);
+              if (modById) {
+                server.moduleGraph.invalidateModule(modById);
+              }
+            }
+
+            const virtualIds = [
+              '\0astro:data-layer-content',
+              '\0astro:content',
+              '\0astro:content-module-imports',
+              '\0astro:asset-imports',
+            ];
+            for (const vId of virtualIds) {
+              const vMod = server.moduleGraph.getModuleById(vId);
+              if (vMod) {
+                server.moduleGraph.invalidateModule(vMod);
+              }
+            }
+          }
+
+          // 4. Notify connected dev clients ONLY AFTER sync + routeCache + module invalidation finish
           if (server.ws) {
             server.ws.send({
               type: 'custom',
               event: 'pomegranate:posts-changed',
-              data: { timestamp: Date.now() },
+              data: eventData || { timestamp: Date.now() },
             });
           }
         } catch {}
       };
 
       onPostsChange((event) => {
-        if (server.ws) {
-          server.ws.send({
-            type: 'custom',
-            event: 'pomegranate:posts-changed',
-            data: event,
-          });
-        }
-        invalidateBlogRoutes().catch(() => {});
+        invalidateBlogRoutes(event).catch(() => {});
       });
 
       const registerApi = (endpoint, handler) => {
@@ -302,6 +355,40 @@ function profileDevMiddleware() {
           server.middlewares.use(`${productionBase}${endpoint}`, handler);
         }
       };
+
+      // Shared Host & Origin guard for ALL dev-only /api/* endpoints
+      server.middlewares.use((req, res, next) => {
+        const url = req.url || '';
+        const pathname = url.split('?')[0];
+        const isApiPath =
+          pathname === '/api' ||
+          pathname.startsWith('/api/') ||
+          (productionBase &&
+            (pathname === `${productionBase}/api` ||
+              pathname.startsWith(`${productionBase}/api/`)));
+        if (isApiPath) {
+          const guard = checkDevApiRequest(
+            {
+              method: req.method,
+              host: req.headers['host'],
+              origin: req.headers['origin'],
+            },
+            process.env,
+            4321
+          );
+          if (!guard.allowed) {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                error: guard.reason,
+                code: guard.code,
+              })
+            );
+            return;
+          }
+        }
+        next();
+      });
 
       const ALLOWED_PROFILE_KEYS = {
         author: true,
@@ -328,6 +415,7 @@ function profileDevMiddleware() {
         features: true,
         privacy: true,
         deployTargets: true,
+        deployHidden: true,
         home: true,
         onboardingCompleted: true,
       };
@@ -359,32 +447,25 @@ function profileDevMiddleware() {
           return;
         }
 
-        // Loopback / Origin security check
-        const origin = req.headers['origin'];
-        if (origin) {
-          try {
-            const parsedOrigin = new URL(origin);
-            const hostname = parsedOrigin.hostname;
-            if (hostname !== 'localhost' && hostname !== '127.0.0.1' && hostname !== '[::1]') {
-              res.writeHead(403, { 'Content-Type': 'application/json' });
-              res.end(
-                JSON.stringify({
-                  error: 'Forbidden: invalid origin',
-                  code: 'FORBIDDEN_ORIGIN',
-                })
-              );
-              return;
-            }
-          } catch {
-            res.writeHead(403, { 'Content-Type': 'application/json' });
-            res.end(
-              JSON.stringify({
-                error: 'Forbidden: malformed origin',
-                code: 'FORBIDDEN_ORIGIN',
-              })
-            );
-            return;
-          }
+        // Loopback / Codespaces exact-host & Origin security check
+        const guard = checkDevApiRequest(
+          {
+            method: req.method,
+            host: req.headers['host'],
+            origin: req.headers['origin'],
+          },
+          process.env,
+          4321
+        );
+        if (!guard.allowed) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              error: guard.reason,
+              code: guard.code,
+            })
+          );
+          return;
         }
 
         let body = '';
@@ -548,6 +629,33 @@ function profileDevMiddleware() {
               merged.deployTargets = { ...existing.deployTargets, ...data.deployTargets };
             } else if (data.deployTargets) {
               merged.deployTargets = data.deployTargets;
+            }
+            if (data.deployHidden !== undefined) {
+              if (!data.deployHidden || typeof data.deployHidden !== 'object' || Array.isArray(data.deployHidden)) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ success: false, error: 'deployHidden must be an object of booleans.' }));
+                return;
+              }
+              const nextHidden = {
+                ...(existing.deployHidden && typeof existing.deployHidden === 'object' ? existing.deployHidden : {}),
+              };
+              for (const [k, v] of Object.entries(data.deployHidden)) {
+                if (k !== 'github') {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, error: `Unknown hosting target in deployHidden: ${k}` }));
+                  return;
+                }
+                if (v === null || v === false) {
+                  delete nextHidden[k];
+                } else if (v === true) {
+                  nextHidden[k] = true;
+                } else {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, error: `deployHidden.${k} must be a boolean.` }));
+                  return;
+                }
+              }
+              merged.deployHidden = nextHidden;
             }
 
             // Atomic file write with retry and copy fallback on Windows
@@ -1080,7 +1188,7 @@ draft: true
 
 # Welcome to Pomegranate
 
-Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade publishing platform designed for engineers, researchers, and systems developers.
+Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-grade publishing platform designed for engineers, researchers, and systems developers.
 
 ## Features at a Glance
 
@@ -1697,23 +1805,95 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
                 return;
               }
               const cwd = process.cwd();
-              const { stdout: statusOut } = await exec('git status --porcelain', { cwd });
-              if (statusOut.trim().length > 0) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ success: false, error: 'Working tree has uncommitted changes. Please commit or stash before reverting.' }));
-                return;
-              }
-              const { stdout, stderr } = await exec('git revert HEAD --no-edit', { cwd });
-              res.writeHead(200, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ success: true, message: 'Successfully reverted last commit.', output: stdout || stderr }));
+              await sharedGitMutex(async () => {
+                const { stdout: statusOut } = await exec('git status --porcelain', { cwd });
+                const changedCount = statusOut.trim() ? statusOut.trim().split(/\r?\n/).filter(Boolean).length : 0;
+                const branch = await getCurrentBranch(cwd);
+                const eligibility = await getRevertEligibility(cwd, branch, changedCount);
+                if (!eligibility.allowed) {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({ success: false, code: 'REVERT_NOT_ALLOWED', error: eligibility.reason }));
+                  return;
+                }
+                const { stdout, stderr } = await exec('git revert HEAD --no-edit', { cwd });
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                  success: true,
+                  message: 'Created a revert commit for your last pushed change (push it when ready).',
+                  output: sanitizeGitOutput((stdout || stderr || '').toString().trim()),
+                }));
+              });
             } catch (err) {
               res.writeHead(500, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ success: false, error: (err.stderr || err.message || '').toString().trim() }));
+              res.end(JSON.stringify({ success: false, error: sanitizeGitOutput((err.stderr || err.message || '').toString().trim()) }));
             }
           });
         } else {
           res.writeHead(405, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
+      registerApi('/api/git-diff', async (req, res) => {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        try {
+          const urlObj = new URL(req.url, 'http://localhost');
+          const filePath = urlObj.searchParams.get('path') || '';
+          const result = await getGitDiffForFile(process.cwd(), filePath);
+          res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(result));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
+        }
+      });
+
+      registerApi('/api/git-discard', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', async () => {
+          try {
+            const payload = JSON.parse(body || '{}');
+            if (payload.confirm !== true || typeof payload.path !== 'string') {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Confirmation and file path are required.' }));
+              return;
+            }
+            const result = await sharedGitMutex(() => discardUncommittedFile(process.cwd(), payload.path));
+            res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(result));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
+          }
+        });
+      });
+
+      registerApi('/api/check-site', async (req, res) => {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        try {
+          const urlObj = new URL(req.url, 'http://localhost');
+          const target = urlObj.searchParams.get('url') || '';
+          const force = urlObj.searchParams.get('refresh') === 'true';
+          const result = await checkSiteReachable(target, { forceRefresh: force });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, ...result }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, reachable: false, reason: err.message }));
         }
       });
 
@@ -1816,8 +1996,9 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
               })
             );
           } catch (err) {
-            res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ success: false, error: err.message }));
+            const needsClientId = err && err.code === 'CLIENT_ID_NOT_CONFIGURED';
+            res.writeHead(needsClientId ? 400 : 500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, needsClientId, error: err.message }));
           }
         } else {
           res.writeHead(405, { 'Content-Type': 'application/json' });
@@ -1897,66 +2078,64 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
               let owner = payload.owner || '';
               let repo = payload.repo || '';
               if ((!owner || !repo) && remote) {
-                const clean = remote.replace(/\.git$/i, '').replace(/\/+$/, '');
-                const parts = clean.split(/[\/:]/);
-                if (parts.length >= 2) {
-                  repo = parts[parts.length - 1];
-                  owner = parts[parts.length - 2];
+                const parsed = parseGitHubRemote(remote);
+                if (parsed) {
+                  const canonical = await resolveCanonicalGitHubRepo(parsed.owner, parsed.repo, { cwd });
+                  owner = canonical.owner;
+                  repo = canonical.repo;
                 }
               }
               if (!owner || !repo) {
+                if (process.env.CODESPACES === 'true') {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(
+                    JSON.stringify({
+                      success: false,
+                      manual: true,
+                      needsConnect: true,
+                      error: 'Connect to GitHub and push your copy first.',
+                    })
+                  );
+                  return;
+                }
                 res.writeHead(400, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: false, error: 'Could not determine repository owner and name.' }));
                 return;
               }
               const deviceFlowPath = path.resolve(process.cwd(), 'src', 'lib', 'github-device-flow.ts');
-              const { setupOrCheckGitHubPages } = await server.ssrLoadModule(deviceFlowPath);
-              const result = await setupOrCheckGitHubPages(owner, repo);
-              res.writeHead(result.success ? 200 : 500, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify(result));
-            } catch (err) {
-              res.writeHead(500, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ success: false, error: err.message }));
-            }
-          });
-        } else {
-          res.writeHead(405, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Method not allowed' }));
-        }
-      });
-
-      registerApi('/api/save-deploy-target', (req, res) => {
-        if (req.method === 'POST') {
-          let body = '';
-          req.on('data', (chunk) => { body += chunk; });
-          req.on('end', async () => {
-            try {
-              const { target, url } = JSON.parse(body || '{}');
-              if (!target || !['vercel', 'netlify', 'cloudflare'].includes(target)) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ success: false, error: 'Invalid deploy target name.' }));
+              const { setupOrCheckGitHubPages, getStoredToken } = await server.ssrLoadModule(deviceFlowPath);
+              // Zero-OAuth / no-token default: always open GitHub Pages settings cleanly in the browser
+              if (process.env.CODESPACES === 'true' || !getStoredToken()) {
+                const parsedOrigin = remote ? parseGitHubRemote(remote) : null;
+                if (!parsedOrigin) {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(
+                    JSON.stringify({
+                      success: false,
+                      manual: true,
+                      error: 'Could not parse a valid github.com origin URL.',
+                    })
+                  );
+                  return;
+                }
+                const canonical = await resolveCanonicalGitHubRepo(parsedOrigin.owner, parsedOrigin.repo, { cwd });
+                const urls = buildGitHubRepoUrls(canonical.owner, canonical.repo);
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(
+                  JSON.stringify({
+                    success: true,
+                    manual: true,
+                    url: urls.pagesSettingsUrl,
+                    pagesUrl: urls.pagesUrl,
+                    owner: canonical.owner,
+                    repo: canonical.repo,
+                  })
+                );
                 return;
               }
-              const profilePath = path.resolve(process.cwd(), 'profile.json');
-              let existing = {};
-              if (fs.existsSync(profilePath)) {
-                try { existing = JSON.parse(fs.readFileSync(profilePath, 'utf-8')); } catch {}
-              }
-              if (!existing.deployTargets || typeof existing.deployTargets !== 'object') {
-                existing.deployTargets = {};
-              }
-              if (url && typeof url === 'string' && url.trim()) {
-                existing.deployTargets[target] = url.trim();
-              } else {
-                delete existing.deployTargets[target];
-              }
-              fs.writeFileSync(profilePath, JSON.stringify(existing, null, 2) + '\n', 'utf-8');
-              res.writeHead(200, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({
-                success: true,
-                message: `Saved ${target} live URL to profile.json.`,
-                deployTargets: existing.deployTargets,
-              }));
+              const result = await setupOrCheckGitHubPages(owner, repo);
+              res.writeHead(result.success ? 200 : result.needsAuth ? 401 : 500, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ ...result, pagesStatus: result.status || null }));
             } catch (err) {
               res.writeHead(500, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({ success: false, error: err.message }));
@@ -1971,54 +2150,38 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
       registerApi('/api/deploy-status', async (req, res) => {
         if (req.method === 'GET') {
           try {
+            const urlObj = new URL(req.url, 'http://localhost');
+            const forceRefresh = urlObj.searchParams.get('refresh') === 'true';
             const cwd = process.cwd();
-            let remote = '';
-            try {
-              const { stdout } = await exec('git remote get-url origin', { cwd });
-              remote = stdout.trim();
-            } catch {}
-            let siteUrl = '';
-            let deployTargets = {};
-            try {
-              const pRaw = fs.readFileSync(path.resolve(cwd, 'profile.json'), 'utf-8');
-              const pData = JSON.parse(pRaw);
-              siteUrl = pData.siteUrl || '';
-              deployTargets = pData.deployTargets || {};
-            } catch {}
-            let repoName = productionBase ? productionBase.replace(/^\//, '') : 'Pomegranate';
-            let owner = 'username';
-            if (remote) {
-              const clean = remote.replace(/\.git$/i, '').replace(/\/+$/, '');
-              const parts = clean.split(/[\/:]/);
-              if (parts.length >= 2) {
-                repoName = parts[parts.length - 1];
-                owner = parts[parts.length - 2];
-              }
-            }
-            const pagesUrl = siteUrl || `https://${owner}.github.io/${repoName}/`;
-            const workflowUrl = `https://github.com/${owner}/${repoName}/actions/workflows/deploy.yml`;
+            const codespaceHost = getCodespacesAllowedHost(process.env, 4321);
+            const status = await getUnifiedDeployStatus({ cwd, env: process.env, codespaceHost });
 
-            let authStatus = { connected: false };
+            let authStatus = { connected: false, clientIdConfigured: false };
+            let token = null;
             try {
-              const deviceFlowPath = path.resolve(process.cwd(), 'src', 'lib', 'github-device-flow.ts');
-              const { getAuthStatus } = await server.ssrLoadModule(deviceFlowPath);
+              const deviceFlowPath = path.resolve(cwd, 'src', 'lib', 'github-device-flow.ts');
+              const { getAuthStatus, getStoredToken } = await server.ssrLoadModule(deviceFlowPath);
               authStatus = await getAuthStatus(false);
+              token = getStoredToken();
             } catch {}
+
+            const liveDeploy = await checkLiveDeployStatus({
+              owner: status.owner,
+              repo: status.repo,
+              token,
+              forceRefresh,
+            });
 
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
-              success: true,
-              remote,
-              pagesUrl,
-              workflowUrl,
-              owner,
-              repoName,
-              deployTargets,
+              ...status,
               authStatus,
+              liveDeploy,
+              pagesStatus: liveDeploy.pagesStatus || null,
             }));
           } catch (err) {
             res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: err.message }));
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
           }
         } else {
           res.writeHead(405, { 'Content-Type': 'application/json' });
@@ -2029,71 +2192,241 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
       registerApi('/api/git-status', async (req, res) => {
         if (req.method === 'GET') {
           try {
-            const cwd = process.cwd();
-            let branch = 'master';
-            try {
-              const { stdout } = await exec('git branch --show-current', { cwd });
-              branch = stdout.trim() || 'master';
-            } catch {}
-
-            let remote = '';
-            try {
-              const { stdout } = await exec('git remote get-url origin', { cwd });
-              remote = stdout.trim();
-            } catch {}
-
-            let changedFiles = [];
-            try {
-              const { stdout } = await exec('git status --porcelain', { cwd });
-              const raw = stdout.trim();
-              if (raw) {
-                changedFiles = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-              }
-            } catch {}
-
-            let unpushedCommits = 0;
-            try {
-              const { stdout } = await exec(`git log origin/${branch}..HEAD --oneline`, { cwd });
-              const raw = stdout.trim();
-              if (raw) {
-                unpushedCommits = raw.split(/\r?\n/).length;
-              }
-            } catch {}
-
-            let lastCommit = '';
-            try {
-              const { stdout } = await exec('git log -1 --oneline', { cwd });
-              lastCommit = stdout.trim();
-            } catch {}
-
-            let branches = [branch, 'master', 'main'];
-            try {
-              const { stdout } = await exec('git branch --format="%(refname:short)"', { cwd });
-              const list = stdout.split(/\r?\n/).map((b) => b.trim()).filter(Boolean);
-              if (list.length > 0) {
-                branches = Array.from(new Set([branch, ...list, 'master', 'main']));
-              }
-            } catch {}
-
+            const codespaceHost = getCodespacesAllowedHost(process.env, 4321);
+            const status = await getUnifiedDeployStatus({
+              cwd: process.cwd(),
+              env: process.env,
+              codespaceHost,
+            });
             res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({
-              success: true,
-              branch,
-              branches,
-              remote,
-              changedFiles,
-              unpushedCommits,
-              lastCommit,
-              isClean: changedFiles.length === 0 && unpushedCommits === 0,
-            }));
+            res.end(JSON.stringify(status));
           } catch (err) {
             res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ success: false, error: err.message }));
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
           }
         } else {
           res.writeHead(405, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Method not allowed' }));
         }
+      });
+
+      registerApi('/api/codespaces-status', async (req, res) => {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        try {
+          const codespaceHost = getCodespacesAllowedHost(process.env, 4321);
+          const status = await getUnifiedDeployStatus({
+            cwd: process.cwd(),
+            env: process.env,
+            codespaceHost,
+          });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(status));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
+        }
+      });
+
+      registerApi('/api/acknowledge-public', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        if (process.env.CODESPACES !== 'true') {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: false,
+              code: 'NOT_CODESPACES',
+              error: 'Available only inside GitHub Codespaces.',
+            })
+          );
+          return;
+        }
+        try {
+          const next = writePomegranateState(process.cwd(), {
+            publicAcked: true,
+            publicAckedAt: new Date().toISOString(),
+          });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, state: next }));
+        } catch (err) {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        }
+      });
+
+      registerApi('/api/ensure-fork', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        if (process.env.CODESPACES !== 'true') {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: false,
+              connected: false,
+              code: 'NOT_CODESPACES',
+              error: 'Available only inside GitHub Codespaces.',
+            })
+          );
+          return;
+        }
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+        });
+        req.on('end', async () => {
+          try {
+            let payload = {};
+            try {
+              payload = JSON.parse(body || '{}');
+            } catch {}
+            const cwd = process.cwd();
+            if (payload.acknowledgePublic === true) {
+              writePomegranateState(cwd, {
+                publicAcked: true,
+                publicAckedAt: new Date().toISOString(),
+              });
+            }
+            const alignAction =
+              payload.alignAction === 'merge' ||
+              payload.alignAction === 'theirs' ||
+              payload.alignAction === 'ours'
+                ? payload.alignAction
+                : undefined;
+
+            const result = await sharedGitMutex(() =>
+              ensureForkAndAlign({
+                cwd,
+                alignAction,
+              })
+            );
+            const statusCode = result.success ? 200 : result.needsSync || result.conflict ? 409 : 500;
+            res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(result));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                connected: false,
+                error: sanitizeGitOutput(err.message),
+              })
+            );
+          }
+        });
+      });
+
+      registerApi('/api/update-check', async (req, res) => {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        try {
+          const result = await checkForUpdates({ cwd: process.cwd() });
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, ...result }));
+        } catch {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true, hasUpdate: false, currentVersion: readLocalVersion(process.cwd()) }));
+        }
+      });
+
+      registerApi('/api/update-action', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+        });
+        req.on('end', () => {
+          try {
+            const payload = JSON.parse(body || '{}');
+            const cwd = process.cwd();
+            if (payload.action === 'skip' && typeof payload.version === 'string' && payload.version.trim()) {
+              writePomegranateState(cwd, { skippedUpdateVersion: payload.version.trim() });
+            } else if (payload.action === 'remind') {
+              writePomegranateState(cwd, { remindLaterAt: Date.now() + 24 * 60 * 60 * 1000 });
+            } else {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Invalid update action' }));
+              return;
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: true }));
+          } catch (err) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: err.message }));
+          }
+        });
+      });
+
+      registerApi('/api/update-apply', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+        });
+        req.on('end', async () => {
+          try {
+            let payload = {};
+            try {
+              payload = JSON.parse(body || '{}');
+            } catch {}
+            const cwd = process.cwd();
+            const result = await sharedGitMutex(async () => {
+              const applied = await applyUpstreamUpdate({ cwd, skipMutex: true });
+              if (!applied.success || payload.push !== true) {
+                return applied;
+              }
+              const pushed = await pushChangesInCodespaces({
+                cwd,
+                message: 'Update Pomegranate from upstream',
+                skipMutex: true,
+              });
+              if (!pushed.success) {
+                return {
+                  ...applied,
+                  success: false,
+                  workflowPermissionError: pushed.workflowPermissionError,
+                  syncForkUrl: pushed.syncForkUrl || applied.syncForkUrl,
+                  message: pushed.message,
+                  action: pushed.action,
+                  details: pushed.details || applied.details,
+                };
+              }
+              return {
+                ...applied,
+                pushed: true,
+                lastCommit: pushed.lastCommit,
+                lastPushedAt: pushed.lastPushedAt,
+              };
+            });
+
+            const statusCode = result.success ? 200 : result.dirty || result.conflict ? 409 : 500;
+            res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(result));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
+          }
+        });
       });
 
       registerApi('/api/git-push', (req, res) => {
@@ -2108,60 +2441,121 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
               try {
                 payload = JSON.parse(body || '{}');
               } catch {}
-              const customMsg = typeof payload.message === 'string' ? payload.message.trim() : '';
-              const targetBranch = (typeof payload.branch === 'string' && /^[a-zA-Z0-9_\-\.\/]+$/.test(payload.branch.trim()))
-                ? payload.branch.trim()
-                : 'master';
-              const targetRepo = typeof payload.repoUrl === 'string' ? payload.repoUrl.trim() : '';
               const cwd = process.cwd();
 
-              // 1. If targetRepo is specified, ensure remote origin is set to it
-              if (targetRepo && (/^https?:\/\//i.test(targetRepo) || targetRepo.startsWith('git@'))) {
-                try {
-                  const { stdout: currentRemote } = await exec('git remote get-url origin', { cwd });
-                  if (currentRemote.trim() !== targetRepo) {
-                    await exec(`git remote set-url origin ${JSON.stringify(targetRepo)}`, { cwd });
-                  }
-                } catch {
+              // Codespaces path: mutex-locked, merge-safe, never force-push, needsSync retry-once
+              if (process.env.CODESPACES === 'true') {
+                const alignAction =
+                  payload.alignAction === 'merge' ||
+                  payload.alignAction === 'theirs' ||
+                  payload.alignAction === 'ours'
+                    ? payload.alignAction
+                    : undefined;
+                const result = await pushChangesInCodespaces({
+                  cwd,
+                  branch: typeof payload.branch === 'string' ? payload.branch : undefined,
+                  message: typeof payload.message === 'string' ? payload.message : undefined,
+                  alignAction,
+                  checkRemoteFirst: payload.checkRemoteFirst === true,
+                });
+                const statusCode = result.success
+                  ? 200
+                  : result.needsSync || result.conflict || result.code === 'MERGE_IN_PROGRESS'
+                    ? 409
+                    : 500;
+                res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify(result));
+                return;
+              }
+
+              // Localhost path (preserved Device Flow/system-git push, mutex-locked, no branch rename, no empty commit message)
+              await sharedGitMutex(async () => {
+                if (await isMergeInProgress(cwd)) {
+                  res.writeHead(409, { 'Content-Type': 'application/json' });
+                  res.end(
+                    JSON.stringify({
+                      success: false,
+                      code: 'MERGE_IN_PROGRESS',
+                      message: 'A merge is currently in progress. Resolve or abort it before pushing.',
+                      error: 'Merge in progress (.git/MERGE_HEAD exists)',
+                    })
+                  );
+                  return;
+                }
+
+                const customMsg = typeof payload.message === 'string' ? payload.message.trim() : '';
+                const currentBranch = await getCurrentBranch(cwd);
+                const requestedBranch =
+                  typeof payload.branch === 'string' && /^[a-zA-Z0-9_\-\.\/]+$/.test(payload.branch.trim())
+                    ? payload.branch.trim()
+                    : currentBranch;
+                const targetBranch = requestedBranch || currentBranch;
+                const targetRepo = typeof payload.repoUrl === 'string' ? payload.repoUrl.trim() : '';
+
+                // Reject pushing a non-existent local branch instead of silently renaming via git branch -M
+                if (targetBranch !== currentBranch) {
+                  let branchExists = false;
                   try {
-                    await exec(`git remote add origin ${JSON.stringify(targetRepo)}`, { cwd });
+                    await exec(`git rev-parse --verify --quiet refs/heads/${targetBranch}`, { cwd });
+                    branchExists = true;
                   } catch {}
+                  if (!branchExists) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(
+                      JSON.stringify({
+                        success: false,
+                        code: 'BRANCH_NOT_FOUND',
+                        message: `Branch "${targetBranch}" does not exist locally. Staying on "${currentBranch}".`,
+                        error: `Local branch "${targetBranch}" not found (silent branch rename disabled).`,
+                      })
+                    );
+                    return;
+                  }
                 }
-              }
 
-              // 2. Switch/rename branch to targetBranch (if needed and safe)
-              let currentBranch = '';
-              try {
-                const { stdout } = await exec('git branch --show-current', { cwd });
-                currentBranch = stdout.trim();
-              } catch {}
-
-              if (currentBranch && currentBranch !== targetBranch && (targetBranch === 'main' || targetBranch === 'master')) {
-                try {
-                  await exec(`git branch -M ${targetBranch}`, { cwd });
-                } catch (bErr) {
-                  console.warn('git branch -M warning:', bErr.message);
+                // 1. If targetRepo is specified, ensure remote origin is set to it
+                if (targetRepo && (/^https?:\/\//i.test(targetRepo) || targetRepo.startsWith('git@'))) {
+                  try {
+                    const { stdout: currentRemote } = await exec('git remote get-url origin', { cwd });
+                    if (currentRemote.trim() !== targetRepo) {
+                      await exec(`git remote set-url origin ${JSON.stringify(targetRepo)}`, { cwd });
+                    }
+                  } catch {
+                    try {
+                      await exec(`git remote add origin ${JSON.stringify(targetRepo)}`, { cwd });
+                    } catch {}
+                  }
                 }
-              }
 
-              // 3. Stage all changes
-              await exec('git add -A', { cwd, maxBuffer: 20 * 1024 * 1024 });
+                // 2. Check working tree status before staging; block empty commit messages on localhost
+                const { stdout: preStatusOut } = await exec('git status --porcelain', {
+                  cwd,
+                  maxBuffer: 20 * 1024 * 1024,
+                });
+                let commitOutput = 'Working tree was clean, no new commit needed.';
+                let hasNewCommit = false;
 
-              // 4. Commit if any changes exist
-              const { stdout: statusOut } = await exec('git status --porcelain', { cwd, maxBuffer: 20 * 1024 * 1024 });
-              let commitOutput = 'Working tree was clean, no new commit needed.';
-              let hasNewCommit = false;
-
-              if (statusOut.trim()) {
-                if (customMsg) {
-                  const { stdout } = await exec(`git commit -m ${JSON.stringify(customMsg)}`, { cwd, maxBuffer: 20 * 1024 * 1024 });
-                  commitOutput = stdout.trim();
-                } else {
-                  const { stdout } = await exec('git commit --allow-empty-message -m ""', { cwd, maxBuffer: 20 * 1024 * 1024 });
-                  commitOutput = stdout.trim();
+                if (preStatusOut.trim()) {
+                  if (!customMsg) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(
+                      JSON.stringify({
+                        success: false,
+                        code: 'EMPTY_COMMIT_MESSAGE',
+                        message: 'Please enter a short commit message describing your changes.',
+                        error: 'Empty commit message blocked on localhost.',
+                      })
+                    );
+                    return;
+                  }
+                  await exec('git add -A', { cwd, maxBuffer: 20 * 1024 * 1024 });
+                  const { stdout } = await exec(`git commit -m ${JSON.stringify(customMsg)}`, {
+                    cwd,
+                    maxBuffer: 20 * 1024 * 1024,
+                  });
+                  commitOutput = sanitizeGitOutput(stdout.trim());
+                  hasNewCommit = true;
                 }
-                hasNewCommit = true;
-              }
 
               // 5. Push to origin with selected branch & upstream tracking
               let pushStdout = '';
@@ -2233,12 +2627,20 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
                 pushStderr = pushResult.stderr;
               }
 
-              // 6. Get last commit
+              // 6. Get last commit & persist lastPushedAt
               let lastCommit = '';
               try {
                 const { stdout } = await exec('git log -1 --oneline', { cwd });
                 lastCommit = stdout.trim();
               } catch {}
+              const lastPushedAt = new Date().toISOString();
+              try {
+                writePomegranateState(cwd, { lastPushedAt });
+              } catch {}
+              const parsedPushOrigin = resolvedRemote ? parseGitHubRemote(resolvedRemote) : null;
+              const pushRepoUrl = parsedPushOrigin
+                ? buildGitHubRepoUrls(parsedPushOrigin.owner, parsedPushOrigin.repo).repoUrl
+                : undefined;
 
               res.writeHead(200, { 'Content-Type': 'application/json' });
               res.end(
@@ -2246,16 +2648,19 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
                   success: true,
                   branch: targetBranch,
                   remote: resolvedRemote,
+                  repoUrl: pushRepoUrl,
                   hasNewCommit,
                   commitOutput,
-                  pushOutput: sanitizeGitError((pushStdout + '\n' + pushStderr).trim()),
+                  pushOutput: sanitizeGitOutput((pushStdout + '\n' + pushStderr).trim()),
                   lastCommit,
-                  message: `Successfully pushed to origin/${targetBranch}!`,
+                  lastPushedAt,
+                  message: `Saved and pushed to origin/${targetBranch}!`,
                 })
               );
+              });
             } catch (err) {
               const rawErr = (err.stderr || err.stdout || err.message || '').toString().trim();
-              const errText = sanitizeGitError(rawErr);
+              const errText = sanitizeGitOutput(rawErr);
               const isAuthError =
                 /authentication failed|could not read Username|Permission to .* denied|HTTP 401|HTTP 403|terminal prompts disabled/i.test(
                   errText
@@ -2266,9 +2671,12 @@ Welcome to your first writeup in **Pomegranate** — an authentic terminal-grade
                   success: false,
                   error: errText,
                   needsAuth: isAuthError,
+                  needsSync: /fetch first|non-fast-forward/i.test(errText),
                   message: isAuthError
                     ? 'GitHub authentication required to push. Please connect GitHub in Settings via Device Flow.'
-                    : 'Git push encountered an issue. You can run the terminal command shown below.',
+                    : /fetch first|non-fast-forward/i.test(errText)
+                      ? 'Your remote branch has newer commits. Sync before pushing.'
+                      : 'Git push encountered an issue. You can run the terminal command shown below.',
                 })
               );
             }
@@ -2299,6 +2707,8 @@ function devDashboardIntegration() {
   };
 }
 
+const codespacesAllowedHost = getCodespacesAllowedHost(process.env, 4321);
+
 // https://astro.build/config
 export default defineConfig({
   site: site,
@@ -2314,22 +2724,23 @@ export default defineConfig({
   integrations: [
     devDashboardIntegration(),
     mdx({
-      syntaxHighlight: 'shiki',
-      shikiConfig: {
-        themes: {
-          light: 'catppuccin-latte',
-          dark: 'catppuccin-mocha',
-        },
-        wrap: true,
-      },
-      remarkPlugins: [remarkMath],
-      rehypePlugins: [rehypeKatex],
+      ...markdownConfig,
     }),
     sitemap(),
     react(),
   ],
   vite: {
     server: {
+      ...(codespacesAllowedHost
+        ? {
+            allowedHosts: [codespacesAllowedHost],
+            hmr: {
+              host: codespacesAllowedHost,
+              clientPort: 443,
+              protocol: 'wss',
+            },
+          }
+        : {}),
       watch: {
         ignored: [
           '**/profile.json',
@@ -2386,15 +2797,6 @@ export default defineConfig({
     plugins: [tailwindcss(), profileDevMiddleware()],
   },
   markdown: {
-    syntaxHighlight: 'shiki',
-    shikiConfig: {
-      themes: {
-        light: 'catppuccin-latte',
-        dark: 'catppuccin-mocha',
-      },
-      wrap: true,
-    },
-    remarkPlugins: [remarkMath],
-    rehypePlugins: [rehypeKatex],
+    ...markdownConfig,
   },
 });

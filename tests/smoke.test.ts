@@ -6,13 +6,13 @@ describe('PostCard Smoke Test', () => {
   it('renders a PostCard component', async () => {
     const container = await AstroContainer.create();
     const fakePost = {
-      id: 'standalone/welcome-to-glyph.md',
-      body: 'Welcome to glyph.sh',
+      id: 'standalone/welcome-to-pomegranate.md',
+      body: 'Welcome to Pomegranate',
       data: {
-        title: 'Welcome to glyph.sh',
-        description: 'A fast, minimalist technical blog.',
-        pubDate: new Date('2026-09-14'),
-        tags: ['getting-started'],
+        title: 'Welcome to Pomegranate',
+        description: 'A complete tour of Pomegranate.',
+        pubDate: new Date('2026-12-23'),
+        tags: ['getting-started', 'tour'],
         draft: false,
       },
     };
@@ -21,7 +21,7 @@ describe('PostCard Smoke Test', () => {
       props: { post: fakePost, showDivider: false },
     });
 
-    expect(result).toContain('Welcome to glyph.sh');
-    expect(result).toContain('A fast, minimalist technical blog.');
+    expect(result).toContain('Welcome to Pomegranate');
+    expect(result).toContain('A complete tour of Pomegranate.');
   });
 });
