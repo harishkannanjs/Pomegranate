@@ -101,10 +101,5 @@
       }
     }
   },
-  "deployPaused": {
-    "netlify": false,
-    "github": true
-  },
-  "deployPausedNotes": {},
   "deployHidden": {}
 }

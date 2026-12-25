@@ -1,7 +1,8 @@
 # Findings & Design: Pause Live Site Gate + Guided Hosting Removal
 
-> **Date:** 2026-12-24 · **Branch:** `feat/codespaces-launch`
-> **Scope:** Build-gate pause/resume across GitHub Pages, Netlify, Vercel, and Cloudflare Pages; Netlify copy-repo fix; guided removal/unpublish popups backed by official docs.
+> **Date:** 2026-12-24 (updated 2026-12-25) · **Branch:** `feat/codespaces-launch`
+> **Status:** The **Pause live site** gate (Section 2) was **removed on 2026-12-25** (`e74b62e`, `8176f81`). The Netlify copy-repo fix and guided removal/unpublish popups (Section 3) remain **active**.
+> **Scope:** Historical record of the removed build-gate pause/resume design; active Netlify copy-repo fix; active guided removal/unpublish popups backed by official docs.
 
 ---
 
@@ -16,7 +17,14 @@
 
 ---
 
-## Section 2 — Pause Gate Analysis (Items 2A–2H)
+## Section 2 — Pause Gate Analysis (Archived — Removed 2026-12-25)
+
+> **Archived:** The `Pause live site` toggles, confirmation modal, `scripts/deploy-gate.mjs`, `tests/deploy-gate.test.ts`, `deployPaused` / `deployPausedNotes` config keys, pause-meta detection in `/api/check-site`, and workflow gate steps were removed in commits `e74b62e` and `8176f81`.
+> **Current code behavior:**
+> - `package.json` `"build"` runs `astro check && astro build && pagefind --site dist` directly.
+> - `.github/workflows/deploy.yml` runs `astro check`, `build:astro`, and `pagefind` directly; `.github/workflows/ci.yml` has no `DEPLOY_GATE_DISABLE` env var.
+> - `/api/check-site` keeps `GET` + `_pm_check` cache-busting, manual redirect cap (3 hops) with per-hop SSRF checks, `Cache-Control: no-cache, no-store`, `Pragma: no-cache`, 15s cache TTL, and CDN cache metadata (`cacheAgeSeconds`, `cacheStatus`).
+> - Historical analysis below is retained for context only.
 
 ### 2A. Zero Behavior Change When NOT Paused
 - **Finding:** Previously `package.json` `"build"` ran `astro check && astro build && pagefind --site dist`.
