@@ -449,3 +449,166 @@ import { SETTINGS_CATEGORIES, SUGGESTED_SEARCH_TERMS } from '@/lib/settings-sear
     outline-offset: 4px;
   }
 </style>
+
+<script>
+  // Zero-dependency category tab switcher.
+  // Intentionally imports NO modules so a Vite dep-optimization mismatch or any
+  // feature error inside SettingsTab.astro can NEVER break Settings tab switching.
+  function initSettingsCategoryBarTabs() {
+    const bar = document.getElementById('settings-category-bar');
+    if (!bar) return;
+    if ((window as any).__pomegranateSettingsCatBarRoot === bar) return;
+
+    (window as any).__pomegranateSettingsCatBarAbort?.abort();
+    const ac = new AbortController();
+    const { signal } = ac;
+    (window as any).__pomegranateSettingsCatBarRoot = bar;
+    (window as any).__pomegranateSettingsCatBarAbort = ac;
+
+    document.addEventListener(
+      'astro:after-swap',
+      () => {
+        if (!document.body.contains(bar)) {
+          ac.abort();
+          if ((window as any).__pomegranateSettingsCatBarRoot === bar) {
+            (window as any).__pomegranateSettingsCatBarRoot = null;
+          }
+        }
+      },
+      { signal }
+    );
+
+    const STORAGE_KEY = 'pomegranate_settings_category';
+    const root = bar.closest('.settings-tab-container') || document;
+    const tablist = document.getElementById('settings-category-tablist');
+    const indicator = document.getElementById('settings-cat-pill-indicator') as HTMLElement | null;
+    const buttons = Array.from(
+      root.querySelectorAll('[data-settings-cat-tab]')
+    ) as HTMLButtonElement[];
+    const panels = Array.from(
+      root.querySelectorAll('[data-settings-tab-panel]')
+    ) as HTMLElement[];
+
+    if (buttons.length === 0) return;
+
+    const validIds = new Set(
+      buttons.map((b) => b.getAttribute('data-settings-cat-tab')).filter(Boolean) as string[]
+    );
+
+    function syncPill(immediate = false) {
+      if (!indicator) return;
+      const activeBtn = buttons.find((b) => b.getAttribute('data-active') === 'true');
+      if (!activeBtn || activeBtn.offsetWidth === 0) {
+        indicator.style.opacity = '0';
+        return;
+      }
+      if (immediate) indicator.setAttribute('data-ready', 'false');
+      indicator.style.width = `${activeBtn.offsetWidth}px`;
+      indicator.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
+      indicator.style.opacity = '1';
+      if (immediate) {
+        void indicator.offsetWidth;
+        requestAnimationFrame(() => indicator.setAttribute('data-ready', 'true'));
+      }
+    }
+
+    function switchCategory(catId: string, persist = true, immediatePill = false) {
+      if (!validIds.has(catId)) return;
+      if (persist) {
+        try {
+          localStorage.setItem(STORAGE_KEY, catId);
+        } catch {}
+      }
+
+      buttons.forEach((btn) => {
+        const isActive = btn.getAttribute('data-settings-cat-tab') === catId;
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        btn.setAttribute('tabindex', isActive ? '0' : '-1');
+        btn.setAttribute('data-active', isActive ? 'true' : 'false');
+        if (!(window as any).__pomegranateSettingsSearchActive) {
+          btn.removeAttribute('data-dimmed');
+          btn.removeAttribute('data-search-filter');
+          btn.querySelector('[data-tab-match-count]')?.classList.add('hidden');
+        }
+      });
+
+      panels.forEach((panel) => {
+        panel.classList.toggle('hidden', panel.getAttribute('data-settings-tab-panel') !== catId);
+      });
+
+      syncPill(immediatePill);
+      window.dispatchEvent(
+        new CustomEvent('pomegranate:settings-category-changed', { detail: { category: catId } })
+      );
+    }
+
+    (window as any).__pomegranateSwitchSettingsCategory = switchCategory;
+
+    buttons.forEach((btn, idx) => {
+      btn.addEventListener(
+        'click',
+        () => {
+          if ((window as any).__pomegranateSettingsSearchActive) return;
+          const catId = btn.getAttribute('data-settings-cat-tab');
+          if (catId) switchCategory(catId, true, false);
+        },
+        { signal }
+      );
+
+      btn.addEventListener(
+        'keydown',
+        (e) => {
+          let nextIdx = -1;
+          if (e.key === 'ArrowRight') nextIdx = (idx + 1) % buttons.length;
+          else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + buttons.length) % buttons.length;
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = buttons.length - 1;
+          if (nextIdx === -1) return;
+          e.preventDefault();
+          const nextBtn = buttons[nextIdx];
+          const nextCat = nextBtn.getAttribute('data-settings-cat-tab');
+          nextBtn.focus();
+          if (nextCat && !(window as any).__pomegranateSettingsSearchActive) {
+            switchCategory(nextCat, true, false);
+          }
+        },
+        { signal }
+      );
+    });
+
+    window.addEventListener(
+      'pomegranate:tab-switched',
+      (e: any) => {
+        if (e.detail?.tabId === 'settings') {
+          requestAnimationFrame(() => syncPill(true));
+        }
+      },
+      { signal }
+    );
+    window.addEventListener('resize', () => syncPill(true), { signal });
+    if (typeof ResizeObserver !== 'undefined' && tablist) {
+      const ro = new ResizeObserver(() => syncPill(true));
+      ro.observe(tablist);
+      signal.addEventListener('abort', () => ro.disconnect());
+    }
+
+    // Restore initial category from ?section=<id> or localStorage
+    const urlSection = new URLSearchParams(window.location.search).get('section');
+    let initial = buttons[0].getAttribute('data-settings-cat-tab') || 'profile';
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (urlSection && validIds.has(urlSection)) initial = urlSection;
+      else if (saved && validIds.has(saved)) initial = saved;
+    } catch {
+      if (urlSection && validIds.has(urlSection)) initial = urlSection;
+    }
+    switchCategory(initial, false, true);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initSettingsCategoryBarTabs);
+  } else {
+    initSettingsCategoryBarTabs();
+  }
+  document.addEventListener('astro:page-load', initSettingsCategoryBarTabs);
+</script>

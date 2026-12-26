@@ -122,7 +122,9 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     // 5. Privacy section
     expect(result).toContain('Privacy &amp; Data Storage');
     expect(result).toContain('Visitor Data Explainer');
-    expect(result).toContain('data-privacy-key="analytics"');
+    expect(result).toContain('Built-in Analytics');
+    expect(result).toContain('NOT INCLUDED');
+    expect(result).not.toContain('data-privacy-key="analytics"');
     expect(result).toContain('data-privacy-key="footerNote"');
 
     // 6. Advanced section & deduplicated single homes
@@ -152,7 +154,7 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(siteConfig.features?.highlighter).toBe(true);
 
     expect(siteConfig.privacy).toBeDefined();
-    expect(typeof siteConfig.privacy?.analytics).toBe('boolean');
+    expect((siteConfig.privacy as Record<string, unknown>)?.analytics).toBeUndefined();
     expect(siteConfig.privacy?.footerNote).toBe(true);
   });
 

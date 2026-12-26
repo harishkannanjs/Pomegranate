@@ -101,6 +101,7 @@ export interface LiveDeployStatus {
 
 export interface SiteReachabilityResult {
   reachable: boolean;
+  paused?: boolean;
   status?: number;
   checkedAt: string;
   reason?: string;
@@ -1254,6 +1255,63 @@ export async function checkLiveDeployStatus(options: {
 export const MAX_CHECK_REDIRECTS = 3;
 export const SITE_CHECK_CACHE_TTL_MS = 15 * 1000;
 
+const PAUSED_META_NAME_FIRST =
+  /<meta\s+(?:[^>]*\s)?name\s*=\s*["']pomegranate-state["']\s+(?:[^>]*\s)?content\s*=\s*["']paused["'][^>]*>/i;
+const PAUSED_META_CONTENT_FIRST =
+  /<meta\s+(?:[^>]*\s)?content\s*=\s*["']paused["']\s+(?:[^>]*\s)?name\s*=\s*["']pomegranate-state["'][^>]*>/i;
+
+function hasPausedMeta(htmlSnippet: string): boolean {
+  const withoutComments = htmlSnippet.replace(/<!--[\s\S]*?-->/g, '');
+  return (
+    PAUSED_META_NAME_FIRST.test(withoutComments) ||
+    PAUSED_META_CONTENT_FIRST.test(withoutComments)
+  );
+}
+
+async function readPausedMetaFlag(res: Response): Promise<boolean> {
+  if (!res.ok) {
+    await res.body?.cancel?.().catch(() => {});
+    return false;
+  }
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (contentType && !contentType.includes('text/html') && !contentType.includes('application/xhtml')) {
+    await res.body?.cancel?.().catch(() => {});
+    return false;
+  }
+  const MAX_BYTES = 16 * 1024;
+  let snippet = '';
+  try {
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let total = 0;
+      while (total < MAX_BYTES) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          snippet += decoder.decode(value, { stream: true });
+          if (hasPausedMeta(snippet)) {
+            await reader.cancel().catch(() => {});
+            return true;
+          }
+          if (/<\/head>/i.test(snippet)) {
+            await reader.cancel().catch(() => {});
+            return false;
+          }
+        }
+      }
+      snippet += decoder.decode();
+      await reader.cancel().catch(() => {});
+    } else if (typeof res.text === 'function') {
+      snippet = (await res.text()).slice(0, MAX_BYTES);
+    }
+  } catch {
+    return false;
+  }
+  return hasPausedMeta(snippet);
+}
+
 export async function checkSiteReachable(
   urlStr: string,
   options: { fetchFn?: typeof fetch; now?: number; forceRefresh?: boolean } = {}
@@ -1330,13 +1388,20 @@ export async function checkSiteReachable(
       res.headers.get('x-vercel-cache') ||
       undefined;
 
+    const paused = await readPausedMetaFlag(res);
+
     const data: SiteReachabilityResult = {
       reachable: res.ok,
+      paused,
       status: res.status,
       checkedAt,
       cacheAgeSeconds,
       cacheStatus: cacheStatus ? cacheStatus.slice(0, 48) : undefined,
-      reason: res.ok ? `Responded (HTTP ${res.status})` : `Returned HTTP ${res.status}`,
+      reason: res.ok
+        ? paused
+          ? `Paused screen is live (HTTP ${res.status})`
+          : `Responded (HTTP ${res.status})`
+        : `Returned HTTP ${res.status}`,
     };
     siteReachCache.set(key, { at: now, data });
     return data;

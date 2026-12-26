@@ -113,7 +113,7 @@ describe('Settings Search Utility (src/lib/settings-search.ts)', () => {
         destroyBlog: true,
         destroyPage: true,
       },
-      privacy: { analytics: false, footerNote: true },
+      privacy: { footerNote: true },
       homeSections: { standalone: true, series: true },
       deployTargets: { vercel: '', netlify: '', cloudflare: '' },
     };
@@ -261,5 +261,19 @@ describe('Settings Browser-Tab Categories & Dedicated Search UI', () => {
     expect(html).toContain('id="dock-unsaved-popover-count"');
     expect(html).toContain('id="dock-unsaved-meta"');
     expect(html).toContain('id="dock-unsaved-chevron"');
+  });
+
+  it('keeps SettingsCategoryBar tab switching self-contained with zero imports', () => {
+    const barSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/dashboard/SettingsCategoryBar.astro'),
+      'utf-8'
+    );
+    const scriptMatch = barSource.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    const scriptBody = scriptMatch![1];
+    expect(scriptBody).not.toMatch(/^\s*import\s+/m);
+    expect(scriptBody).toContain('initSettingsCategoryBarTabs');
+    expect(scriptBody).toContain('pomegranate:settings-category-changed');
+    expect(scriptBody).toContain('__pomegranateSettingsSearchActive');
   });
 });

@@ -27,7 +27,6 @@ const featuresConfig = siteConfig.features || {
 };
 
 const privacyConfig = siteConfig.privacy || {
-  analytics: false,
   footerNote: true,
 };
 
@@ -1050,33 +1049,12 @@ const deployTargets = siteConfig.deployTargets || {};
                 </span>
               </div>
 
-              <div class="space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2">
-                  <a
-                    id="deploy-target-url"
-                    href="#"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="text-read-accent font-bold hover:underline break-all text-[11px]"
-                  >
-                    —
-                  </a>
-                  <button
-                    type="button"
-                    id="deploy-copy-site-url-btn"
-                    class="text-[10px] px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer"
-                  >
-                    Copy URL
-                  </button>
-                  <button
-                    type="button"
-                    id="deploy-check-site-btn"
-                    class="text-[10px] px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer"
-                  >
-                    Check
-                  </button>
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed space-y-1">
+                <div>Deploys automatically to <code class="text-read-accent">*.github.io/&lt;repo&gt;</code> on every push to <code class="text-read-accent">main</code>/<code class="text-read-accent">master</code> &mdash; no separate signup or platform tokens required.</div>
+                <div class="text-read-accent">
+                  Keep Pages <strong>Source</strong> set to <strong>GitHub Actions</strong> in repository settings. Edits go live automatically after each workflow run finishes (or trigger manually via <code>workflow_dispatch</code>).
                 </div>
-                <div id="deploy-site-reach-note" class="hidden text-[10px] text-read-text-secondary"></div>
+                <div class="text-read-text-tertiary"><code class="text-read-accent">.github/workflows/deploy.yml</code> pins Bun <code class="text-read-accent">1.4.0</code> and runs <code class="text-read-accent">astro check</code>, <code class="text-read-accent">build:astro</code> (<code class="text-read-accent">BASE_PATH</code> auto-configured), and <code class="text-read-accent">pagefind</code> into <code class="text-read-accent">dist</code>.</div>
               </div>
 
               <!-- Truthful deploy status line (from GitHub Actions API) -->
@@ -1099,11 +1077,9 @@ const deployTargets = siteConfig.deployTargets || {};
             </div>
 
             <div class="space-y-2.5 pt-2.5 border-t border-read-border">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <Button variant="primary" data-action="enable-pages" class="flex-1 justify-center">
-                  Open / Sync Pages
-                </Button>
-              </div>
+              <Button variant="secondary" data-action="enable-pages" class="w-full justify-center">
+                Open / Sync Pages
+              </Button>
               <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
                 <a id="deploy-workflow-url" href="#" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline hidden">
                   Actions runs ↗
@@ -1112,7 +1088,40 @@ const deployTargets = siteConfig.deployTargets || {};
                   Pages settings ↗
                 </a>
               </div>
-              <div class="flex items-center justify-end gap-2 pt-2 border-t border-read-border/60">
+              <div class="space-y-1.5 pt-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <a
+                    id="deploy-target-url"
+                    href="#"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-read-accent font-bold hover:underline break-all text-[11px]"
+                  >
+                    —
+                  </a>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      id="deploy-copy-site-url-btn"
+                      class="text-[10px] px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer"
+                    >
+                      Copy URL
+                    </button>
+                    <button
+                      type="button"
+                      id="deploy-check-site-btn"
+                      class="text-[10px] px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer"
+                    >
+                      Check
+                    </button>
+                  </div>
+                </div>
+                <div id="deploy-site-reach-note" class="hidden text-[10px] text-read-text-secondary"></div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
+                <Button variant="secondary" id="gh-pages-pause-btn" data-action="gh-pages-pause-toggle">
+                  Pause
+                </Button>
                 <Button variant="danger" data-action="terminate-host" data-host="github">
                   Unpublish GitHub Pages
                 </Button>
@@ -1152,20 +1161,25 @@ const deployTargets = siteConfig.deployTargets || {};
                 <div class="text-read-text-tertiary"><code class="text-read-accent">netlify.toml</code> sets <code class="text-read-accent">BUN_VERSION=1.4.0</code>; text <code class="text-read-accent">bun.lock</code> detection is unverified live.</div>
               </div>
 
-              <ol class="space-y-1.5 text-[11px] text-read-text-secondary" data-host-steps="netlify">
-                <li class="flex items-start gap-2" data-host-step="1">
-                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>1. Open Netlify</strong> &mdash; choose <strong>Import an existing project</strong> and select your real repo.</span>
-                </li>
-                <li class="flex items-start gap-2" data-host-step="2">
-                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>2. Connect GitHub once</strong> &mdash; authorize, pick a site name, and click Deploy.</span>
-                </li>
-                <li class="flex items-start gap-2" data-host-step="3">
-                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>3. Paste your live URL</strong> &mdash; verify it responds below.</span>
-                </li>
-              </ol>
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] space-y-1.5 text-[11px]">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-read-text-primary">Steps to setup</span>
+                </div>
+                <ul class="space-y-1 text-read-text-secondary" data-host-steps="netlify">
+                  <li class="flex items-start gap-2" data-host-step="1">
+                    <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                    <span><strong>Open Netlify</strong> &mdash; choose <strong>Import an existing project</strong> and select your real repo.</span>
+                  </li>
+                  <li class="flex items-start gap-2" data-host-step="2">
+                    <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                    <span><strong>Connect GitHub once</strong> &mdash; authorize, pick a site name, and click Deploy.</span>
+                  </li>
+                  <li class="flex items-start gap-2" data-host-step="3">
+                    <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                    <span><strong>Paste your live URL</strong> &mdash; verify it responds below.</span>
+                  </li>
+                </ul>
+              </div>
             </div>
 
             <div class="space-y-2.5 pt-2.5 border-t border-read-border">
@@ -1185,7 +1199,10 @@ const deployTargets = siteConfig.deployTargets || {};
                 <Input id="target-url-netlify" placeholder="https://your-blog.netlify.app" value={deployTargets.netlify || ''} class="text-[11px]" />
                 <div id="live-url-display-netlify" class="pt-1"></div>
               </div>
-              <div class="flex items-center justify-end gap-2 pt-2 border-t border-read-border/60">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
+                <Button variant="secondary" id="host-pause-btn-netlify" data-action="host-pause-toggle" data-host="netlify">
+                  Pause
+                </Button>
                 <Button variant="danger" data-action="terminate-host" data-host="netlify">
                   Remove from Pomegranate
                 </Button>
@@ -1226,24 +1243,29 @@ const deployTargets = siteConfig.deployTargets || {};
                   Preview: <code id="vercel-url-preview" class="text-read-accent">https://your-name.vercel.app</code>
                 </div>
                 <div class="text-[10px] text-read-text-tertiary">
-                  Preview only — final availability is checked on Vercel. Uses <code class="text-read-accent">vercel.json</code> (<code class="text-read-accent">bun.lock</code> auto-detected).
+                  Preview only — final availability is checked on Vercel. Imports your existing GitHub repo directly (no copy repo created). Uses <code class="text-read-accent">vercel.json</code> (<code class="text-read-accent">bun.lock</code> auto-detected).
                 </div>
               </div>
 
-              <ol class="space-y-1.5 text-[11px] text-read-text-secondary" data-host-steps="vercel">
-                <li class="flex items-start gap-2" data-host-step="1">
-                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>1. Open Vercel</strong> — pre-fills your repo and project name.</span>
-                </li>
-                <li class="flex items-start gap-2" data-host-step="2">
-                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>2. Connect GitHub once</strong> — authorize Vercel and click Deploy.</span>
-                </li>
-                <li class="flex items-start gap-2" data-host-step="3">
-                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>3. Paste your live URL</strong> — verify it responds below.</span>
-                </li>
-              </ol>
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] space-y-1.5 text-[11px]">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-read-text-primary">Steps to setup</span>
+                </div>
+                <ul class="space-y-1 text-read-text-secondary" data-host-steps="vercel">
+                  <li class="flex items-start gap-2" data-host-step="1">
+                    <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                    <span><strong>Open Vercel</strong> — pre-fills your existing repo and optional project name.</span>
+                  </li>
+                  <li class="flex items-start gap-2" data-host-step="2">
+                    <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                    <span><strong>Connect GitHub once</strong> — authorize Vercel and click Deploy.</span>
+                  </li>
+                  <li class="flex items-start gap-2" data-host-step="3">
+                    <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                    <span><strong>Paste your live URL</strong> — verify it responds below.</span>
+                  </li>
+                </ul>
+              </div>
             </div>
 
             <div class="space-y-2.5 pt-2.5 border-t border-read-border">
@@ -1260,7 +1282,10 @@ const deployTargets = siteConfig.deployTargets || {};
                 <Input id="target-url-vercel" placeholder="https://your-blog.vercel.app" value={deployTargets.vercel || ''} class="text-[11px]" />
                 <div id="live-url-display-vercel" class="pt-1"></div>
               </div>
-              <div class="flex items-center justify-end gap-2 pt-2 border-t border-read-border/60">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
+                <Button variant="secondary" id="host-pause-btn-vercel" data-action="host-pause-toggle" data-host="vercel">
+                  Pause
+                </Button>
                 <Button variant="danger" data-action="terminate-host" data-host="vercel">
                   Remove from Pomegranate
                 </Button>
@@ -1309,20 +1334,25 @@ const deployTargets = siteConfig.deployTargets || {};
                 </div>
               </div>
 
-              <ol class="space-y-1.5 text-[11px] text-read-text-secondary" data-host-steps="cloudflare">
-                <li class="flex items-start gap-2" data-host-step="1">
-                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>1. Open Cloudflare</strong> — go to Pages → Connect to Git.</span>
-                </li>
-                <li class="flex items-start gap-2" data-host-step="2">
-                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>2. Connect GitHub once</strong> — select your repo, paste the build settings above, and deploy.</span>
-                </li>
-                <li class="flex items-start gap-2" data-host-step="3">
-                  <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                  <span><strong>3. Paste your live URL</strong> — verify it responds below.</span>
-                </li>
-              </ol>
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] space-y-1.5 text-[11px]">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-read-text-primary">Steps to setup</span>
+                </div>
+                <ul class="space-y-1 text-read-text-secondary" data-host-steps="cloudflare">
+                  <li class="flex items-start gap-2" data-host-step="1">
+                    <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                    <span><strong>Open Cloudflare</strong> — go to Pages → Connect to Git.</span>
+                  </li>
+                  <li class="flex items-start gap-2" data-host-step="2">
+                    <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                    <span><strong>Connect GitHub once</strong> — select your repo, paste the build settings above, and deploy.</span>
+                  </li>
+                  <li class="flex items-start gap-2" data-host-step="3">
+                    <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
+                    <span><strong>Paste your live URL</strong> — verify it responds below.</span>
+                  </li>
+                </ul>
+              </div>
             </div>
 
             <div class="space-y-2.5 pt-2.5 border-t border-read-border">
@@ -1339,7 +1369,10 @@ const deployTargets = siteConfig.deployTargets || {};
                 <Input id="target-url-cloudflare" placeholder="https://your-blog.pages.dev" value={deployTargets.cloudflare || ''} class="text-[11px]" />
                 <div id="live-url-display-cloudflare" class="pt-1"></div>
               </div>
-              <div class="flex items-center justify-end gap-2 pt-2 border-t border-read-border/60">
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
+                <Button variant="secondary" id="host-pause-btn-cloudflare" data-action="host-pause-toggle" data-host="cloudflare">
+                  Pause
+                </Button>
                 <Button variant="danger" data-action="terminate-host" data-host="cloudflare">
                   Remove from Pomegranate
                 </Button>
@@ -1468,9 +1501,10 @@ const deployTargets = siteConfig.deployTargets || {};
           Pomegranate is designed around a zero-knowledge, visitor-first privacy architecture:
         </p>
         <ul class="list-disc pl-4 space-y-1.5 text-read-text-secondary text-[11px]">
-          <li><strong>Visitor Preferences</strong> (theme mode, active font, reading position, and highlights) live exclusively in the visitor's local browser (<code class="text-read-accent">localStorage</code>).</li>
-          <li><strong>Zero Tracking Telemetry:</strong> No remote logging servers, third-party analytics cookies, or behavioral trackers are loaded.</li>
-          <li><strong>Author Identity:</strong> Contained entirely in <code class="text-read-accent">profile.json</code> within your repository.</li>
+          <li><strong>Visitor Preferences:</strong> Theme mode and passage highlights live exclusively in the visitor's local browser (<code class="text-read-accent">localStorage</code>); active reader focus state uses session-only <code class="text-read-accent">sessionStorage</code>.</li>
+          <li><strong>Zero Tracking Telemetry:</strong> No remote logging servers, tracking cookies, or analytics scripts are loaded.</li>
+          <li><strong>Outbound Requests on Public Pages:</strong> Self-hosted fonts, static pages, and local search make zero external calls. When active, browsers fetch read-only TTS model weights from Hugging Face on idle (SHA-256 verified; article text stays on device), Mermaid/Asciinema assets from jsDelivr when a post uses them, Sprite Fusion only on click, and Giscus (<code class="text-read-accent">giscus.app</code>) only if comments are enabled.</li>
+          <li><strong>Author Identity:</strong> Contained entirely in <code class="text-read-accent">profile.json</code> within your repository and embedded into built public pages.</li>
           <li><strong>Author Dashboard &amp; Local State:</strong> This dashboard is excluded from production builds (<code class="text-read-accent">dist/</code>); local state and any optional OAuth token live in gitignored <code class="text-read-accent">.pomegranate/</code> (not committed, not encrypted), and no hosted Pomegranate server receives your writing or credentials.</li>
         </ul>
 
@@ -1478,15 +1512,17 @@ const deployTargets = siteConfig.deployTargets || {};
           <div
             data-setting-item="privacy-analytics"
             data-setting-category="system"
-            data-search-title="Opt-in Cookie-Free Analytics"
-            data-search-keywords="privacy analytics cookies telemetry tracking aggregate visits"
+            data-search-title="Built-in Analytics"
+            data-search-keywords="privacy analytics cookies telemetry tracking visits status none"
             class="flex items-center justify-between gap-4"
           >
             <div class="space-y-0.5">
-              <div class="text-xs font-bold text-read-text-primary">Opt-in Cookie-Free Analytics</div>
-              <div class="text-[11px] text-read-text-secondary">Allow aggregate, privacy-preserving visits without tracking individual identities.</div>
+              <div class="text-xs font-bold text-read-text-primary">Built-in Analytics</div>
+              <div class="text-[11px] text-read-text-secondary">None &mdash; zero visit tracking or analytics scripts are shipped with this static blog.</div>
             </div>
-            <Toggle id="privacy-analytics" checked={privacyConfig.analytics} data-privacy-key="analytics" />
+            <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-read-text-tertiary bg-read-bg-base border border-read-border px-2 py-0.5 rounded-[2px] shrink-0">
+              OFF &middot; NOT INCLUDED
+            </span>
           </div>
 
           <div
@@ -1498,7 +1534,12 @@ const deployTargets = siteConfig.deployTargets || {};
           >
             <div class="space-y-0.5">
               <div class="text-xs font-bold text-read-text-primary">Footer Privacy Notice</div>
-              <div class="text-[11px] text-read-text-secondary">Display a badge in the blog footer: "Privacy-first blog · No cookies or trackers".</div>
+              <div class="text-[11px] text-read-text-secondary">
+                Display a badge in the site footer (Home, About, and 404 pages): "Privacy-first blog &middot; No cookies or trackers".
+                {siteConfig.giscus?.enabled && (
+                  <span class="block text-amber-400/90 mt-0.5">Note: Giscus comments are currently enabled and load from giscus.app.</span>
+                )}
+              </div>
             </div>
             <Toggle id="privacy-footerNote" checked={privacyConfig.footerNote} data-privacy-key="footerNote" />
           </div>
@@ -2006,6 +2047,224 @@ const deployTargets = siteConfig.deployTargets || {};
     </div>
   </div>
 
+  <!-- GitHub Pages–Only Pause / Resume Confirmation Modal -->
+  <div
+    id="gh-pages-pause-modal"
+    class="hidden pg-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 font-mono"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="gh-pages-pause-modal-title"
+    aria-describedby="gh-pages-pause-modal-desc"
+  >
+    <div class="pg-modal-panel w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="pg-modal-header border-b pg-modal-divider pb-3">
+        <div class="min-w-0 space-y-0.5">
+          <h3 id="gh-pages-pause-modal-title" class="text-[15px] font-bold text-read-text-primary leading-snug">
+            Pause GitHub Pages
+          </h3>
+          <p id="gh-pages-pause-modal-desc" class="text-[11.5px] text-read-text-secondary">
+            Temporarily replaces only the GitHub Pages site with a minimal paused screen.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="gh-pages-pause-modal-close"
+          class="pg-modal-close"
+          aria-label="Close GitHub Pages pause dialog"
+          title="Close (Esc)"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-3.5 overflow-y-auto text-[11.5px] text-read-text-secondary leading-relaxed">
+        <div
+          id="gh-pages-pause-prereq-warn"
+          class="hidden p-3 bg-read-bg-base border border-read-accent rounded-[2px] text-[11px] text-read-accent leading-relaxed space-y-2.5"
+        >
+          <p id="gh-pages-pause-prereq-text" class="m-0"></p>
+          <p id="gh-pages-pause-prereq-detail" class="hidden m-0 text-[10.5px] text-read-text-secondary"></p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              id="gh-pages-pause-install-wf-btn"
+              class="hidden text-[10.5px] px-2.5 py-1 bg-read-accent/15 hover:bg-read-accent/25 border border-read-accent text-read-accent font-bold rounded-[2px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Install pause workflow
+            </button>
+            <button
+              type="button"
+              id="gh-pages-pause-recheck-btn"
+              class="text-[10.5px] px-2.5 py-1 bg-read-bg-surface hover:border-read-accent border border-read-border text-read-text-primary rounded-[2px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Re-check remote
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 border-t border-read-border/60 text-[10.5px] text-read-text-secondary">
+            <a
+              id="gh-pages-pause-edit-wf-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden text-read-accent underline hover:opacity-80"
+            >
+              Edit deploy.yml on GitHub ↗
+            </a>
+            <a
+              id="gh-pages-pause-pages-settings-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden text-read-text-secondary underline hover:text-read-accent"
+            >
+              Emergency: Pages settings ↗
+            </a>
+          </div>
+        </div>
+
+        <ul id="gh-pages-pause-details-list" class="list-disc pl-4 space-y-1.5"></ul>
+
+        <div id="gh-pages-pause-note-wrap" class="space-y-1.5 pt-2 border-t border-read-border/60">
+          <label for="gh-pages-pause-note-input" class="block text-[10.5px] font-bold uppercase tracking-wider text-read-text-tertiary">
+            Optional note shown on paused page (max 140 chars)
+          </label>
+          <input
+            type="text"
+            id="gh-pages-pause-note-input"
+            maxlength="140"
+            placeholder="e.g., Under construction — back soon."
+            class="w-full px-3 py-2 bg-read-bg-base border border-read-border focus:border-read-accent text-read-text-primary rounded-[2px] text-[11.5px] outline-none"
+          />
+          <div class="flex items-center justify-between text-[10px] text-read-text-tertiary">
+            <span>Plain text only. Newlines stripped &amp; HTML-escaped.</span>
+            <span id="gh-pages-pause-note-count">0 / 140</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pg-modal-footer justify-end gap-2">
+        <button type="button" id="gh-pages-pause-modal-cancel" class="pg-btn pg-btn-secondary">
+          Cancel
+        </button>
+        <button type="button" id="gh-pages-pause-modal-confirm" class="pg-btn pg-btn-primary">
+          Pause GitHub Pages
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- External Host (Netlify / Vercel / Cloudflare Pages) Isolated Pause / Resume Modal -->
+  <div
+    id="host-pause-modal"
+    class="hidden pg-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 font-mono"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="host-pause-modal-title"
+    aria-describedby="host-pause-modal-desc"
+  >
+    <div class="pg-modal-panel w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="pg-modal-header border-b pg-modal-divider pb-3">
+        <div class="min-w-0 space-y-0.5">
+          <h3 id="host-pause-modal-title" class="text-[15px] font-bold text-read-text-primary leading-snug">
+            Pause Host
+          </h3>
+          <p id="host-pause-modal-desc" class="text-[11.5px] text-read-text-secondary">
+            Temporarily replaces only this platform&rsquo;s site with a minimal paused screen.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="host-pause-modal-close"
+          class="pg-modal-close"
+          aria-label="Close pause dialog"
+          title="Close (Esc)"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-3.5 overflow-y-auto text-[11.5px] text-read-text-secondary leading-relaxed">
+        <div
+          id="host-pause-prereq-warn"
+          class="hidden p-3 bg-read-bg-base border border-read-accent rounded-[2px] text-[11px] text-read-accent leading-relaxed space-y-2.5"
+        >
+          <p id="host-pause-prereq-text" class="m-0"></p>
+          <p id="host-pause-prereq-detail" class="hidden m-0 text-[10.5px] text-read-text-secondary"></p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              id="host-pause-install-hook-btn"
+              class="hidden text-[10.5px] px-2.5 py-1 bg-read-accent/15 hover:bg-read-accent/25 border border-read-accent text-read-accent font-bold rounded-[2px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Install pause hook
+            </button>
+            <button
+              type="button"
+              id="host-pause-recheck-btn"
+              class="text-[10.5px] px-2.5 py-1 bg-read-bg-surface hover:border-read-accent border border-read-border text-read-text-primary rounded-[2px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Re-check remote
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 border-t border-read-border/60 text-[10.5px] text-read-text-secondary">
+            <a
+              id="host-pause-edit-config-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden text-read-accent underline hover:opacity-80"
+            >
+              Edit config on GitHub ↗
+            </a>
+            <a
+              id="host-pause-dashboard-link"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hidden text-read-text-secondary underline hover:text-read-accent"
+            >
+              Emergency: Host dashboard ↗
+            </a>
+          </div>
+        </div>
+
+        <ul id="host-pause-details-list" class="list-disc pl-4 space-y-1.5"></ul>
+
+        <div id="host-pause-note-wrap" class="space-y-1.5 pt-2 border-t border-read-border/60">
+          <label for="host-pause-note-input" class="block text-[10.5px] font-bold uppercase tracking-wider text-read-text-tertiary">
+            Optional note shown on paused page (max 140 chars)
+          </label>
+          <input
+            type="text"
+            id="host-pause-note-input"
+            maxlength="140"
+            placeholder="e.g., Under construction — back soon."
+            class="w-full px-3 py-2 bg-read-bg-base border border-read-border focus:border-read-accent text-read-text-primary rounded-[2px] text-[11.5px] outline-none"
+          />
+          <div class="flex items-center justify-between text-[10px] text-read-text-tertiary">
+            <span>Plain text only. Newlines stripped &amp; HTML-escaped.</span>
+            <span id="host-pause-note-count">0 / 140</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pg-modal-footer justify-end gap-2">
+        <button type="button" id="host-pause-modal-cancel" class="pg-btn pg-btn-secondary">
+          Cancel
+        </button>
+        <button type="button" id="host-pause-modal-confirm" class="pg-btn pg-btn-primary">
+          Pause
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Floating Settings Action Dock (Fixed at bottom center, adapts to theme) -->
   <div
     id="settings-floating-dock"
@@ -2152,6 +2411,7 @@ const deployTargets = siteConfig.deployTargets || {};
           if ((window as any).__pomegranateSettingsTabRoot === settingsRoot) {
             (window as any).__pomegranateSettingsTabRoot = null;
           }
+          (window as any).__pomegranateSettingsSearchActive = false;
         }
       },
       { signal: settingsSignal }
@@ -4190,6 +4450,18 @@ const deployTargets = siteConfig.deployTargets || {};
                 validateSocialField(platform);
               }
             });
+            if (updatedProfile.privacy && typeof updatedProfile.privacy === 'object') {
+              try {
+                localStorage.setItem('pomegranate_privacy', JSON.stringify(updatedProfile.privacy));
+              } catch (_) {}
+              document.querySelectorAll('[data-privacy-key]').forEach((el) => {
+                const key = el.getAttribute('data-privacy-key');
+                const input = el.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+                if (key && input && updatedProfile.privacy[key] !== undefined) {
+                  input.checked = Boolean(updatedProfile.privacy[key]);
+                }
+              });
+            }
             baselineSettingsState = JSON.stringify(getSettingsFormState());
             updateDockDirty();
           } else {
@@ -4260,21 +4532,21 @@ const deployTargets = siteConfig.deployTargets || {};
       } else if (action === 'enable-pages') {
         enableOrSyncPages();
       } else if (action === 'deploy-vercel') {
-        if (!remoteRepoWebUrl) {
+        const repoUrl = remoteRepoWebUrl.trim().replace(/\.git$/i, '').replace(/\/+$/, '');
+        if (!repoUrl || !repoUrl.startsWith('https://github.com/')) {
           notify('Connect your GitHub repository first so Vercel knows which repo to import.', true);
           return;
         }
         const rawName = (document.getElementById('vercel-project-name') as HTMLInputElement | null)?.value || '';
-        const slug = rawName
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9-]+/g, '-')
-          .replace(/^-+|-+$/g, '')
-          .slice(0, 100);
-        let vercelUrl = `https://vercel.com/new/clone?repository-url=${encodeURIComponent(remoteRepoWebUrl)}`;
+        const slug = sanitizeVercelProjectSlug(rawName);
+        const params = new URLSearchParams({
+          s: repoUrl,
+          framework: 'astro',
+        });
         if (slug) {
-          vercelUrl += `&project-name=${encodeURIComponent(slug)}`;
+          params.set('project-name', slug);
         }
+        const vercelUrl = `https://vercel.com/new/import?${params.toString()}`;
         try {
           localStorage.setItem('pomegranate_deploy_opened_vercel', '1');
         } catch {}
@@ -4282,8 +4554,8 @@ const deployTargets = siteConfig.deployTargets || {};
         window.open(vercelUrl, '_blank', 'noopener,noreferrer');
         notify(
           slug
-            ? `Opened Vercel setup with project name "${slug}" ↗`
-            : 'Opened Vercel setup in new tab ↗'
+            ? `Opened Vercel import for "${slug}" ↗`
+            : 'Opened Vercel import in new tab ↗'
         );
       } else if (action === 'deploy-netlify') {
         try {
@@ -4625,6 +4897,16 @@ const deployTargets = siteConfig.deployTargets || {};
     let currentGhLiveState = '';
     let currentGhLiveSummary = '';
     let currentGhHasPages: boolean | null = null;
+    let currentGhPagesPaused = false;
+    let currentGhPagesPauseNote = '';
+    let currentGhPagesPauseWorkflowReady = false;
+    let currentGhPagesPauseWorkflowState: 'ready' | 'missing-workflow' | 'missing-script' | 'unreachable' = 'missing-workflow';
+    let currentGhPagesPauseTargetBranch = 'master';
+    let currentGhPagesPauseFetchError = '';
+    let lastGhPausePrereqDetail = '';
+    let isGhPagesPauseBusy = false;
+    let isGhPagesPausePrereqBusy = false;
+    let ghPauseBusyAction: 'pause' | 'resume' = 'pause';
     let currentPagesUrl = '';
     const liveSiteProbeState: Partial<Record<HostKey, HostProbeSnapshot>> = {};
 
@@ -4705,6 +4987,9 @@ const deployTargets = siteConfig.deployTargets || {};
         if (deployHiddenFlags.github) {
           timelineText.textContent = 'GitHub Pages tracking removed in Pomegranate.';
           timelineIcon.className = 'text-read-text-tertiary font-bold';
+        } else if (currentGhPagesPaused) {
+          timelineText.textContent = `GitHub Pages paused via .github/pages-paused on ${currentGhPagesPauseTargetBranch}.`;
+          timelineIcon.className = 'text-read-accent font-bold';
         } else if (st.isOffline404) {
           const wfNote = currentGhLiveSummary ? ` (${currentGhLiveSummary})` : '';
           timelineText.textContent = `Live site is offline / unpublished (HTTP ${probe?.status}).${wfNote}`;
@@ -4776,16 +5061,261 @@ const deployTargets = siteConfig.deployTargets || {};
       }
     }
 
+    function createPauseActionIcon(kind: 'pause' | 'resume' | 'spinner', onFilled = false): HTMLElement | SVGElement {
+      if (kind === 'spinner') {
+        const spin = document.createElement('span');
+        spin.className = 'pg-spinner';
+        spin.style.width = '0.75rem';
+        spin.style.height = '0.75rem';
+        if (onFilled) {
+          spin.style.borderColor = 'color-mix(in srgb, currentColor 30%, transparent)';
+          spin.style.borderTopColor = 'currentColor';
+        }
+        spin.setAttribute('aria-hidden', 'true');
+        return spin;
+      }
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('width', '12');
+      svg.setAttribute('height', '12');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '2.25');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+      if (kind === 'pause') {
+        const r1 = document.createElementNS(ns, 'rect');
+        r1.setAttribute('x', '6');
+        r1.setAttribute('y', '4');
+        r1.setAttribute('width', '4');
+        r1.setAttribute('height', '16');
+        const r2 = document.createElementNS(ns, 'rect');
+        r2.setAttribute('x', '14');
+        r2.setAttribute('y', '4');
+        r2.setAttribute('width', '4');
+        r2.setAttribute('height', '16');
+        svg.appendChild(r1);
+        svg.appendChild(r2);
+      } else {
+        const poly = document.createElementNS(ns, 'polygon');
+        poly.setAttribute('points', '6 4 20 12 6 20 6 4');
+        svg.appendChild(poly);
+      }
+      return svg;
+    }
+
+    function setPauseButtonContent(
+      btn: HTMLButtonElement,
+      kind: 'pause' | 'resume' | 'spinner',
+      label: string,
+      onFilled = false
+    ) {
+      btn.replaceChildren();
+      const wrap = document.createElement('span');
+      wrap.className = 'inline-flex items-center gap-1.5';
+      wrap.appendChild(createPauseActionIcon(kind, onFilled));
+      const text = document.createElement('span');
+      text.textContent = label;
+      wrap.appendChild(text);
+      btn.appendChild(wrap);
+    }
+
+    function syncGhPagesPauseButtons() {
+      const btns = Array.from(
+        document.querySelectorAll('#gh-pages-pause-btn-tui, #gh-pages-pause-btn-std')
+      ) as HTMLButtonElement[];
+      btns.forEach((btn) => {
+        if (isGhPagesPauseBusy) {
+          btn.disabled = true;
+          btn.setAttribute('aria-busy', 'true');
+          setPauseButtonContent(
+            btn,
+            'spinner',
+            ghPauseBusyAction === 'pause' ? 'Pausing...' : 'Resuming...'
+          );
+        } else {
+          btn.disabled = false;
+          btn.setAttribute('aria-busy', 'false');
+          const mode = currentGhPagesPaused ? 'resume' : 'pause';
+          setPauseButtonContent(btn, mode, mode === 'resume' ? 'Resume' : 'Pause');
+        }
+      });
+    }
+
+    type ExternalPauseHostKey = 'netlify' | 'vercel' | 'cloudflare';
+    type PauseHookState = 'ready' | 'missing-workflow' | 'missing-script' | 'unreachable';
+    interface ClientHostPauseState {
+      paused: boolean;
+      note: string;
+      hookReady: boolean;
+      hookState: PauseHookState;
+      targetBranch: string;
+      markerPath: string;
+      hookConfigPath: string;
+      pauseMinutes: string;
+      resumeMinutes: string;
+      fetchError: string;
+      busy: boolean;
+      busyAction: 'pause' | 'resume';
+    }
+    const EXTERNAL_PAUSE_HOSTS: ExternalPauseHostKey[] = ['netlify', 'vercel', 'cloudflare'];
+    const externalPauseState: Record<ExternalPauseHostKey, ClientHostPauseState> = {
+      netlify: {
+        paused: false,
+        note: '',
+        hookReady: false,
+        hookState: 'missing-workflow',
+        targetBranch: 'master',
+        markerPath: '.hosting/netlify-paused',
+        hookConfigPath: 'netlify.toml',
+        pauseMinutes: '1–2 minutes',
+        resumeMinutes: '2–4 minutes',
+        fetchError: '',
+        busy: false,
+        busyAction: 'pause',
+      },
+      vercel: {
+        paused: false,
+        note: '',
+        hookReady: false,
+        hookState: 'missing-workflow',
+        targetBranch: 'master',
+        markerPath: '.hosting/vercel-paused',
+        hookConfigPath: 'vercel.json',
+        pauseMinutes: '30–90 seconds (~1–2 minutes)',
+        resumeMinutes: '2–3 minutes',
+        fetchError: '',
+        busy: false,
+        busyAction: 'pause',
+      },
+      cloudflare: {
+        paused: false,
+        note: '',
+        hookReady: false,
+        hookState: 'missing-workflow',
+        targetBranch: 'master',
+        markerPath: '.hosting/cloudflare-paused',
+        hookConfigPath: 'package.json',
+        pauseMinutes: '1–3 minutes',
+        resumeMinutes: '2–4 minutes',
+        fetchError: '',
+        busy: false,
+        busyAction: 'pause',
+      },
+    };
+
+    function syncExternalPauseButtons(host?: ExternalPauseHostKey) {
+      const targets = host ? [host] : EXTERNAL_PAUSE_HOSTS;
+      targets.forEach((h) => {
+        const st = externalPauseState[h];
+        const btns = Array.from(
+          document.querySelectorAll(`#host-pause-btn-${h}-tui, #host-pause-btn-${h}-std`)
+        ) as HTMLButtonElement[];
+        btns.forEach((btn) => {
+          if (st.busy) {
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
+            setPauseButtonContent(btn, 'spinner', st.busyAction === 'pause' ? 'Pausing...' : 'Resuming...');
+          } else {
+            btn.disabled = false;
+            btn.setAttribute('aria-busy', 'false');
+            const mode = st.paused ? 'resume' : 'pause';
+            setPauseButtonContent(btn, mode, mode === 'resume' ? 'Resume' : 'Pause');
+          }
+        });
+      });
+    }
+
+    function applyHostingPausePayload(hostingPause: any) {
+      if (!hostingPause || typeof hostingPause !== 'object') return;
+      EXTERNAL_PAUSE_HOSTS.forEach((h) => {
+        const row = hostingPause[h];
+        if (!row || typeof row !== 'object') return;
+        const st = externalPauseState[h];
+        st.paused = Boolean(row.paused);
+        st.note = typeof row.note === 'string' ? row.note : '';
+        st.hookReady = Boolean(row.hookReady);
+        if (
+          row.hookState === 'ready' ||
+          row.hookState === 'missing-workflow' ||
+          row.hookState === 'missing-script' ||
+          row.hookState === 'unreachable'
+        ) {
+          st.hookState = row.hookState;
+        } else {
+          st.hookState = st.hookReady ? 'ready' : 'missing-workflow';
+        }
+        if (typeof row.targetBranch === 'string' && row.targetBranch) {
+          st.targetBranch = row.targetBranch;
+        }
+        if (typeof row.markerPath === 'string' && row.markerPath) {
+          st.markerPath = row.markerPath;
+        }
+        if (typeof row.hookConfigPath === 'string' && row.hookConfigPath) {
+          st.hookConfigPath = row.hookConfigPath;
+        }
+        if (row.eta && typeof row.eta === 'object') {
+          if (typeof row.eta.pauseMinutes === 'string') st.pauseMinutes = row.eta.pauseMinutes;
+          if (typeof row.eta.resumeMinutes === 'string') st.resumeMinutes = row.eta.resumeMinutes;
+        }
+        st.fetchError =
+          row.fetchFailed && typeof row.fetchError === 'string'
+            ? `Remote fetch warning: ${row.fetchError}`
+            : '';
+      });
+      syncExternalPauseButtons();
+    }
+
     function renderHostTile(host: HostKey) {
       const state = computeHostState(host);
       const noteEl = document.querySelector(`[data-host-status-note="${host}"]`);
+      const probe = liveSiteProbeState[host];
+      if (host === 'github' && currentGhPagesPaused && !deployHiddenFlags.github) {
+        const badge = document.querySelector('[data-host-badge="github"]');
+        if (badge) {
+          badge.textContent = probe?.paused ? 'Paused (live)' : 'Paused';
+          badge.className =
+            'text-[10px] font-bold px-2 py-0.5 border border-read-accent/70 text-read-accent bg-read-accent/10 rounded-[2px] shrink-0';
+        }
+        if (noteEl) {
+          noteEl.textContent = probe?.paused
+            ? `Paused screen is live on GitHub Pages via .github/pages-paused (${currentGhPagesPauseTargetBranch}). Click Resume to restore.`
+            : `Paused on GitHub Pages only via .github/pages-paused (${currentGhPagesPauseTargetBranch}). Propagates in ~1–2 min — click Resume to restore.`;
+          noteEl.classList.remove('hidden');
+        }
+        syncGhPagesPauseButtons();
+        renderGitHubTimelineAndChecklist();
+        return;
+      }
+      if (host !== 'github' && externalPauseState[host].paused) {
+        const st = externalPauseState[host];
+        const badge = document.querySelector(`[data-host-badge="${host}"]`);
+        if (badge) {
+          badge.textContent = probe?.paused ? 'Paused (live)' : 'Paused';
+          badge.className =
+            'text-[10px] font-bold px-2 py-0.5 border border-read-accent/70 text-read-accent bg-read-accent/10 rounded-[2px] shrink-0';
+        }
+        if (noteEl) {
+          noteEl.textContent = probe?.paused
+            ? `Paused screen is live on ${HOST_LABELS[host]} via ${st.markerPath} (${st.targetBranch}). Click Resume to restore.`
+            : `Paused on ${HOST_LABELS[host]} only via ${st.markerPath} (${st.targetBranch}). Takes effect in ~${st.pauseMinutes} — click Resume to restore.`;
+          noteEl.classList.remove('hidden');
+        }
+        syncExternalPauseButtons(host);
+        return;
+      }
       setHostBadge(host, state.tone, state.label);
       if (noteEl) {
         noteEl.textContent = state.statusMsg;
         noteEl.classList.toggle('hidden', !state.statusMsg);
       }
       if (host === 'github') {
+        syncGhPagesPauseButtons();
         renderGitHubTimelineAndChecklist();
+      } else {
+        syncExternalPauseButtons(host);
       }
     }
 
@@ -4837,6 +5367,7 @@ const deployTargets = siteConfig.deployTargets || {};
         const d = await r.json();
         liveSiteProbeState[host] = {
           reachable: Boolean(d.reachable),
+          paused: Boolean(d.paused),
           status: d.status,
           reason: d.reason,
           cacheAgeSeconds: d.cacheAgeSeconds,
@@ -4853,6 +5384,771 @@ const deployTargets = siteConfig.deployTargets || {};
     }
 
     let currentPagesSettingsUrl = '';
+
+    // ---- GitHub Pages–Only Isolated Pause / Resume Modal ----
+    const ghPauseModal = document.getElementById('gh-pages-pause-modal');
+    const ghPauseTitle = document.getElementById('gh-pages-pause-modal-title');
+    const ghPauseDesc = document.getElementById('gh-pages-pause-modal-desc');
+    const ghPausePrereqWarn = document.getElementById('gh-pages-pause-prereq-warn');
+    const ghPausePrereqText = document.getElementById('gh-pages-pause-prereq-text');
+    const ghPausePrereqDetail = document.getElementById('gh-pages-pause-prereq-detail');
+    const ghPauseInstallWfBtn = document.getElementById('gh-pages-pause-install-wf-btn') as HTMLButtonElement | null;
+    const ghPauseRecheckBtn = document.getElementById('gh-pages-pause-recheck-btn') as HTMLButtonElement | null;
+    const ghPauseEditWfLink = document.getElementById('gh-pages-pause-edit-wf-link') as HTMLAnchorElement | null;
+    const ghPausePagesSettingsLink = document.getElementById('gh-pages-pause-pages-settings-link') as HTMLAnchorElement | null;
+    const ghPauseDetailsList = document.getElementById('gh-pages-pause-details-list');
+    const ghPauseNoteWrap = document.getElementById('gh-pages-pause-note-wrap');
+    const ghPauseNoteInput = document.getElementById('gh-pages-pause-note-input') as HTMLInputElement | null;
+    const ghPauseNoteCount = document.getElementById('gh-pages-pause-note-count');
+    const ghPauseCancelBtn = document.getElementById('gh-pages-pause-modal-cancel');
+    const ghPauseCloseBtn = document.getElementById('gh-pages-pause-modal-close');
+    const ghPauseConfirmBtn = document.getElementById('gh-pages-pause-modal-confirm') as HTMLButtonElement | null;
+    let ghPauseReturnFocus: HTMLElement | null = null;
+    let ghPauseModalAction: 'pause' | 'resume' = 'pause';
+
+    function sanitizeClientPauseNote(raw: string): string {
+      return (raw || '')
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 140);
+    }
+
+    function buildSafeEditWorkflowUrl(branch: string): string {
+      if (!currentRepoOwner || !currentRepoName) return '';
+      const safeBranch = branch
+        .split('/')
+        .map((seg) => encodeURIComponent(seg))
+        .join('/');
+      const url = `https://github.com/${encodeURIComponent(currentRepoOwner)}/${encodeURIComponent(currentRepoName)}/edit/${safeBranch}/.github/workflows/deploy.yml`;
+      return isAllowedGuideUrl(url) ? url : '';
+    }
+
+    function syncGhPausePrereqUi(detailOverride?: string) {
+      const isPause = ghPauseModalAction === 'pause';
+      const showWarn = isPause && !currentGhPagesPauseWorkflowReady;
+      if (ghPausePrereqWarn) {
+        ghPausePrereqWarn.classList.toggle('hidden', !showWarn);
+      }
+      if (!showWarn) {
+        if (ghPauseConfirmBtn) {
+          ghPauseConfirmBtn.disabled = isGhPagesPauseBusy || isGhPagesPausePrereqBusy;
+        }
+        return;
+      }
+
+      if (ghPausePrereqText) {
+        if (currentGhPagesPauseWorkflowState === 'missing-script') {
+          ghPausePrereqText.textContent = `Your origin/${currentGhPagesPauseTargetBranch} branch has the pause check in .github/workflows/deploy.yml, but is missing scripts/emit-gh-pages-paused.mjs.`;
+        } else if (currentGhPagesPauseWorkflowState === 'unreachable') {
+          ghPausePrereqText.textContent = `Could not verify origin/${currentGhPagesPauseTargetBranch}. Check your internet connection or Git login, then re-check remote.`;
+        } else {
+          ghPausePrereqText.textContent = `Your origin/${currentGhPagesPauseTargetBranch} branch does not yet have the pause-aware .github/workflows/deploy.yml. Install it once (isolated commit) or merge it manually before pausing.`;
+        }
+      }
+
+      if (detailOverride !== undefined) {
+        lastGhPausePrereqDetail = detailOverride;
+      }
+      const detailMsg = lastGhPausePrereqDetail || currentGhPagesPauseFetchError || '';
+      if (ghPausePrereqDetail) {
+        ghPausePrereqDetail.textContent = detailMsg;
+        ghPausePrereqDetail.classList.toggle('hidden', !detailMsg);
+      }
+
+      if (ghPauseInstallWfBtn) {
+        const canOfferInstall =
+          currentGhPagesPauseWorkflowState === 'missing-workflow' ||
+          currentGhPagesPauseWorkflowState === 'missing-script';
+        ghPauseInstallWfBtn.classList.toggle('hidden', !canOfferInstall);
+        ghPauseInstallWfBtn.disabled = isGhPagesPausePrereqBusy || isGhPagesPauseBusy;
+        if (currentGhPagesPauseWorkflowState === 'missing-script') {
+          ghPauseInstallWfBtn.textContent = 'Install helper script';
+        } else {
+          ghPauseInstallWfBtn.textContent = 'Install pause workflow';
+        }
+      }
+
+      if (ghPauseRecheckBtn) {
+        ghPauseRecheckBtn.disabled = isGhPagesPausePrereqBusy || isGhPagesPauseBusy;
+      }
+
+      if (ghPauseEditWfLink) {
+        const editUrl = buildSafeEditWorkflowUrl(currentGhPagesPauseTargetBranch);
+        if (editUrl) {
+          ghPauseEditWfLink.href = editUrl;
+          ghPauseEditWfLink.classList.remove('hidden');
+        } else {
+          ghPauseEditWfLink.classList.add('hidden');
+        }
+      }
+
+      if (ghPausePagesSettingsLink) {
+        if (currentPagesSettingsUrl && isAllowedGuideUrl(currentPagesSettingsUrl)) {
+          ghPausePagesSettingsLink.href = currentPagesSettingsUrl;
+          ghPausePagesSettingsLink.classList.remove('hidden');
+        } else {
+          ghPausePagesSettingsLink.classList.add('hidden');
+        }
+      }
+
+      if (ghPauseConfirmBtn) {
+        ghPauseConfirmBtn.disabled = true;
+      }
+    }
+
+    function syncGhPauseNoteCount() {
+      if (ghPauseNoteCount && ghPauseNoteInput) {
+        ghPauseNoteCount.textContent = `${ghPauseNoteInput.value.length} / 140`;
+      }
+    }
+    ghPauseNoteInput?.addEventListener('input', syncGhPauseNoteCount, { signal: settingsSignal });
+
+    function renderGhPauseModalContent() {
+      ghPauseModalAction = currentGhPagesPaused ? 'resume' : 'pause';
+
+      const isPause = ghPauseModalAction === 'pause';
+      if (ghPauseTitle) {
+        ghPauseTitle.textContent = isPause ? 'Pause GitHub Pages' : 'Resume GitHub Pages';
+      }
+      if (ghPauseDesc) {
+        ghPauseDesc.textContent = isPause
+          ? `Pushes only .github/pages-paused to ${currentGhPagesPauseTargetBranch}. Other files, branches, and hosting platforms stay untouched.`
+          : `Removes only .github/pages-paused from ${currentGhPagesPauseTargetBranch} so GitHub Pages rebuilds your normal blog.`;
+      }
+
+      if (ghPauseDetailsList) {
+        ghPauseDetailsList.replaceChildren();
+        const bullets = isPause
+          ? [
+              `Isolated commit: uses a temporary git worktree to push ONLY .github/pages-paused to origin/${currentGhPagesPauseTargetBranch}. Your local branch, dirty edits, profile.json, and package.json are untouched.`,
+              'GitHub Pages only: Netlify, Vercel, and Cloudflare Pages are completely unaffected and stay online.',
+              'Domain serves a paused screen: blog posts, sitemap, RSS, and search are omitted from the GitHub Pages artifact (~30–120s propagation).',
+              'Zero OAuth / API keys: uses your existing local Git login or SSH key (never force-pushes).',
+            ]
+          : [
+              `Isolated commit: deletes ONLY .github/pages-paused on origin/${currentGhPagesPauseTargetBranch}. Your local branch and uncommitted files are untouched.`,
+              'Automatic rebuild: GitHub Actions runs the exact normal Astro + Pagefind build and restores your site (~30–120s).',
+              'Zero OAuth / API keys: uses your existing local Git login or SSH key (never force-pushes).',
+            ];
+        bullets.forEach((text) => {
+          const li = document.createElement('li');
+          li.textContent = text;
+          ghPauseDetailsList.appendChild(li);
+        });
+      }
+
+      if (ghPauseNoteWrap) {
+        ghPauseNoteWrap.classList.toggle('hidden', !isPause);
+      }
+      if (isPause && ghPauseNoteInput) {
+        ghPauseNoteInput.value = currentGhPagesPauseNote || '';
+        syncGhPauseNoteCount();
+      }
+
+      syncGhPausePrereqUi('');
+
+      if (ghPauseConfirmBtn) {
+        ghPauseConfirmBtn.textContent = isPause ? 'Pause GitHub Pages' : 'Resume GitHub Pages';
+        ghPauseConfirmBtn.disabled = isPause && !currentGhPagesPauseWorkflowReady;
+      }
+    }
+
+    function openGhPagesPauseModal(triggerEl?: HTMLElement | null) {
+      if (!ghPauseModal) return;
+      ghPauseReturnFocus = triggerEl || (document.activeElement as HTMLElement | null);
+      renderGhPauseModalContent();
+
+      ghPauseModal.classList.remove('hidden');
+      if (ghPauseModalAction === 'pause' && ghPauseNoteInput && currentGhPagesPauseWorkflowReady) {
+        ghPauseNoteInput.focus();
+      } else {
+        ghPauseCloseBtn?.focus();
+      }
+    }
+
+    function closeGhPagesPauseModal() {
+      ghPauseModal?.classList.add('hidden');
+      ghPauseReturnFocus?.focus?.();
+      ghPauseReturnFocus = null;
+    }
+
+    ghPauseRecheckBtn?.addEventListener('click', async () => {
+      if (isGhPagesPausePrereqBusy || isGhPagesPauseBusy || !ghPauseRecheckBtn) return;
+      isGhPagesPausePrereqBusy = true;
+      ghPauseRecheckBtn.disabled = true;
+      if (ghPauseInstallWfBtn) ghPauseInstallWfBtn.disabled = true;
+      ghPauseRecheckBtn.textContent = 'Re-checking...';
+      try {
+        const res = await fetch('/api/deploy-status?refresh=true');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          syncGhPausePrereqUi(data.error || 'Could not reach local status endpoint.');
+          return;
+        }
+        currentRepoOwner = data.owner || currentRepoOwner;
+        currentRepoName = data.repo || currentRepoName;
+        if (data.pagesSettingsUrl) currentPagesSettingsUrl = data.pagesSettingsUrl;
+        currentGhPagesPaused = Boolean(data.ghPagesPaused);
+        currentGhPagesPauseNote = typeof data.ghPagesPauseNote === 'string' ? data.ghPagesPauseNote : '';
+        currentGhPagesPauseWorkflowReady = Boolean(data.ghPagesPauseWorkflowReady);
+        if (
+          data.ghPagesPauseWorkflowState === 'ready' ||
+          data.ghPagesPauseWorkflowState === 'missing-workflow' ||
+          data.ghPagesPauseWorkflowState === 'missing-script' ||
+          data.ghPagesPauseWorkflowState === 'unreachable'
+        ) {
+          currentGhPagesPauseWorkflowState = data.ghPagesPauseWorkflowState;
+        } else {
+          currentGhPagesPauseWorkflowState = currentGhPagesPauseWorkflowReady ? 'ready' : 'missing-workflow';
+        }
+        if (typeof data.ghPagesPauseTargetBranch === 'string' && data.ghPagesPauseTargetBranch) {
+          currentGhPagesPauseTargetBranch = data.ghPagesPauseTargetBranch;
+        }
+        currentGhPagesPauseFetchError =
+          data.ghPagesPauseFetchFailed && typeof data.ghPagesPauseFetchError === 'string'
+            ? `Remote fetch warning: ${data.ghPagesPauseFetchError}`
+            : '';
+        syncGhPagesPauseButtons();
+        const desiredAction = currentGhPagesPaused ? 'resume' : 'pause';
+        if (desiredAction !== ghPauseModalAction) {
+          renderGhPauseModalContent();
+          if (currentGhPagesPaused) {
+            notify(`GitHub Pages is already paused on origin/${currentGhPagesPauseTargetBranch}. Switched dialog to Resume.`);
+          }
+        } else {
+          syncGhPausePrereqUi('');
+        }
+        if (
+          ghPauseModal &&
+          !ghPauseModal.classList.contains('hidden') &&
+          ghPauseModalAction === 'pause' &&
+          currentGhPagesPauseWorkflowReady
+        ) {
+          notify(`origin/${currentGhPagesPauseTargetBranch} is ready for pausing.`);
+          ghPauseNoteInput?.focus();
+        }
+      } catch (err: any) {
+        syncGhPausePrereqUi(`Could not refresh remote status: ${err?.message || 'network error'}`);
+      } finally {
+        isGhPagesPausePrereqBusy = false;
+        ghPauseRecheckBtn.textContent = 'Re-check remote';
+        syncGhPausePrereqUi();
+      }
+    }, { signal: settingsSignal });
+
+    ghPauseInstallWfBtn?.addEventListener('click', async () => {
+      if (isGhPagesPausePrereqBusy || isGhPagesPauseBusy || !ghPauseInstallWfBtn) return;
+      isGhPagesPausePrereqBusy = true;
+      ghPauseInstallWfBtn.disabled = true;
+      if (ghPauseRecheckBtn) ghPauseRecheckBtn.disabled = true;
+      ghPauseInstallWfBtn.textContent = 'Installing...';
+      try {
+        const res = await fetch('/api/gh-pages-pause/install-workflow', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirm: true }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (typeof data.targetBranch === 'string' && data.targetBranch) {
+          currentGhPagesPauseTargetBranch = data.targetBranch;
+        }
+        if (!res.ok || !data.success) {
+          if (
+            data.workflowState === 'ready' ||
+            data.workflowState === 'missing-workflow' ||
+            data.workflowState === 'missing-script' ||
+            data.workflowState === 'unreachable'
+          ) {
+            currentGhPagesPauseWorkflowState = data.workflowState;
+          }
+          const detail = data.error || 'Could not install pause workflow.';
+          syncGhPausePrereqUi(detail);
+          notify(detail, true);
+          return;
+        }
+        currentGhPagesPauseWorkflowReady = true;
+        currentGhPagesPauseWorkflowState = 'ready';
+        currentGhPagesPauseFetchError = '';
+        syncGhPausePrereqUi('');
+        notify(data.message || `Installed pause workflow on ${currentGhPagesPauseTargetBranch}.`);
+        window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+        if (
+          ghPauseModal &&
+          !ghPauseModal.classList.contains('hidden') &&
+          ghPauseModalAction === 'pause' &&
+          currentGhPagesPauseWorkflowReady
+        ) {
+          ghPauseNoteInput?.focus();
+        }
+      } catch (err: any) {
+        const msg = `Could not install pause workflow: ${err?.message || 'network error'}`;
+        syncGhPausePrereqUi(msg);
+        notify(msg, true);
+      } finally {
+        isGhPagesPausePrereqBusy = false;
+        syncGhPausePrereqUi();
+      }
+    }, { signal: settingsSignal });
+
+    ghPauseCancelBtn?.addEventListener('click', closeGhPagesPauseModal, { signal: settingsSignal });
+    ghPauseCloseBtn?.addEventListener('click', closeGhPagesPauseModal, { signal: settingsSignal });
+    ghPauseModal?.addEventListener('click', (e) => {
+      if (e.target === ghPauseModal) closeGhPagesPauseModal();
+    }, { signal: settingsSignal });
+    ghPauseModal?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeGhPagesPauseModal();
+      } else {
+        trapFocus(e, ghPauseModal);
+      }
+    }, { signal: settingsSignal });
+
+    ghPauseConfirmBtn?.addEventListener('click', async () => {
+      if (!ghPauseConfirmBtn || isGhPagesPauseBusy || isGhPagesPausePrereqBusy) return;
+      const action = ghPauseModalAction;
+      const sentNote = action === 'pause' ? ghPauseNoteInput?.value || '' : '';
+      isGhPagesPauseBusy = true;
+      ghPauseBusyAction = action;
+      syncGhPagesPauseButtons();
+      ghPauseConfirmBtn.disabled = true;
+      ghPauseConfirmBtn.setAttribute('aria-busy', 'true');
+      setPauseButtonContent(
+        ghPauseConfirmBtn,
+        'spinner',
+        action === 'pause' ? 'Pausing...' : 'Resuming...',
+        true
+      );
+      try {
+        const res = await fetch('/api/gh-pages-pause', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            confirm: true,
+            action,
+            note: sentNote,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          if (res.status === 409 && action === 'pause') {
+            currentGhPagesPauseWorkflowReady = false;
+            if (
+              data.workflowState === 'missing-workflow' ||
+              data.workflowState === 'missing-script' ||
+              data.workflowState === 'unreachable'
+            ) {
+              currentGhPagesPauseWorkflowState = data.workflowState;
+            } else {
+              currentGhPagesPauseWorkflowState = 'missing-workflow';
+            }
+            if (typeof data.targetBranch === 'string' && data.targetBranch) {
+              currentGhPagesPauseTargetBranch = data.targetBranch;
+            }
+            syncGhPausePrereqUi(data.error || '');
+          }
+          notify(data.error || `Could not ${action} GitHub Pages.`, true);
+          return;
+        }
+        currentGhPagesPaused = Boolean(data.paused);
+        currentGhPagesPauseNote = action === 'pause' ? sanitizeClientPauseNote(sentNote) : '';
+        if (data.targetBranch) currentGhPagesPauseTargetBranch = data.targetBranch;
+        renderHostTile('github');
+        closeGhPagesPauseModal();
+        notify(data.message || (action === 'pause' ? 'GitHub Pages paused.' : 'GitHub Pages resumed.'));
+        window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+      } catch (err: any) {
+        notify(`Could not ${action} GitHub Pages: ${err?.message || 'network error'}`, true);
+      } finally {
+        isGhPagesPauseBusy = false;
+        syncGhPagesPauseButtons();
+        ghPauseConfirmBtn.setAttribute('aria-busy', 'false');
+        ghPauseConfirmBtn.disabled = ghPauseModalAction === 'pause' && !currentGhPagesPauseWorkflowReady;
+        ghPauseConfirmBtn.textContent = ghPauseModalAction === 'pause' ? 'Pause GitHub Pages' : 'Resume GitHub Pages';
+      }
+    }, { signal: settingsSignal });
+
+    document.querySelectorAll('#gh-pages-pause-btn-tui, #gh-pages-pause-btn-std').forEach((btn) => {
+      btn.addEventListener(
+        'click',
+        () => {
+          if (isGhPagesPauseBusy) return;
+          openGhPagesPauseModal(btn as HTMLElement);
+        },
+        { signal: settingsSignal }
+      );
+    });
+    syncGhPagesPauseButtons();
+
+    // ---- External Host (Netlify / Vercel / Cloudflare Pages) Isolated Pause Modal ----
+    const hostPauseModal = document.getElementById('host-pause-modal');
+    const hostPauseTitle = document.getElementById('host-pause-modal-title');
+    const hostPauseDesc = document.getElementById('host-pause-modal-desc');
+    const hostPausePrereqWarn = document.getElementById('host-pause-prereq-warn');
+    const hostPausePrereqText = document.getElementById('host-pause-prereq-text');
+    const hostPausePrereqDetail = document.getElementById('host-pause-prereq-detail');
+    const hostPauseInstallBtn = document.getElementById('host-pause-install-hook-btn') as HTMLButtonElement | null;
+    const hostPauseRecheckBtn = document.getElementById('host-pause-recheck-btn') as HTMLButtonElement | null;
+    const hostPauseEditConfigLink = document.getElementById('host-pause-edit-config-link') as HTMLAnchorElement | null;
+    const hostPauseDashboardLink = document.getElementById('host-pause-dashboard-link') as HTMLAnchorElement | null;
+    const hostPauseDetailsList = document.getElementById('host-pause-details-list');
+    const hostPauseNoteWrap = document.getElementById('host-pause-note-wrap');
+    const hostPauseNoteInput = document.getElementById('host-pause-note-input') as HTMLInputElement | null;
+    const hostPauseNoteCount = document.getElementById('host-pause-note-count');
+    const hostPauseCancelBtn = document.getElementById('host-pause-modal-cancel');
+    const hostPauseCloseBtn = document.getElementById('host-pause-modal-close');
+    const hostPauseConfirmBtn = document.getElementById('host-pause-modal-confirm') as HTMLButtonElement | null;
+
+    let activeExternalPauseHost: ExternalPauseHostKey | null = null;
+    let hostPauseModalAction: 'pause' | 'resume' = 'pause';
+    let isHostPausePrereqBusy = false;
+    let lastHostPausePrereqDetail = '';
+    let hostPauseReturnFocus: HTMLElement | null = null;
+
+    function syncHostPauseNoteCount() {
+      if (hostPauseNoteCount && hostPauseNoteInput) {
+        hostPauseNoteCount.textContent = `${hostPauseNoteInput.value.length} / 140`;
+      }
+    }
+    hostPauseNoteInput?.addEventListener('input', syncHostPauseNoteCount, { signal: settingsSignal });
+
+    function buildSafeEditRepoFileUrl(branch: string, filePath: string): string {
+      if (!currentRepoOwner || !currentRepoName) return '';
+      const safeBranch = branch.split('/').map((s) => encodeURIComponent(s)).join('/');
+      const safePath = filePath.split('/').map((s) => encodeURIComponent(s)).join('/');
+      const url = `https://github.com/${encodeURIComponent(currentRepoOwner)}/${encodeURIComponent(currentRepoName)}/edit/${safeBranch}/${safePath}`;
+      return isAllowedGuideUrl(url) ? url : '';
+    }
+
+    function syncHostPausePrereqUi(detailOverride?: string) {
+      const host = activeExternalPauseHost;
+      if (!host) return;
+      const st = externalPauseState[host];
+      const label = HOST_LABELS[host];
+      const isPause = hostPauseModalAction === 'pause';
+      const showWarn = isPause && !st.hookReady;
+
+      if (hostPausePrereqWarn) hostPausePrereqWarn.classList.toggle('hidden', !showWarn);
+      if (!showWarn) {
+        if (hostPauseConfirmBtn) hostPauseConfirmBtn.disabled = st.busy || isHostPausePrereqBusy;
+        return;
+      }
+
+      if (hostPausePrereqText) {
+        if (st.hookState === 'missing-script') {
+          hostPausePrereqText.textContent = `Your origin/${st.targetBranch} branch has the ${label} hook in ${st.hookConfigPath}, but is missing its helper emitter script(s).`;
+        } else if (st.hookState === 'unreachable') {
+          hostPausePrereqText.textContent = `Could not verify origin/${st.targetBranch}. Check your connection or Git login, then re-check remote.`;
+        } else {
+          hostPausePrereqText.textContent = `Your origin/${st.targetBranch} branch does not yet have the ${label} pause hook in ${st.hookConfigPath}. Install it once (isolated commit) or merge it manually before pausing.`;
+        }
+      }
+
+      if (detailOverride !== undefined) lastHostPausePrereqDetail = detailOverride;
+      const detailMsg = lastHostPausePrereqDetail || st.fetchError || '';
+      if (hostPausePrereqDetail) {
+        hostPausePrereqDetail.textContent = detailMsg;
+        hostPausePrereqDetail.classList.toggle('hidden', !detailMsg);
+      }
+
+      if (hostPauseInstallBtn) {
+        const canInstall = st.hookState === 'missing-workflow' || st.hookState === 'missing-script';
+        hostPauseInstallBtn.classList.toggle('hidden', !canInstall);
+        hostPauseInstallBtn.disabled = isHostPausePrereqBusy || st.busy;
+        if (!isHostPausePrereqBusy) {
+          hostPauseInstallBtn.textContent =
+            st.hookState === 'missing-script' ? 'Install helper scripts' : 'Install pause hook';
+        }
+      }
+
+      if (hostPauseRecheckBtn) {
+        hostPauseRecheckBtn.disabled = isHostPausePrereqBusy || st.busy;
+        if (!isHostPausePrereqBusy) hostPauseRecheckBtn.textContent = 'Re-check remote';
+      }
+
+      if (hostPauseEditConfigLink) {
+        const editUrl = buildSafeEditRepoFileUrl(st.targetBranch, st.hookConfigPath);
+        if (editUrl) {
+          hostPauseEditConfigLink.href = editUrl;
+          hostPauseEditConfigLink.textContent = `Edit ${st.hookConfigPath} on GitHub ↗`;
+          hostPauseEditConfigLink.classList.remove('hidden');
+        } else {
+          hostPauseEditConfigLink.classList.add('hidden');
+        }
+      }
+
+      if (hostPauseDashboardLink) {
+        const dashUrl = HOST_DASHBOARDS[host];
+        if (dashUrl && isAllowedGuideUrl(dashUrl)) {
+          hostPauseDashboardLink.href = dashUrl;
+          hostPauseDashboardLink.textContent = `Emergency: ${label} dashboard ↗`;
+          hostPauseDashboardLink.classList.remove('hidden');
+        } else {
+          hostPauseDashboardLink.classList.add('hidden');
+        }
+      }
+
+      if (hostPauseConfirmBtn) hostPauseConfirmBtn.disabled = true;
+    }
+
+    function renderHostPauseModalContent() {
+      const host = activeExternalPauseHost;
+      if (!host) return;
+      const st = externalPauseState[host];
+      const label = HOST_LABELS[host];
+      hostPauseModalAction = st.paused ? 'resume' : 'pause';
+      const isPause = hostPauseModalAction === 'pause';
+
+      if (hostPauseTitle) hostPauseTitle.textContent = isPause ? `Pause ${label}` : `Resume ${label}`;
+      if (hostPauseDesc) {
+        hostPauseDesc.textContent = isPause
+          ? `Pushes only ${st.markerPath} to ${st.targetBranch}. Takes effect in ~${st.pauseMinutes}.`
+          : `Deletes only ${st.markerPath} from ${st.targetBranch} so ${label} rebuilds your normal blog (~${st.resumeMinutes}).`;
+      }
+
+      if (hostPauseDetailsList) {
+        hostPauseDetailsList.replaceChildren();
+        const bullets = isPause
+          ? [
+              `Isolated commit: uses a temporary git worktree to push ONLY ${st.markerPath} to origin/${st.targetBranch}. Local branch, dirty edits, and profile.json stay untouched.`,
+              `${label} only: GitHub Pages and the other external hosts are completely unaffected and stay online.`,
+              `Estimated propagation: pause takes effect in ~${st.pauseMinutes} once ${label} finishes its build.`,
+              'Zero OAuth / API keys: uses your existing local Git login or SSH key (never force-pushes).',
+            ]
+          : [
+              `Isolated commit: deletes ONLY ${st.markerPath} on origin/${st.targetBranch}. Local branch and dirty edits stay untouched.`,
+              `Estimated rebuild: full Astro + Pagefind site returns online in ~${st.resumeMinutes}.`,
+              'Zero OAuth / API keys: uses your existing local Git login or SSH key (never force-pushes).',
+            ];
+        if (isPause && host === 'netlify') {
+          bullets.push(
+            'Copy-repo note: applies only if your Netlify site is connected to this repository (not a duplicate start/deploy copy repo).'
+          );
+        }
+        if (isPause && host === 'cloudflare') {
+          bullets.push(
+            'Cloudflare-only gate: scripts/cf-pages-gate.mjs activates strictly when CF_PAGES=1 and .hosting/cloudflare-paused exists.'
+          );
+        }
+        bullets.forEach((text) => {
+          const li = document.createElement('li');
+          li.textContent = text;
+          hostPauseDetailsList.appendChild(li);
+        });
+      }
+
+      if (hostPauseNoteWrap) hostPauseNoteWrap.classList.toggle('hidden', !isPause);
+      if (isPause && hostPauseNoteInput) {
+        hostPauseNoteInput.value = st.note || '';
+        syncHostPauseNoteCount();
+      }
+
+      syncHostPausePrereqUi('');
+      if (hostPauseConfirmBtn) {
+        hostPauseConfirmBtn.textContent = isPause ? `Pause ${label}` : `Resume ${label}`;
+        hostPauseConfirmBtn.disabled = isPause && !st.hookReady;
+      }
+    }
+
+    function openExternalPauseModal(host: ExternalPauseHostKey, triggerEl?: HTMLElement | null) {
+      if (!hostPauseModal) return;
+      activeExternalPauseHost = host;
+      hostPauseReturnFocus = triggerEl || (document.activeElement as HTMLElement | null);
+      renderHostPauseModalContent();
+      hostPauseModal.classList.remove('hidden');
+      if (hostPauseModalAction === 'pause' && hostPauseNoteInput && externalPauseState[host].hookReady) {
+        hostPauseNoteInput.focus();
+      } else {
+        hostPauseCloseBtn?.focus();
+      }
+    }
+
+    function closeExternalPauseModal() {
+      activeExternalPauseHost = null;
+      hostPauseModal?.classList.add('hidden');
+      hostPauseReturnFocus?.focus?.();
+      hostPauseReturnFocus = null;
+    }
+
+    hostPauseRecheckBtn?.addEventListener('click', async () => {
+      const host = activeExternalPauseHost;
+      if (!host || isHostPausePrereqBusy || externalPauseState[host].busy || !hostPauseRecheckBtn) return;
+      isHostPausePrereqBusy = true;
+      hostPauseRecheckBtn.disabled = true;
+      if (hostPauseInstallBtn) hostPauseInstallBtn.disabled = true;
+      hostPauseRecheckBtn.textContent = 'Re-checking...';
+      try {
+        const res = await fetch('/api/deploy-status?refresh=true');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          syncHostPausePrereqUi(data.error || 'Could not reach local status endpoint.');
+          return;
+        }
+        currentRepoOwner = data.owner || currentRepoOwner;
+        currentRepoName = data.repo || currentRepoName;
+        applyHostingPausePayload(data.hostingPause);
+        renderHostTile(host);
+        if (activeExternalPauseHost !== host) return;
+        const st = externalPauseState[host];
+        const desiredAction = st.paused ? 'resume' : 'pause';
+        if (desiredAction !== hostPauseModalAction) {
+          renderHostPauseModalContent();
+          if (st.paused) notify(`${HOST_LABELS[host]} is already paused on origin/${st.targetBranch}. Switched dialog to Resume.`);
+        } else {
+          syncHostPausePrereqUi('');
+        }
+        if (hostPauseModal && !hostPauseModal.classList.contains('hidden') && hostPauseModalAction === 'pause' && st.hookReady) {
+          notify(`origin/${st.targetBranch} is ready to pause ${HOST_LABELS[host]}.`);
+          hostPauseNoteInput?.focus();
+        }
+      } catch (err: any) {
+        syncHostPausePrereqUi(`Could not refresh remote status: ${err?.message || 'network error'}`);
+      } finally {
+        isHostPausePrereqBusy = false;
+        hostPauseRecheckBtn.textContent = 'Re-check remote';
+        syncHostPausePrereqUi();
+      }
+    }, { signal: settingsSignal });
+
+    hostPauseInstallBtn?.addEventListener('click', async () => {
+      const host = activeExternalPauseHost;
+      if (!host || isHostPausePrereqBusy || externalPauseState[host].busy || !hostPauseInstallBtn) return;
+      isHostPausePrereqBusy = true;
+      hostPauseInstallBtn.disabled = true;
+      if (hostPauseRecheckBtn) hostPauseRecheckBtn.disabled = true;
+      hostPauseInstallBtn.textContent = 'Installing...';
+      try {
+        const res = await fetch('/api/hosting-pause/install', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirm: true, host }),
+        });
+        const data = await res.json().catch(() => ({}));
+        const st = externalPauseState[host];
+        if (typeof data.targetBranch === 'string' && data.targetBranch) st.targetBranch = data.targetBranch;
+        if (!res.ok || !data.success) {
+          if (
+            data.hookState === 'ready' ||
+            data.hookState === 'missing-workflow' ||
+            data.hookState === 'missing-script' ||
+            data.hookState === 'unreachable'
+          ) {
+            st.hookState = data.hookState;
+          }
+          const detail = data.error || `Could not install ${HOST_LABELS[host]} pause hook.`;
+          if (activeExternalPauseHost === host) syncHostPausePrereqUi(detail);
+          notify(detail, true);
+          return;
+        }
+        st.hookReady = true;
+        st.hookState = 'ready';
+        st.fetchError = '';
+        if (activeExternalPauseHost === host) syncHostPausePrereqUi('');
+        notify(data.message || `Installed ${HOST_LABELS[host]} pause hook on ${st.targetBranch}.`);
+        window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+        if (hostPauseModal && !hostPauseModal.classList.contains('hidden') && activeExternalPauseHost === host && hostPauseModalAction === 'pause') {
+          hostPauseNoteInput?.focus();
+        }
+      } catch (err: any) {
+        const msg = `Could not install pause hook: ${err?.message || 'network error'}`;
+        if (activeExternalPauseHost === host) syncHostPausePrereqUi(msg);
+        notify(msg, true);
+      } finally {
+        isHostPausePrereqBusy = false;
+        if (activeExternalPauseHost) syncHostPausePrereqUi();
+      }
+    }, { signal: settingsSignal });
+
+    hostPauseCancelBtn?.addEventListener('click', closeExternalPauseModal, { signal: settingsSignal });
+    hostPauseCloseBtn?.addEventListener('click', closeExternalPauseModal, { signal: settingsSignal });
+    hostPauseModal?.addEventListener('click', (e) => {
+      if (e.target === hostPauseModal) closeExternalPauseModal();
+    }, { signal: settingsSignal });
+    hostPauseModal?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeExternalPauseModal();
+      } else {
+        trapFocus(e, hostPauseModal);
+      }
+    }, { signal: settingsSignal });
+
+    hostPauseConfirmBtn?.addEventListener('click', async () => {
+      const host = activeExternalPauseHost;
+      if (!host || !hostPauseConfirmBtn || externalPauseState[host].busy || isHostPausePrereqBusy) return;
+      const st = externalPauseState[host];
+      const label = HOST_LABELS[host];
+      const action = hostPauseModalAction;
+      const sentNote = action === 'pause' ? hostPauseNoteInput?.value || '' : '';
+      st.busy = true;
+      st.busyAction = action;
+      syncExternalPauseButtons(host);
+      hostPauseConfirmBtn.disabled = true;
+      hostPauseConfirmBtn.setAttribute('aria-busy', 'true');
+      setPauseButtonContent(hostPauseConfirmBtn, 'spinner', action === 'pause' ? 'Pausing...' : 'Resuming...', true);
+      try {
+        const res = await fetch('/api/hosting-pause', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirm: true, host, action, note: sentNote }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          if (res.status === 409 && action === 'pause') {
+            st.hookReady = false;
+            st.hookState =
+              data.hookState === 'missing-workflow' ||
+              data.hookState === 'missing-script' ||
+              data.hookState === 'unreachable'
+                ? data.hookState
+                : 'missing-workflow';
+            if (typeof data.targetBranch === 'string' && data.targetBranch) st.targetBranch = data.targetBranch;
+            if (activeExternalPauseHost === host) syncHostPausePrereqUi(data.error || '');
+          }
+          notify(data.error || `Could not ${action} ${label}.`, true);
+          return;
+        }
+        st.paused = Boolean(data.paused);
+        st.note = action === 'pause' ? sanitizeClientPauseNote(sentNote) : '';
+        if (typeof data.targetBranch === 'string' && data.targetBranch) st.targetBranch = data.targetBranch;
+        renderHostTile(host);
+        if (activeExternalPauseHost === host && hostPauseModal && !hostPauseModal.classList.contains('hidden')) {
+          closeExternalPauseModal();
+        }
+        notify(
+          data.message ||
+            (action === 'pause'
+              ? `Paused ${label}. Pause will take effect in ~${st.pauseMinutes}.`
+              : `Resumed ${label}. Full site will be back online in ~${st.resumeMinutes}.`)
+        );
+        window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+      } catch (err: any) {
+        notify(`Could not ${action} ${label}: ${err?.message || 'network error'}`, true);
+      } finally {
+        st.busy = false;
+        syncExternalPauseButtons(host);
+        if (activeExternalPauseHost === host && hostPauseConfirmBtn) {
+          hostPauseConfirmBtn.setAttribute('aria-busy', 'false');
+          hostPauseConfirmBtn.disabled = hostPauseModalAction === 'pause' && !st.hookReady;
+          hostPauseConfirmBtn.textContent = hostPauseModalAction === 'pause' ? `Pause ${label}` : `Resume ${label}`;
+        }
+      }
+    }, { signal: settingsSignal });
+
+    document.querySelectorAll('[data-action="host-pause-toggle"]').forEach((btn) => {
+      btn.addEventListener(
+        'click',
+        () => {
+          const host = btn.getAttribute('data-host') as ExternalPauseHostKey | null;
+          if (!host || !EXTERNAL_PAUSE_HOSTS.includes(host)) return;
+          if (externalPauseState[host].busy) return;
+          openExternalPauseModal(host, btn as HTMLElement);
+        },
+        { signal: settingsSignal }
+      );
+    });
+    syncExternalPauseButtons();
 
     // ---- Guided Removal / Unpublish Popup Modal ----
     const removeModal = document.getElementById('host-remove-modal');
@@ -5026,6 +6322,7 @@ const deployTargets = siteConfig.deployTargets || {};
         const d = await r.json();
         liveSiteProbeState[host] = {
           reachable: Boolean(d.reachable),
+          paused: Boolean(d.paused),
           status: d.status,
           reason: d.reason,
           cacheAgeSeconds: d.cacheAgeSeconds,
@@ -5215,12 +6512,29 @@ const deployTargets = siteConfig.deployTargets || {};
       link.href = url;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
-      link.className = 'text-read-accent underline hover:opacity-80 truncate';
+      link.className = 'text-read-accent underline hover:opacity-80 truncate min-w-0';
       link.textContent = `${url} ↗`;
+
+      const actions = document.createElement('div');
+      actions.className = 'flex items-center gap-1.5 shrink-0';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'text-[10px] px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer';
+      copyBtn.textContent = 'Copy URL';
+
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+          notify('Copied live site URL!');
+        } catch {
+          notify('Could not copy URL — copy it from the field above.', true);
+        }
+      });
 
       const checkBtn = document.createElement('button');
       checkBtn.type = 'button';
-      checkBtn.className = 'text-[10px] px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer shrink-0';
+      checkBtn.className = 'text-[10px] px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer';
       checkBtn.textContent = 'Check';
 
       const resultEl = document.createElement('span');
@@ -5235,6 +6549,7 @@ const deployTargets = siteConfig.deployTargets || {};
           if (target === 'netlify' || target === 'vercel' || target === 'cloudflare') {
             liveSiteProbeState[target] = {
               reachable: Boolean(d.reachable),
+              paused: Boolean(d.paused),
               status: d.status,
               reason: d.reason,
               cacheAgeSeconds: d.cacheAgeSeconds,
@@ -5242,8 +6557,16 @@ const deployTargets = siteConfig.deployTargets || {};
             };
             renderHostTile(target);
           }
-          resultEl.textContent = d.reachable ? `Responds (${d.status})` : (d.reason || 'Unreachable');
-          resultEl.className = d.reachable ? 'text-[10px] text-chrome-success' : 'text-[10px] text-chrome-danger';
+          resultEl.textContent = d.reachable
+            ? d.paused
+              ? `Paused screen live (${d.status})`
+              : `Responds (${d.status})`
+            : (d.reason || 'Unreachable');
+          resultEl.className = d.reachable
+            ? d.paused
+              ? 'text-[10px] text-read-accent'
+              : 'text-[10px] text-chrome-success'
+            : 'text-[10px] text-chrome-danger';
         } catch {
           resultEl.textContent = 'Check failed';
           resultEl.className = 'text-[10px] text-chrome-danger';
@@ -5252,8 +6575,10 @@ const deployTargets = siteConfig.deployTargets || {};
         }
       });
 
+      actions.appendChild(copyBtn);
+      actions.appendChild(checkBtn);
       container.appendChild(link);
-      container.appendChild(checkBtn);
+      container.appendChild(actions);
       displayEl.appendChild(container);
       displayEl.appendChild(resultEl);
     }
@@ -5287,6 +6612,46 @@ const deployTargets = siteConfig.deployTargets || {};
             ? { github: data.deployHidden.github === true }
             : {};
         currentGhHasPages = typeof data.hasPages === 'boolean' ? data.hasPages : null;
+        currentGhPagesPaused = Boolean(data.ghPagesPaused);
+        currentGhPagesPauseNote = typeof data.ghPagesPauseNote === 'string' ? data.ghPagesPauseNote : '';
+        currentGhPagesPauseWorkflowReady = Boolean(data.ghPagesPauseWorkflowReady);
+        if (
+          data.ghPagesPauseWorkflowState === 'ready' ||
+          data.ghPagesPauseWorkflowState === 'missing-workflow' ||
+          data.ghPagesPauseWorkflowState === 'missing-script' ||
+          data.ghPagesPauseWorkflowState === 'unreachable'
+        ) {
+          currentGhPagesPauseWorkflowState = data.ghPagesPauseWorkflowState;
+        } else {
+          currentGhPagesPauseWorkflowState = currentGhPagesPauseWorkflowReady ? 'ready' : 'missing-workflow';
+        }
+        currentGhPagesPauseFetchError =
+          data.ghPagesPauseFetchFailed && typeof data.ghPagesPauseFetchError === 'string'
+            ? `Remote fetch warning: ${data.ghPagesPauseFetchError}`
+            : '';
+        if (typeof data.ghPagesPauseTargetBranch === 'string' && data.ghPagesPauseTargetBranch) {
+          currentGhPagesPauseTargetBranch = data.ghPagesPauseTargetBranch;
+        }
+        syncGhPagesPauseButtons();
+        if (ghPauseModal && !ghPauseModal.classList.contains('hidden')) {
+          const desiredAction = currentGhPagesPaused ? 'resume' : 'pause';
+          if (desiredAction !== ghPauseModalAction) {
+            renderGhPauseModalContent();
+          } else {
+            syncGhPausePrereqUi();
+          }
+        }
+        applyHostingPausePayload(data.hostingPause);
+        EXTERNAL_PAUSE_HOSTS.forEach((h) => renderHostTile(h));
+        if (hostPauseModal && !hostPauseModal.classList.contains('hidden') && activeExternalPauseHost) {
+          const st = externalPauseState[activeExternalPauseHost];
+          const desiredAction = st.paused ? 'resume' : 'pause';
+          if (desiredAction !== hostPauseModalAction) {
+            renderHostPauseModalContent();
+          } else {
+            syncHostPausePrereqUi();
+          }
+        }
 
         currentPagesUrl = data.pagesUrl || '';
         if (targetUrlEl) {
@@ -5330,6 +6695,7 @@ const deployTargets = siteConfig.deployTargets || {};
             const ghData = await ghRes.json();
             liveSiteProbeState.github = {
               reachable: Boolean(ghData.reachable),
+              paused: Boolean(ghData.paused),
               status: ghData.status,
               reason: ghData.reason,
               cacheAgeSeconds: ghData.cacheAgeSeconds,
@@ -5400,6 +6766,7 @@ const deployTargets = siteConfig.deployTargets || {};
         const d = await r.json();
         liveSiteProbeState.github = {
           reachable: Boolean(d.reachable),
+          paused: Boolean(d.paused),
           status: d.status,
           reason: d.reason,
           cacheAgeSeconds: d.cacheAgeSeconds,
@@ -5407,10 +6774,14 @@ const deployTargets = siteConfig.deployTargets || {};
         };
         renderHostTile('github');
         note.textContent = d.reachable
-          ? `Live site responded (HTTP ${d.status}).`
+          ? d.paused
+            ? `Paused screen is live (HTTP ${d.status}).`
+            : `Live site responded (HTTP ${d.status}).`
           : (d.reason || 'Site did not respond yet.');
         note.className = d.reachable
-          ? 'text-[11px] text-chrome-success'
+          ? d.paused
+            ? 'text-[11px] text-read-accent'
+            : 'text-[11px] text-chrome-success'
           : 'text-[11px] text-chrome-danger';
       } catch {
         note.textContent = 'Could not check site right now.';
@@ -5512,7 +6883,7 @@ const deployTargets = siteConfig.deployTargets || {};
     let currentSearchQuery = '';
 
     function isAnySettingsModalOpen(): boolean {
-      const overlayIds = ['device-flow-modal', 'delete-terminal-modal', 'trash-preview-modal', 'host-remove-modal'];
+      const overlayIds = ['device-flow-modal', 'delete-terminal-modal', 'trash-preview-modal', 'host-remove-modal', 'gh-pages-pause-modal', 'host-pause-modal'];
       if (overlayIds.some((id) => {
         const el = document.getElementById(id);
         return el && !el.classList.contains('hidden');
@@ -5530,6 +6901,7 @@ const deployTargets = siteConfig.deployTargets || {};
 
     function applyNormalCategoryView(catId: SettingsCategoryId) {
       activeSettingsCategory = catId;
+      (window as any).__pomegranateSettingsSearchActive = false;
       try {
         localStorage.setItem(SETTINGS_CAT_STORAGE_KEY, catId);
       } catch {}
@@ -5570,6 +6942,7 @@ const deployTargets = siteConfig.deployTargets || {};
     function applySearchFilter(rawQuery: string) {
       currentSearchQuery = rawQuery;
       const terms = tokenizeQuery(rawQuery);
+      (window as any).__pomegranateSettingsSearchActive = terms.length > 0;
       searchClearBtn?.classList.toggle('hidden', rawQuery.length === 0);
 
       if (terms.length === 0) {
@@ -6019,6 +7392,17 @@ const deployTargets = siteConfig.deployTargets || {};
         if (!isUnsavedPopoverOpen()) return;
         if (dockStatusWrapper && !dockStatusWrapper.contains(e.target as Node)) {
           closeUnsavedPopover(false);
+        }
+      },
+      { signal: settingsSignal }
+    );
+
+    window.addEventListener(
+      'pomegranate:settings-category-changed',
+      (e: any) => {
+        const nextCat = e.detail?.category;
+        if (isValidSettingsCategory(nextCat)) {
+          activeSettingsCategory = nextCat;
         }
       },
       { signal: settingsSignal }

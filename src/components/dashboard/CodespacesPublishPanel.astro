@@ -76,10 +76,26 @@ import Button from '@/components/chrome/Button.astro';
               >
                 —
               </a>
-              <span id="cs-branch-pill" class="text-[10px] px-1.5 py-0.5 border border-read-border rounded-[2px] text-read-text-secondary">
-                —
+              <span
+                id="cs-branch-pill"
+                class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 bg-read-bg-base border border-read-border hover:border-read-border-strong focus-within:border-read-accent rounded-[2px] text-read-text-secondary transition-colors"
+              >
+                <label for="cs-branch-select" class="shrink-0 cursor-pointer select-none">branch:</label>
+                <select
+                  id="cs-branch-select"
+                  aria-label="Target branch to push"
+                  class="bg-read-bg-base text-read-text-primary font-mono text-[10px] outline-none cursor-pointer max-w-[220px] sm:max-w-[280px] disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled
+                >
+                  <option value="">—</option>
+                </select>
               </span>
             </div>
+            <p
+              id="cs-branch-note"
+              class="hidden text-[10px] text-read-text-secondary"
+              role="status"
+            ></p>
             <!-- Non-destructive hint when local git remote points to an old renamed repository -->
             <div
               id="deploy-rename-hint"
@@ -570,6 +586,7 @@ import Button from '@/components/chrome/Button.astro';
     canonicalRemoteUrl?: string | null;
     renameCommand?: string | null;
     branch?: string;
+    branches?: string[];
     remote?: string;
     repoUrl?: string | null;
     actionsUrl?: string | null;
@@ -613,6 +630,7 @@ import Button from '@/components/chrome/Button.astro';
 
     let csState: UnifiedStatus = {};
     let isRunning = false;
+    let selectedBranch = '';
 
     const pushBtns = Array.from(
       document.querySelectorAll('#cs-push-btn-tui, #cs-push-btn-std')
@@ -620,7 +638,8 @@ import Button from '@/components/chrome/Button.astro';
     const ackBtn = document.getElementById('cs-ack-public-btn') as HTMLButtonElement | null;
     const statusLine = document.getElementById('cs-status-line');
     const repoLink = document.getElementById('deploy-remote-repo') as HTMLAnchorElement | null;
-    const branchPill = document.getElementById('cs-branch-pill');
+    const branchSelect = document.getElementById('cs-branch-select') as HTMLSelectElement | null;
+    const branchNote = document.getElementById('cs-branch-note');
     const warningsPanel = document.getElementById('cs-warnings-panel');
     const warningsList = document.getElementById('cs-warnings-list');
     const stepList = document.getElementById('cs-step-list');
@@ -662,6 +681,26 @@ import Button from '@/components/chrome/Button.astro';
         btn.classList.toggle('opacity-50', disabled);
         btn.classList.toggle('pointer-events-none', disabled);
       });
+      if (branchSelect) {
+        const hasOptions = branchSelect.options.length > 0 && Boolean(branchSelect.options[0].value);
+        branchSelect.disabled = disabled || !hasOptions;
+      }
+    }
+
+    function updateBranchNote() {
+      if (!branchNote) return;
+      const activeBranch = csState.branch || '';
+      const targetBranch = branchSelect?.value || activeBranch;
+      if (activeBranch && targetBranch && targetBranch !== activeBranch) {
+        branchNote.textContent =
+          (csState.changedCount || 0) > 0
+            ? `Pushes existing commits on "${targetBranch}". Unsaved changes commit on checked-out branch "${activeBranch}".`
+            : `Pushes branch "${targetBranch}" without switching your checked-out branch ("${activeBranch}").`;
+        branchNote.classList.remove('hidden');
+      } else {
+        branchNote.textContent = '';
+        branchNote.classList.add('hidden');
+      }
     }
 
     function setStepState(step: string, state: 'pending' | 'active' | 'done' | 'error') {
@@ -984,8 +1023,37 @@ import Button from '@/components/chrome/Button.astro';
           repoLink.textContent = st.remote || 'Not connected';
         }
       }
-      if (branchPill) {
-        branchPill.textContent = st.branch ? `branch: ${st.branch}` : '—';
+      if (branchSelect) {
+        const activeBranch = st.branch || '';
+        const availableBranches =
+          Array.isArray(st.branches) && st.branches.length > 0
+            ? Array.from(new Set([activeBranch, ...st.branches].filter(Boolean)))
+            : activeBranch
+              ? [activeBranch]
+              : [];
+        const prev = selectedBranch || branchSelect.value;
+
+        branchSelect.replaceChildren();
+        if (availableBranches.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = '—';
+          branchSelect.appendChild(opt);
+          branchSelect.disabled = true;
+          selectedBranch = '';
+        } else {
+          availableBranches.forEach((b) => {
+            const opt = document.createElement('option');
+            opt.value = b;
+            opt.textContent = b === activeBranch ? `${b} (active)` : b;
+            branchSelect.appendChild(opt);
+          });
+          const nextValue = prev && availableBranches.includes(prev) ? prev : activeBranch;
+          branchSelect.value = nextValue;
+          selectedBranch = nextValue;
+          branchSelect.disabled = isRunning;
+        }
+        updateBranchNote();
       }
 
       const renameHint = document.getElementById('deploy-rename-hint');
@@ -1224,11 +1292,12 @@ import Button from '@/components/chrome/Button.astro';
 
         for (let attempt = 0; attempt < (csState.isCodespaces ? 3 : 1); attempt++) {
           setStepState('push', 'active');
+          const targetBranch = branchSelect?.value || csState.branch;
           const pushRes = await fetch('/api/git-push', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              branch: csState.branch,
+              branch: targetBranch,
               message,
               alignAction: pushAlignAction,
               checkRemoteFirst: Boolean(csState.isCodespaces && csState.isFork && attempt === 0),
@@ -1297,6 +1366,10 @@ import Button from '@/components/chrome/Button.astro';
     }
 
     pushBtns.forEach((btn) => btn.addEventListener('click', runOneButtonFlow));
+    branchSelect?.addEventListener('change', () => {
+      selectedBranch = branchSelect.value;
+      updateBranchNote();
+    });
     refreshBtn?.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
     });
@@ -1359,3 +1432,10 @@ import Button from '@/components/chrome/Button.astro';
   }
   document.addEventListener('astro:page-load', initCodespacesPublishPanel);
 </script>
+
+<style>
+  #cs-branch-select option {
+    background-color: var(--read-bg-surface);
+    color: var(--read-text-primary);
+  }
+</style>

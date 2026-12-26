@@ -48,6 +48,14 @@ describe('deriveHostTileState (single source of truth)', () => {
 
     expect(
       deriveHostTileState({
+        host: 'netlify',
+        liveUrl: url,
+        probe: { reachable: true, paused: true, status: 200, reason: 'Paused screen is live (HTTP 200)' },
+      })
+    ).toMatchObject({ tone: 'neutral', label: 'Paused (live)' });
+
+    expect(
+      deriveHostTileState({
         host: 'github',
         liveUrl: url,
         ghWorkflowState: 'building',

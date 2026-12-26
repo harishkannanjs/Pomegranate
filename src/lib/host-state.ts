@@ -9,6 +9,7 @@ export type HostBadgeTone = 'live' | 'not-setup' | 'neutral';
 
 export interface HostProbeSnapshot {
   reachable: boolean;
+  paused?: boolean;
   status?: number;
   reason?: string;
   cacheAgeSeconds?: number;
@@ -86,8 +87,16 @@ export function deriveHostTileState(input: DeriveHostTileInput): HostTileState {
     };
   }
 
-  // 5. Live probe confirmed reachable (HTTP 2xx)
+  // 5. Live probe confirmed reachable (HTTP 2xx) — distinguish paused maintenance screen
   if (probe?.reachable) {
+    if (probe.paused) {
+      return {
+        tone: 'neutral',
+        label: 'Paused (live)',
+        statusMsg: probe.reason || 'Paused maintenance screen is live.',
+        isOffline404: false,
+      };
+    }
     return {
       tone: 'live',
       label: 'Live',

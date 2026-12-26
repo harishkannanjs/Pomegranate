@@ -47,6 +47,17 @@ import {
   resolveRootHostSiteUrl,
 } from './src/lib/deploy-status.ts';
 import {
+  getGitHubPagesPauseStatus,
+  installGitHubPagesPauseWorkflow,
+  toggleGitHubPagesPause,
+} from './src/lib/github-pages-pause.ts';
+import {
+  getAllHostPauseStatuses,
+  installHostPauseHook,
+  isPauseHost,
+  toggleHostPause,
+} from './src/lib/hosting-pause.ts';
+import {
   patchAstroDataStore,
   patchAstroImmutableDataStore,
   patchAstroRouteCacheHook,
@@ -2172,12 +2183,30 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
               forceRefresh,
             });
 
+            const hostingPause = forceRefresh
+              ? await sharedGitMutex(() =>
+                  getAllHostPauseStatuses(cwd, status.defaultBranch || null, undefined, {
+                    fetchRemote: true,
+                  })
+                )
+              : await getAllHostPauseStatuses(cwd, status.defaultBranch || null);
+            const ghPauseStatus = hostingPause.github;
+
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
               ...status,
               authStatus,
               liveDeploy,
               pagesStatus: liveDeploy.pagesStatus || null,
+              ghPagesPaused: ghPauseStatus.paused,
+              ghPagesPauseNote: ghPauseStatus.note,
+              ghPagesPausedAt: ghPauseStatus.pausedAt,
+              ghPagesPauseWorkflowReady: ghPauseStatus.hookReady,
+              ghPagesPauseWorkflowState: ghPauseStatus.hookState,
+              ghPagesPauseTargetBranch: ghPauseStatus.targetBranch,
+              ghPagesPauseFetchFailed: Boolean(ghPauseStatus.fetchFailed),
+              ghPagesPauseFetchError: ghPauseStatus.fetchError || null,
+              hostingPause,
             }));
           } catch (err) {
             res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -2187,6 +2216,204 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
           res.writeHead(405, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Method not allowed' }));
         }
+      });
+
+      registerApi('/api/hosting-pause/install', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', async () => {
+          try {
+            let payload = null;
+            try { payload = JSON.parse(body || '{}'); } catch {}
+            if (!payload || typeof payload !== 'object' || payload.confirm !== true) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Explicit confirmation is required.' }));
+              return;
+            }
+            const host = payload.host;
+            if (!isPauseHost(host)) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Invalid hosting platform.' }));
+              return;
+            }
+            const cwd = process.cwd();
+            const status = await getUnifiedDeployStatus({ cwd, env: process.env });
+            const result = await sharedGitMutex(() =>
+              installHostPauseHook({
+                host,
+                cwd,
+                defaultBranch: status.defaultBranch || null,
+              })
+            );
+            const httpCode = result.success
+              ? 200
+              : result.code === 'WORKFLOW_PERMISSION' || result.code === 'BRANCH_PROTECTED'
+                ? 403
+                : result.code === 'NEEDS_SYNC'
+                  ? 409
+                  : 500;
+            res.writeHead(httpCode, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ...result, workflowUrl: status.workflowUrl || null }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
+          }
+        });
+      });
+
+      registerApi('/api/hosting-pause', (req, res, next) => {
+        const subPath = (req.url || '').split('?')[0];
+        if (subPath !== '' && subPath !== '/') {
+          next();
+          return;
+        }
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', async () => {
+          try {
+            let payload = null;
+            try { payload = JSON.parse(body || '{}'); } catch {}
+            if (!payload || typeof payload !== 'object' || payload.confirm !== true) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Explicit confirmation is required.' }));
+              return;
+            }
+            const host = payload.host;
+            if (!isPauseHost(host)) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Invalid hosting platform.' }));
+              return;
+            }
+            const action = payload.action;
+            if (action !== 'pause' && action !== 'resume') {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Action must be "pause" or "resume".' }));
+              return;
+            }
+            const cwd = process.cwd();
+            const status = await getUnifiedDeployStatus({ cwd, env: process.env });
+            const result = await sharedGitMutex(() =>
+              toggleHostPause({
+                host,
+                action,
+                cwd,
+                defaultBranch: status.defaultBranch || null,
+                note: typeof payload.note === 'string' ? payload.note : '',
+              })
+            );
+            const code = result.success
+              ? 200
+              : (!result.hookReady && action === 'pause') || result.code === 'NEEDS_SYNC'
+                ? 409
+                : result.code === 'BRANCH_PROTECTED'
+                  ? 403
+                  : 500;
+            res.writeHead(code, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ...result, workflowUrl: status.workflowUrl || null }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
+          }
+        });
+      });
+
+      registerApi('/api/gh-pages-pause/install-workflow', (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', async () => {
+          try {
+            let payload = null;
+            try { payload = JSON.parse(body || '{}'); } catch {}
+            if (!payload || typeof payload !== 'object' || payload.confirm !== true) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Explicit confirmation is required.' }));
+              return;
+            }
+            const cwd = process.cwd();
+            const status = await getUnifiedDeployStatus({ cwd, env: process.env });
+            const result = await sharedGitMutex(() =>
+              installGitHubPagesPauseWorkflow({
+                cwd,
+                defaultBranch: status.defaultBranch || null,
+              })
+            );
+            const httpCode = result.success
+              ? 200
+              : result.code === 'WORKFLOW_PERMISSION' || result.code === 'BRANCH_PROTECTED'
+                ? 403
+                : result.code === 'NEEDS_SYNC'
+                  ? 409
+                  : 500;
+            res.writeHead(httpCode, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ...result, workflowUrl: status.workflowUrl || null }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
+          }
+        });
+      });
+
+      registerApi('/api/gh-pages-pause', (req, res, next) => {
+        const subPath = (req.url || '').split('?')[0];
+        if (subPath !== '' && subPath !== '/') {
+          next();
+          return;
+        }
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'Method not allowed' }));
+          return;
+        }
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+        req.on('end', async () => {
+          try {
+            let payload = null;
+            try { payload = JSON.parse(body || '{}'); } catch {}
+            if (!payload || typeof payload !== 'object' || payload.confirm !== true) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Explicit confirmation is required.' }));
+              return;
+            }
+            const action = payload.action;
+            if (action !== 'pause' && action !== 'resume') {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Action must be "pause" or "resume".' }));
+              return;
+            }
+            const cwd = process.cwd();
+            const status = await getUnifiedDeployStatus({ cwd, env: process.env });
+            const result = await sharedGitMutex(() =>
+              toggleGitHubPagesPause({
+                cwd,
+                action,
+                defaultBranch: status.defaultBranch || null,
+                note: typeof payload.note === 'string' ? payload.note : '',
+              })
+            );
+            const code = result.success ? 200 : !result.workflowReady && action === 'pause' ? 409 : 500;
+            res.writeHead(code, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ...result, workflowUrl: status.workflowUrl || null }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: sanitizeGitOutput(err.message) }));
+          }
+        });
       });
 
       registerApi('/api/git-status', async (req, res) => {

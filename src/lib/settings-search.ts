@@ -216,7 +216,6 @@ const FEATURE_FIELD_LABELS: Record<string, string> = {
 };
 
 const PRIVACY_FIELD_LABELS: Record<string, string> = {
-  analytics: 'Opt-in Cookie-Free Analytics',
   footerNote: 'Footer Privacy Notice',
 };
 

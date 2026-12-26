@@ -45,7 +45,6 @@
   "name": "Pomegranate",
   "githubUsername": "harishkannanjs",
   "privacy": {
-    "analytics": true,
     "footerNote": true
   },
   "deployTargets": {

@@ -139,35 +139,6 @@ const devCodespaceHost = import.meta.env.DEV ? getCodespacesAllowedHost(process.
       })();
     </script>
 
-    <!-- Cookie-Free Privacy Analytics (Active when opt-in enabled in profile.json or localStorage) -->
-    <script is:inline>
-      (function() {
-        try {
-          let storedPrivacy = localStorage.getItem('pomegranate_privacy');
-          if (!storedPrivacy) {
-            const legacyPrivacy = localStorage.getItem('blogly_privacy');
-            if (legacyPrivacy) {
-              storedPrivacy = legacyPrivacy;
-              try {
-                localStorage.setItem('pomegranate_privacy', legacyPrivacy);
-                localStorage.removeItem('blogly_privacy');
-              } catch {}
-            }
-          }
-          const isEnabled = storedPrivacy ? JSON.parse(storedPrivacy).analytics : false;
-          if (isEnabled && typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('pomegranate:analytics', {
-              detail: {
-                path: window.location.pathname,
-                referrer: document.referrer || null,
-                timestamp: Date.now(),
-              }
-            }));
-          }
-        } catch {}
-      })();
-    </script>
-
     <!-- Global Author Profile & Identity Live Sync Script -->
     <script is:inline>
       (function() {

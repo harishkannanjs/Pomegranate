@@ -26,7 +26,6 @@ export interface FeaturesConfig {
 }
 
 export interface PrivacyConfig {
-  analytics?: boolean;
   footerNote?: boolean;
 }
 
@@ -153,7 +152,6 @@ function createSiteConfig(profileData: typeof defaultProfileData): SiteConfig {
       ...((profileData as any).features || {}),
     },
     privacy: {
-      analytics: false,
       footerNote: true,
       ...((profileData as any).privacy || {}),
     },

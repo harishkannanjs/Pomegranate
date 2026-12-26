@@ -37,15 +37,31 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Check GitHub Pages Pause Marker
+        id: pages_pause
+        run: |
+          if [ -f .github/pages-paused ]; then
+            echo "paused=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "paused=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Emit Paused Page (GitHub Pages Only)
+        if: steps.pages_pause.outputs.paused == 'true'
+        run: node scripts/emit-gh-pages-paused.mjs
+
       - name: Verify Types and Content Schema
+        if: steps.pages_pause.outputs.paused != 'true'
         run: bun run astro check
 
       - name: Build Static Site & OG Images
+        if: steps.pages_pause.outputs.paused != 'true'
         run: bun run build:astro
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
 
       - name: Build Pagefind Static Search Index
+        if: steps.pages_pause.outputs.paused != 'true'
         run: bun run pagefind
 
       - name: Upload Pages Artifact

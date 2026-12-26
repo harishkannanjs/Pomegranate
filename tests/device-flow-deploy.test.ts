@@ -276,11 +276,12 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       expect(parsed.outputDirectory).toBe('dist');
     });
 
-    it('verifies netlify.toml exists, specifies bun build command, and publishes dist', () => {
+    it('verifies netlify.toml exists, specifies bun build command (with isolated pause check), and publishes dist', () => {
       const netlifyPath = path.resolve(process.cwd(), 'netlify.toml');
       expect(fs.existsSync(netlifyPath)).toBe(true);
       const content = fs.readFileSync(netlifyPath, 'utf-8');
-      expect(content).toContain('command = "bun run build"');
+      expect(content).toContain('bun run build');
+      expect(content).toContain('.hosting/netlify-paused');
       expect(content).toContain('publish = "dist"');
     });
 
@@ -313,11 +314,33 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       }
       expect(result).not.toContain('Pause live site');
       expect(result).not.toContain('Pause monitoring');
-      expect(result).not.toContain('id="host-pause-modal"');
-      expect(result).not.toContain('id="host-pause-note-input"');
       expect(result).not.toContain('id="host-remove-pause-instead-btn"');
       expect(result).toContain('Unpublish GitHub Pages');
       expect(result).not.toContain('Turn off on GitHub');
+
+      // GitHub Pages–only isolated Pause / Resume button (left of Unpublish) and modal
+      const ghTileStart = result.indexOf('data-host-tile="github"');
+      const netlifyTileStart = result.indexOf('data-host-tile="netlify"');
+      const pauseBtnIdx = result.indexOf('data-action="gh-pages-pause-toggle"');
+      const unpubBtnIdx = result.indexOf('Unpublish GitHub Pages');
+      expect(pauseBtnIdx).toBeGreaterThan(ghTileStart);
+      expect(pauseBtnIdx).toBeLessThan(netlifyTileStart);
+      expect(pauseBtnIdx).toBeLessThan(unpubBtnIdx);
+      expect(result.match(/data-action="gh-pages-pause-toggle"/g)).toHaveLength(2); // TUI + Std inside GitHub Pages tile only
+      expect(result).toContain('id="gh-pages-pause-modal"');
+      expect(result).toContain('id="gh-pages-pause-note-input"');
+      expect(result).toContain('id="gh-pages-pause-install-wf-btn"');
+      expect(result).toContain('id="gh-pages-pause-recheck-btn"');
+      expect(result).toContain('id="gh-pages-pause-edit-wf-link"');
+      expect(result).toContain('id="gh-pages-pause-pages-settings-link"');
+
+      // External host (Netlify, Vercel, Cloudflare Pages) isolated Pause / Resume buttons and shared modal
+      for (const extHost of ['netlify', 'vercel', 'cloudflare']) {
+        expect(result).toContain(`data-action="host-pause-toggle" data-host="${extHost}"`);
+      }
+      expect(result).toContain('id="host-pause-modal"');
+      expect(result).toContain('id="host-pause-install-hook-btn"');
+      expect(result).toContain('id="host-pause-recheck-btn"');
 
       // Guided Removal modal
       expect(result).toContain('id="host-remove-modal"');
@@ -349,6 +372,8 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       expect(result).toContain('id="vercel-project-name"');
       expect(result).toContain('id="vercel-url-preview"');
       expect(result).toContain('data-host-steps="vercel"');
+      expect(result).toContain('no copy repo created');
+      expect(result).not.toContain('vercel.com/new/clone?repository-url=');
 
       expect(result).toContain('Cloudflare Pages');
       expect(result).toContain('data-action="deploy-cloudflare"');
