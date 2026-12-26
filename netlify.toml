@@ -1,5 +1,5 @@
 [build]
-  command = "bun run build"
+  command = "if [ -f .hosting/netlify-paused ]; then node scripts/emit-netlify-paused.mjs; else bun run build; fi"
   publish = "dist"
 
 [build.environment]
