@@ -17,6 +17,7 @@ import {
 } from './codespaces-git.ts';
 import { parsePostFile } from './posts/reader.ts';
 import { readLocalVersion } from './update-check.ts';
+import type { ExternalDeploySignal, ExternalHostPlatform } from './host-state.ts';
 
 const execAsync = promisify(execCb);
 
@@ -1115,12 +1116,538 @@ export function isSafePublicHttpUrl(urlStr: string): boolean {
   return true;
 }
 
+export interface ExternalDeploySignalsMap {
+  vercel: ExternalDeploySignal;
+  netlify: ExternalDeploySignal;
+  cloudflare: ExternalDeploySignal;
+}
+
+export interface NetlifySiteLinkInfo {
+  linkedRepoUrl: string | null;
+  matchesRepo: boolean | null;
+  publishedState: string | null;
+  commitRef: string | null;
+  sslUrl: string | null;
+}
+
 const liveStatusCache = new Map<string, { at: number; data: LiveDeployStatus }>();
 const siteReachCache = new Map<string, { at: number; data: SiteReachabilityResult }>();
+const externalSignalsCache = new Map<string, { at: number; data: ExternalDeploySignalsMap }>();
+const externalDeploymentUrlsCache = new Map<
+  string,
+  { at: number; data: Partial<Record<ExternalHostPlatform, string>> }
+>();
+const netlifyLinkCache = new Map<string, { at: number; data: NetlifySiteLinkInfo | null }>();
 
 export function clearDeployStatusCaches(): void {
   liveStatusCache.clear();
   siteReachCache.clear();
+  externalSignalsCache.clear();
+  externalDeploymentUrlsCache.clear();
+  netlifyLinkCache.clear();
+}
+
+function emptyExternalSignal(
+  state: ExternalDeploySignal['state'] = 'none',
+  summary = ''
+): ExternalDeploySignal {
+  return { state, summary, source: 'none' };
+}
+
+function isAllowedProviderHost(platform: ExternalHostPlatform, host: string): boolean {
+  const lower = host.toLowerCase();
+  if (platform === 'vercel') {
+    return lower === 'vercel.com' || lower.endsWith('.vercel.app');
+  }
+  if (platform === 'netlify') {
+    return lower === 'app.netlify.com' || lower.endsWith('.netlify.app');
+  }
+  return lower === 'dash.cloudflare.com' || lower.endsWith('.pages.dev');
+}
+
+export function sanitizeProviderUrl(
+  platform: ExternalHostPlatform,
+  rawUrl: string | undefined | null
+): string | undefined {
+  if (!rawUrl || typeof rawUrl !== 'string') return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return undefined;
+  if (!isAllowedProviderHost(platform, parsed.hostname)) return undefined;
+  return parsed.toString();
+}
+
+function extractVercelProjectUrl(deploymentUrl: string | undefined): string | undefined {
+  if (!deploymentUrl) return undefined;
+  try {
+    const parsed = new URL(deploymentUrl);
+    if (parsed.hostname.toLowerCase() !== 'vercel.com') return undefined;
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    if (parts.length >= 2) {
+      return `https://vercel.com/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}`;
+    }
+  } catch {}
+  return undefined;
+}
+
+function extractDetectedLiveUrl(
+  platform: ExternalHostPlatform,
+  candidates: Array<string | undefined | null>
+): string | undefined {
+  const suffix =
+    platform === 'vercel'
+      ? '.vercel.app'
+      : platform === 'netlify'
+        ? '.netlify.app'
+        : '.pages.dev';
+
+  const rx = new RegExp(`https://[a-z0-9.-]+\\${suffix}(?:/[a-z0-9._~:/?#\\[\\]@!$&'()*+,;=-]*)?`, 'gi');
+
+  for (const raw of candidates) {
+    if (!raw || typeof raw !== 'string') continue;
+    const matches = raw.match(rx) || [];
+    for (const m of matches) {
+      const cleaned = m.replace(/[).,;'"`]+$/, '');
+      const safe = sanitizeProviderUrl(platform, cleaned);
+      if (safe && new URL(safe).hostname.toLowerCase().endsWith(suffix)) {
+        return new URL(safe).origin;
+      }
+    }
+  }
+  return undefined;
+}
+
+function isSafeRepoSegment(seg: string | null | undefined): seg is string {
+  return Boolean(seg && seg !== '.' && seg !== '..' && SAFE_GH_SEG.test(seg));
+}
+
+function mapStatusState(raw: string | undefined): ExternalDeploySignal['state'] {
+  const s = (raw || '').toLowerCase();
+  if (s === 'success') return 'success';
+  if (s === 'pending' || s === 'queued' || s === 'in_progress') return 'pending';
+  if (s === 'failure' || s === 'timed_out') return 'failure';
+  if (s === 'error' || s === 'cancelled') return 'error';
+  return 'none';
+}
+
+function mapCheckRunState(status?: string, conclusion?: string | null): ExternalDeploySignal['state'] {
+  const st = (status || '').toLowerCase();
+  if (st === 'queued' || st === 'waiting' || st === 'pending' || st === 'in_progress') {
+    return 'pending';
+  }
+  if (st === 'completed') {
+    const c = (conclusion || '').toLowerCase();
+    if (c === 'success') return 'success';
+    if (c === 'failure' || c === 'timed_out' || c === 'action_required') return 'failure';
+    if (c === 'cancelled' || c === 'startup_failure') return 'error';
+  }
+  return 'none';
+}
+
+function pickBestSignal(
+  platform: ExternalHostPlatform,
+  label: string,
+  candidates: ExternalDeploySignal[]
+): ExternalDeploySignal {
+  const actionable = candidates.filter((c) => c.state !== 'none' && c.state !== 'unavailable');
+  if (actionable.length === 0) return emptyExternalSignal('none', '');
+
+  actionable.sort((a, b) => {
+    const ta = a.updatedAt ? Date.parse(a.updatedAt) || 0 : 0;
+    const tb = b.updatedAt ? Date.parse(b.updatedAt) || 0 : 0;
+    return tb - ta;
+  });
+
+  const best = { ...actionable[0] };
+  if (!best.summary) {
+    best.summary =
+      best.state === 'success'
+        ? `${label} deployment confirmed on GitHub.`
+        : best.state === 'pending'
+          ? `Deploying on ${label}...`
+          : `Latest ${label} deployment failed on GitHub.`;
+  }
+  if (platform === 'vercel' && best.deploymentUrl && !best.projectUrl) {
+    best.projectUrl = extractVercelProjectUrl(best.deploymentUrl);
+  }
+  return best;
+}
+
+/**
+ * Checks GitHub Commit Statuses + Check Runs on the remote branch tip to detect
+ * external host deployments (Vercel, Netlify, Cloudflare Pages) with zero backend
+ * and zero extra setup on public repos (optional Device Flow token for private repos).
+ */
+export async function checkExternalDeploySignals(options: {
+  owner: string | null;
+  repo: string | null;
+  ref?: string | null;
+  token?: string | null;
+  fetchFn?: typeof fetch;
+  now?: number;
+  forceRefresh?: boolean;
+}): Promise<ExternalDeploySignalsMap> {
+  const now = options.now ?? Date.now();
+  const unavailable = (summary: string): ExternalDeploySignalsMap => ({
+    vercel: emptyExternalSignal('unavailable', summary),
+    netlify: emptyExternalSignal('unavailable', summary),
+    cloudflare: emptyExternalSignal('unavailable', summary),
+  });
+
+  if (!isSafeRepoSegment(options.owner) || !isSafeRepoSegment(options.repo)) {
+    return unavailable('Connect your GitHub repository to check external deploy status.');
+  }
+
+  const ref = (options.ref || 'HEAD').trim() || 'HEAD';
+  const key = `${options.owner}/${options.repo}@${ref}`.toLowerCase();
+  if (!options.forceRefresh) {
+    const hit = externalSignalsCache.get(key);
+    if (hit && now - hit.at < STATUS_CACHE_TTL_MS) {
+      return hit.data;
+    }
+  }
+
+  const fetchFn = options.fetchFn || globalThis.fetch;
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'Pomegranate-Dashboard/1.0',
+  };
+  if (options.token) {
+    headers.Authorization = `Bearer ${options.token}`;
+  }
+
+  const base = `https://api.github.com/repos/${encodeURIComponent(options.owner)}/${encodeURIComponent(options.repo)}/commits/${encodeURIComponent(ref)}`;
+
+  try {
+    const [statusRes, checksRes] = await Promise.allSettled([
+      fetchFn(`${base}/status`, { headers, signal: AbortSignal.timeout(5000) }),
+      fetchFn(`${base}/check-runs?per_page=30`, { headers, signal: AbortSignal.timeout(5000) }),
+    ]);
+
+    let anyOk = false;
+    let rateLimited = false;
+    const buckets: Record<ExternalHostPlatform, ExternalDeploySignal[]> = {
+      vercel: [],
+      netlify: [],
+      cloudflare: [],
+    };
+
+    if (statusRes.status === 'fulfilled') {
+      const res = statusRes.value;
+      if (res.ok) {
+        anyOk = true;
+        const json = (await res.json().catch(() => ({}))) as any;
+        const statuses: any[] = Array.isArray(json?.statuses) ? json.statuses : [];
+        for (const st of statuses) {
+          const ctx = typeof st?.context === 'string' ? st.context.trim() : '';
+          let platform: ExternalHostPlatform | null = null;
+          if (/^vercel(\b|$)/i.test(ctx)) platform = 'vercel';
+          else if (/^(?:deploy\/)?netlify(\b|$)/i.test(ctx)) platform = 'netlify';
+          else if (/^cloudflare(\b|$)/i.test(ctx)) platform = 'cloudflare';
+          if (!platform) continue;
+
+          const state = mapStatusState(st?.state);
+          const deploymentUrl = sanitizeProviderUrl(platform, st?.target_url);
+          const description = typeof st?.description === 'string' ? st.description.trim() : '';
+          buckets[platform].push({
+            state,
+            summary: description,
+            source: 'status',
+            deploymentUrl,
+            projectUrl: platform === 'vercel' ? extractVercelProjectUrl(deploymentUrl) : undefined,
+            detectedLiveUrl: extractDetectedLiveUrl(platform, [st?.target_url, description]),
+            updatedAt: typeof st?.updated_at === 'string' ? st.updated_at : undefined,
+            context: ctx || undefined,
+          });
+        }
+      } else if (res.status === 403 || res.status === 429) {
+        rateLimited = true;
+      }
+    }
+
+    if (checksRes.status === 'fulfilled') {
+      const res = checksRes.value;
+      if (res.ok) {
+        anyOk = true;
+        const json = (await res.json().catch(() => ({}))) as any;
+        const runs: any[] = Array.isArray(json?.check_runs) ? json.check_runs : [];
+        for (const run of runs) {
+          const slug = typeof run?.app?.slug === 'string' ? run.app.slug.toLowerCase() : '';
+          const name = typeof run?.name === 'string' ? run.name.trim() : '';
+          let platform: ExternalHostPlatform | null = null;
+          if (slug === 'vercel' || /^vercel(\b|$)/i.test(name)) platform = 'vercel';
+          else if (slug === 'netlify' || /^netlify(\b|$)/i.test(name)) platform = 'netlify';
+          else if (slug === 'cloudflare-pages' || /^cloudflare pages/i.test(name)) {
+            platform = 'cloudflare';
+          }
+          if (!platform) continue;
+
+          const state = mapCheckRunState(run?.status, run?.conclusion);
+          const deploymentUrl = sanitizeProviderUrl(platform, run?.details_url || run?.html_url);
+          const title = typeof run?.output?.title === 'string' ? run.output.title.trim() : '';
+          const summaryText =
+            typeof run?.output?.summary === 'string' ? run.output.summary.trim() : '';
+          buckets[platform].push({
+            state,
+            summary: title,
+            source: 'check_run',
+            deploymentUrl,
+            projectUrl: platform === 'vercel' ? extractVercelProjectUrl(deploymentUrl) : undefined,
+            detectedLiveUrl: extractDetectedLiveUrl(platform, [
+              run?.details_url,
+              summaryText,
+              title,
+            ]),
+            updatedAt:
+              typeof run?.completed_at === 'string'
+                ? run.completed_at
+                : typeof run?.started_at === 'string'
+                  ? run.started_at
+                  : undefined,
+            context: name || slug || undefined,
+          });
+        }
+      } else if (res.status === 403 || res.status === 429) {
+        rateLimited = true;
+      }
+    }
+
+    if (!anyOk) {
+      const msg = rateLimited
+        ? 'GitHub rate limit reached — external deploy detection paused briefly.'
+        : 'Could not read external deploy status from GitHub right now.';
+      const data = unavailable(msg);
+      externalSignalsCache.set(key, { at: now, data });
+      return data;
+    }
+
+    const data: ExternalDeploySignalsMap = {
+      vercel: pickBestSignal('vercel', 'Vercel', buckets.vercel),
+      netlify: pickBestSignal('netlify', 'Netlify', buckets.netlify),
+      cloudflare: pickBestSignal('cloudflare', 'Cloudflare Pages', buckets.cloudflare),
+    };
+    externalSignalsCache.set(key, { at: now, data });
+    return data;
+  } catch {
+    return unavailable('External deploy status unavailable right now (offline or timed out).');
+  }
+}
+
+/**
+ * Discovers actual hosted live URLs (`*.vercel.app`, `*.netlify.app`, `*.pages.dev`)
+ * via GitHub's Deployments API `environment_url`, which stays available on public repos
+ * without auth (and forwards the Device Flow token on private repos).
+ *
+ * Strictly ignores dashboard URLs (`vercel.com`, `app.netlify.com`, `dash.cloudflare.com`)
+ * because those return HTTP 200 even after a project is deleted.
+ */
+export async function discoverExternalDeploymentUrls(options: {
+  owner: string | null;
+  repo: string | null;
+  token?: string | null;
+  fetchFn?: typeof fetch;
+  now?: number;
+  forceRefresh?: boolean;
+}): Promise<Partial<Record<ExternalHostPlatform, string>>> {
+  const now = options.now ?? Date.now();
+  if (!isSafeRepoSegment(options.owner) || !isSafeRepoSegment(options.repo)) {
+    return {};
+  }
+
+  const key = `${options.owner}/${options.repo}`.toLowerCase();
+  if (!options.forceRefresh) {
+    const hit = externalDeploymentUrlsCache.get(key);
+    if (hit && now - hit.at < STATUS_CACHE_TTL_MS) {
+      return hit.data;
+    }
+  }
+
+  const fetchFn = options.fetchFn || globalThis.fetch;
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'Pomegranate-Dashboard/1.0',
+  };
+  if (options.token) {
+    headers.Authorization = `Bearer ${options.token}`;
+  }
+
+  const repoBase = `https://api.github.com/repos/${encodeURIComponent(options.owner)}/${encodeURIComponent(options.repo)}`;
+  try {
+    const depRes = await fetchFn(`${repoBase}/deployments?per_page=10`, {
+      headers,
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!depRes.ok) {
+      externalDeploymentUrlsCache.set(key, { at: now, data: {} });
+      return {};
+    }
+    const parsedDeps = await depRes.json().catch(() => null);
+    const deployments: any[] = Array.isArray(parsedDeps) ? parsedDeps : [];
+
+    const classify = (dep: any): ExternalHostPlatform | null => {
+      const env = typeof dep?.environment === 'string' ? dep.environment.toLowerCase() : '';
+      const login = typeof dep?.creator?.login === 'string' ? dep.creator.login.toLowerCase() : '';
+      const desc = typeof dep?.description === 'string' ? dep.description.toLowerCase() : '';
+      if (login.includes('vercel') || env.includes('vercel') || desc.includes('vercel')) {
+        return 'vercel';
+      }
+      if (login.includes('netlify') || env.includes('netlify') || desc.includes('netlify')) {
+        return 'netlify';
+      }
+      if (
+        login.includes('cloudflare') ||
+        env.includes('cloudflare') ||
+        env.includes('pages') ||
+        desc.includes('cloudflare')
+      ) {
+        return 'cloudflare';
+      }
+      return null;
+    };
+
+    const chosen: Partial<Record<ExternalHostPlatform, { id: number; isProd: boolean; at: number }>> = {};
+    for (const dep of deployments) {
+      const platform = classify(dep);
+      const id = typeof dep?.id === 'number' && Number.isFinite(dep.id) && dep.id > 0 ? dep.id : null;
+      if (!platform || id === null) continue;
+      const env = typeof dep?.environment === 'string' ? dep.environment.toLowerCase() : '';
+      const isProd = env.includes('production') || env === 'prod';
+      const at = typeof dep?.updated_at === 'string' ? Date.parse(dep.updated_at) || 0 : 0;
+      const prev = chosen[platform];
+      if (!prev || (isProd && !prev.isProd) || (isProd === prev.isProd && at > prev.at)) {
+        chosen[platform] = { id, isProd, at };
+      }
+    }
+
+    const result: Partial<Record<ExternalHostPlatform, string>> = {};
+    await Promise.allSettled(
+      (Object.entries(chosen) as Array<[ExternalHostPlatform, { id: number }]>).map(
+        async ([platform, info]) => {
+          const suffix =
+            platform === 'vercel'
+              ? '.vercel.app'
+              : platform === 'netlify'
+                ? '.netlify.app'
+                : '.pages.dev';
+          const stRes = await fetchFn(`${repoBase}/deployments/${info.id}/statuses?per_page=3`, {
+            headers,
+            signal: AbortSignal.timeout(5000),
+          });
+          if (!stRes.ok) return;
+          const statuses = (await stRes.json().catch(() => [])) as any[];
+          if (!Array.isArray(statuses)) return;
+          for (const st of statuses) {
+            const candidates = [st?.environment_url, st?.target_url];
+            for (const raw of candidates) {
+              const safe = sanitizeProviderUrl(platform, raw);
+              if (safe) {
+                const parsed = new URL(safe);
+                if (parsed.hostname.toLowerCase().endsWith(suffix)) {
+                  result[platform] = parsed.origin;
+                  return;
+                }
+              }
+            }
+          }
+        }
+      )
+    );
+
+    externalDeploymentUrlsCache.set(key, { at: now, data: result });
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Verifies a public `*.netlify.app` site's linked GitHub repo via Netlify's
+ * unauthenticated site metadata endpoint (strictly restricted to `.netlify.app` hostnames).
+ */
+export async function checkNetlifySiteLink(
+  urlStr: string,
+  expectedOwner: string | null,
+  expectedRepo: string | null,
+  options: { fetchFn?: typeof fetch; now?: number; forceRefresh?: boolean } = {}
+): Promise<NetlifySiteLinkInfo | null> {
+  if (!urlStr || typeof urlStr !== 'string') return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(urlStr.trim());
+  } catch {
+    return null;
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+  if (!hostname.endsWith('.netlify.app') || !/^[a-z0-9.-]+\.netlify\.app$/.test(hostname)) {
+    return null;
+  }
+
+  const now = options.now ?? Date.now();
+  const key = `${hostname}|${expectedOwner || ''}/${expectedRepo || ''}`.toLowerCase();
+  if (!options.forceRefresh) {
+    const hit = netlifyLinkCache.get(key);
+    if (hit && now - hit.at < SITE_CHECK_CACHE_TTL_MS) {
+      return hit.data;
+    }
+  }
+
+  const fetchFn = options.fetchFn || globalThis.fetch;
+  try {
+    const res = await fetchFn(
+      `https://api.netlify.com/api/v1/sites/${encodeURIComponent(hostname)}`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'Pomegranate-Dashboard/1.0',
+        },
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (!res.ok) {
+      netlifyLinkCache.set(key, { at: now, data: null });
+      return null;
+    }
+    const json = (await res.json().catch(() => null)) as any;
+    if (!json || typeof json !== 'object') {
+      netlifyLinkCache.set(key, { at: now, data: null });
+      return null;
+    }
+    const linkedRepoUrl =
+      typeof json.repo_url === 'string' && json.repo_url.trim() ? json.repo_url.trim() : null;
+    const parsedLinked = linkedRepoUrl ? parseGitHubRemote(linkedRepoUrl) : null;
+    const expectedNorm =
+      isSafeRepoSegment(expectedOwner) && isSafeRepoSegment(expectedRepo)
+        ? `https://github.com/${expectedOwner}/${expectedRepo}`.toLowerCase()
+        : null;
+    const linkedNorm = parsedLinked
+      ? `https://github.com/${parsedLinked.owner}/${parsedLinked.repo}`.toLowerCase()
+      : null;
+    const matchesRepo = expectedNorm && linkedNorm ? linkedNorm === expectedNorm : null;
+    const info: NetlifySiteLinkInfo = {
+      linkedRepoUrl: parsedLinked
+        ? `https://github.com/${parsedLinked.owner}/${parsedLinked.repo}`
+        : null,
+      matchesRepo,
+      publishedState:
+        typeof json.published_deploy?.state === 'string' ? json.published_deploy.state : null,
+      commitRef:
+        typeof json.published_deploy?.commit_ref === 'string'
+          ? json.published_deploy.commit_ref.slice(0, 7)
+          : null,
+      sslUrl: sanitizeProviderUrl('netlify', json.ssl_url) || null,
+    };
+    netlifyLinkCache.set(key, { at: now, data: info });
+    return info;
+  } catch {
+    return null;
+  }
 }
 
 export async function checkLiveDeployStatus(options: {

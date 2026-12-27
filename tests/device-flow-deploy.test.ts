@@ -308,6 +308,7 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       for (const host of ['github', 'netlify', 'vercel', 'cloudflare']) {
         expect(result).toContain(`data-host-tile="${host}"`);
         expect(result).toContain(`data-host-badge="${host}"`);
+        expect(result).toContain(`data-action="refresh-host" data-host="${host}"`);
         expect(result).toContain(`data-host="${host}"`);
         expect(result).not.toContain(`data-host-pause="${host}"`);
         expect(result).not.toContain(`data-host-push-apply="${host}"`);
@@ -342,45 +343,136 @@ describe('Phase 7: Device Flow & Multi-Target Deployment Tests', () => {
       expect(result).toContain('id="host-pause-install-hook-btn"');
       expect(result).toContain('id="host-pause-recheck-btn"');
 
-      // Guided Removal modal
+      // Guided Removal modal (simplified: no confirmation checkbox or extra copy-link CTA)
       expect(result).toContain('id="host-remove-modal"');
-      expect(result).toContain('id="host-remove-confirm-checkbox"');
+      expect(result).not.toContain('id="host-remove-confirm-checkbox"');
+      expect(result).not.toContain('id="host-remove-copy-link-btn"');
       expect(result).toContain('id="host-remove-check-gone-btn"');
+      expect(result).toContain('id="host-remove-confirm-btn"');
       expect(result).toContain('Also delete the GitHub repository? (optional, destructive)');
 
-      // Target 1: GitHub Pages (Default target)
-      expect(result).toContain('GitHub Pages');
-      expect(result).toContain('Default');
-      expect(result).toContain('data-action="enable-pages"');
-      expect(result).toContain('id="deploy-target-url"');
-      expect(result).toContain('id="gh-pages-timeline-container"');
-      expect(result).toContain('id="deploy-setup-checklist"');
+      // Target 1: GitHub Pages (Default target) — exact vertical slot order
+      const ghTile = result.slice(ghTileStart, netlifyTileStart);
+      expect(ghTile).toContain('GitHub Pages');
+      expect(ghTile).toContain('Default');
+      expect(ghTile).toContain('data-action="enable-pages"');
+      expect(ghTile).toContain('Setup in GitHub Pages');
+      expect(ghTile).toContain('id="deploy-target-url"');
+      expect(ghTile).toContain('id="gh-pages-timeline-container"');
+      expect(ghTile).toContain('id="deploy-setup-checklist"');
+      expect(ghTile.indexOf('*.github.io/')).toBeLessThan(
+        ghTile.indexOf('id="deploy-setup-checklist"')
+      );
+      expect(ghTile.indexOf('id="deploy-setup-checklist"')).toBeLessThan(
+        ghTile.indexOf('id="gh-pages-timeline-container"')
+      );
+      expect(ghTile.indexOf('id="gh-pages-timeline-container"')).toBeLessThan(
+        ghTile.indexOf('data-action="enable-pages"')
+      );
+      expect(ghTile.indexOf('data-action="enable-pages"')).toBeLessThan(
+        ghTile.indexOf('id="deploy-target-url"')
+      );
+      expect(ghTile.indexOf('id="deploy-target-url"')).toBeLessThan(
+        ghTile.indexOf('data-action="gh-pages-pause-toggle"')
+      );
+      expect(ghTile.indexOf('data-action="gh-pages-pause-toggle"')).toBeLessThan(
+        ghTile.indexOf('Unpublish GitHub Pages')
+      );
 
       // External Hosting Guides (Option A: smooth external setup, 3-step cards)
-      expect(result).toContain('Netlify');
-      expect(result).toContain('data-action="deploy-netlify"');
-      expect(result).toContain('id="target-url-netlify"');
-      expect(result).toContain('Guide · needs check');
-      expect(result).toContain('data-host-steps="netlify"');
-      expect(result).toContain('Import existing repo');
-      expect(result).toContain('Pomegranate-9b804');
-      expect(result).not.toContain('app.netlify.com/start/deploy?repository=');
+      const vercelTileStart = result.indexOf('data-host-tile="vercel"');
+      const cfTileStart = result.indexOf('data-host-tile="cloudflare"');
+      const moreToolsStart = result.indexOf('id="deploy-more-tools-details"');
 
-      expect(result).toContain('Vercel');
-      expect(result).toContain('data-action="deploy-vercel"');
-      expect(result).toContain('id="target-url-vercel"');
-      expect(result).toContain('id="vercel-project-name"');
-      expect(result).toContain('id="vercel-url-preview"');
-      expect(result).toContain('data-host-steps="vercel"');
-      expect(result).toContain('no copy repo created');
-      expect(result).not.toContain('vercel.com/new/clone?repository-url=');
+      const netlifyTile = result.slice(netlifyTileStart, vercelTileStart);
+      expect(netlifyTile).toContain('Netlify');
+      expect(netlifyTile).toContain('data-action="deploy-netlify"');
+      expect(netlifyTile).toContain('id="target-url-netlify"');
+      expect(netlifyTile).toContain('Guide · needs check');
+      expect(netlifyTile).toContain('data-host-steps="netlify"');
+      expect(netlifyTile).toContain('Setup in Netlify');
+      expect(netlifyTile).toContain('Pomegranate-9b804');
+      expect(netlifyTile).not.toContain('app.netlify.com/start/deploy?repository=');
+      expect(netlifyTile.indexOf('*.netlify.app')).toBeLessThan(
+        netlifyTile.indexOf('data-host-steps="netlify"')
+      );
+      expect(netlifyTile.indexOf('data-host-steps="netlify"')).toBeLessThan(
+        netlifyTile.indexOf('data-action="deploy-netlify"')
+      );
+      expect(netlifyTile.indexOf('data-action="deploy-netlify"')).toBeLessThan(
+        netlifyTile.indexOf('id="target-url-netlify"')
+      );
+      expect(netlifyTile.indexOf('id="target-url-netlify"')).toBeLessThan(
+        netlifyTile.indexOf('data-action="host-pause-toggle"')
+      );
+      expect(netlifyTile.indexOf('data-action="host-pause-toggle"')).toBeLessThan(
+        netlifyTile.indexOf('Remove from Pomegranate')
+      );
 
-      expect(result).toContain('Cloudflare Pages');
-      expect(result).toContain('data-action="deploy-cloudflare"');
-      expect(result).toContain('id="target-url-cloudflare"');
-      expect(result).toContain('Guide · needs setup');
+      const vercelTile = result.slice(vercelTileStart, cfTileStart);
+      expect(vercelTile).toContain('Vercel');
+      expect(vercelTile).toContain('data-action="deploy-vercel"');
+      expect(vercelTile).toContain('Setup in Vercel');
+      expect(vercelTile).toContain('id="vercel-url-or-name-slot"');
+      expect(vercelTile).toContain('id="vercel-project-name-wrap"');
+      expect(vercelTile).toContain('id="vercel-saved-url-wrap"');
+      expect(vercelTile).toContain('id="vercel-show-url-btn"');
+      expect(vercelTile).toContain('id="vercel-show-name-btn"');
+      expect(vercelTile).toContain('id="target-url-vercel"');
+      expect(vercelTile).toContain('id="vercel-project-name"');
+      expect(vercelTile).toContain('id="vercel-url-preview"');
+      expect(vercelTile).toContain('data-host-steps="vercel"');
+      expect(vercelTile).toContain('no copy repo created');
+      expect(vercelTile).not.toContain('vercel.com/new/clone?repository-url=');
+      expect(vercelTile.indexOf('no copy repo created')).toBeLessThan(
+        vercelTile.indexOf('data-host-steps="vercel"')
+      );
+      expect(vercelTile.indexOf('data-host-steps="vercel"')).toBeLessThan(
+        vercelTile.indexOf('data-action="deploy-vercel"')
+      );
+      expect(vercelTile.indexOf('data-action="deploy-vercel"')).toBeLessThan(
+        vercelTile.indexOf('id="vercel-url-or-name-slot"')
+      );
+      expect(vercelTile.indexOf('id="vercel-url-or-name-slot"')).toBeLessThan(
+        vercelTile.indexOf('id="vercel-project-name"')
+      );
+      expect(vercelTile.indexOf('id="vercel-project-name"')).toBeLessThan(
+        vercelTile.indexOf('id="target-url-vercel"')
+      );
+      expect(vercelTile.indexOf('id="target-url-vercel"')).toBeLessThan(
+        vercelTile.indexOf('data-action="host-pause-toggle"')
+      );
+      expect(vercelTile.indexOf('data-action="host-pause-toggle"')).toBeLessThan(
+        vercelTile.indexOf('Remove from Pomegranate')
+      );
+
+      const cfTile = result.slice(cfTileStart, moreToolsStart);
+      expect(cfTile).toContain('Cloudflare Pages');
+      expect(cfTile).toContain('data-action="deploy-cloudflare"');
+      expect(cfTile).toContain('Setup in Cloudflare Pages');
+      expect(cfTile).toContain('id="target-url-cloudflare"');
+      expect(cfTile).toContain('Guide · needs setup');
+      expect(cfTile).toContain('id="cf-build-commands-btn"');
+      expect(cfTile).toContain('data-action="open-cf-build-commands"');
+      expect(cfTile).toContain('Build commands');
+      expect(cfTile).toContain('data-host-steps="cloudflare"');
+      expect(result).toContain('id="cf-build-commands-modal"');
       expect(result).toContain('id="cf-copy-build-cmd-btn"');
-      expect(result).toContain('data-host-steps="cloudflare"');
+      expect(cfTile.indexOf('*.pages.dev')).toBeLessThan(
+        cfTile.indexOf('data-host-steps="cloudflare"')
+      );
+      expect(cfTile.indexOf('data-host-steps="cloudflare"')).toBeLessThan(
+        cfTile.indexOf('data-action="deploy-cloudflare"')
+      );
+      expect(cfTile.indexOf('data-action="deploy-cloudflare"')).toBeLessThan(
+        cfTile.indexOf('id="target-url-cloudflare"')
+      );
+      expect(cfTile.indexOf('id="target-url-cloudflare"')).toBeLessThan(
+        cfTile.indexOf('data-action="host-pause-toggle"')
+      );
+      expect(cfTile.indexOf('data-action="host-pause-toggle"')).toBeLessThan(
+        cfTile.indexOf('Remove from Pomegranate')
+      );
 
       // Unified floating action dock handles saving all target URLs
       expect(result).toContain('id="settings-floating-dock"');

@@ -499,6 +499,70 @@ function formatSeconds(sec: number): string {
     background-color: var(--read-accent-fill, var(--read-accent, #a3162c)) !important;
   }
 
+  :global(.audio-voice-preview-btn.is-loading) {
+    color: var(--read-accent, #e63956) !important;
+    border-color: var(--read-accent, #e63956) !important;
+    cursor: progress !important;
+  }
+
+  /* Standard mode (community themes): minimal rotating ring spinner */
+  :global(.audio-busy-indicator) {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    border: 1.75px solid var(--read-border, rgba(255, 255, 255, 0.25));
+    border-top-color: var(--read-accent, #e63956);
+    animation: pg-audio-spin 0.7s linear infinite;
+    pointer-events: none;
+  }
+
+  /* TUI mode (Pomegranate signature theme): blinking block cursor (never a spinner) */
+  :global(body[data-mode='tui'] .audio-busy-indicator),
+  :global(html[data-theme='pomegranate'] .audio-busy-indicator),
+  :global(html[data-theme='blogly'] .audio-busy-indicator),
+  :global(html:not([data-theme]) .audio-busy-indicator) {
+    width: 7px;
+    height: 11px;
+    border-radius: 0;
+    border: none;
+    background-color: var(--read-accent, #e63956);
+    animation: pg-audio-cursor-blink 0.8s steps(2, start) infinite;
+  }
+
+  /* Subtle buffering cue on main/mobile play button */
+  :global(#audio-reader-main-btn.is-buffering),
+  :global(#mobile-audio-dock-play-btn.is-buffering) {
+    outline: 1.5px solid var(--read-accent, #e63956);
+    outline-offset: 2px;
+    animation: pg-audio-cursor-blink 0.9s ease-in-out infinite;
+  }
+
+  @keyframes pg-audio-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes pg-audio-cursor-blink {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.audio-busy-indicator),
+    :global(#audio-reader-main-btn.is-buffering),
+    :global(#mobile-audio-dock-play-btn.is-buffering) {
+      animation: none !important;
+      opacity: 0.85;
+    }
+  }
+
   /* Action button row at the rightest end of each readable line/block */
   :global(.speech-line-controls) {
     position: absolute !important;

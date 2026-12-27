@@ -6,11 +6,14 @@ import { execSync } from 'node:child_process';
 import {
   BLOCK_FILE_BYTES,
   WARN_FILE_BYTES,
+  checkExternalDeploySignals,
   checkLiveDeployStatus,
+  checkNetlifySiteLink,
   checkSiteReachable,
   clearDeployStatusCaches,
   computePrePushWarnings,
   discardUncommittedFile,
+  discoverExternalDeploymentUrls,
   getGitDiffForFile,
   getRevertEligibility,
   getUnifiedDeployStatus,
@@ -20,6 +23,7 @@ import {
   resolveLiveSiteUrl,
   resolveRootHostSiteUrl,
   resolveSafeRepoFile,
+  sanitizeProviderUrl,
   type ChangedEntry,
 } from '../src/lib/deploy-status';
 import { isForkRemote } from '../src/lib/codespaces-git';
@@ -548,5 +552,287 @@ describe('deploy-status temp git repo flows', { timeout: 60000 }, () => {
     expect(discardEdit.success).toBe(true);
     expect(discardEdit.backedUp).toBe(true);
     expect(fs.readFileSync(path.join(work, firstPath), 'utf-8')).toContain('Hello world');
+  });
+});
+
+describe('external deploy signal tracking (zero-backend)', () => {
+  it('sanitizeProviderUrl enforces https and strict per-provider host allowlists', () => {
+    expect(sanitizeProviderUrl('vercel', 'https://vercel.com/team/proj/dpl123')).toBe(
+      'https://vercel.com/team/proj/dpl123'
+    );
+    expect(sanitizeProviderUrl('vercel', 'https://my-app.vercel.app/')).toBe(
+      'https://my-app.vercel.app/'
+    );
+    expect(sanitizeProviderUrl('vercel', 'https://evil.example.com/vercel')).toBeUndefined();
+    expect(sanitizeProviderUrl('vercel', 'http://vercel.com/team/proj')).toBeUndefined();
+    expect(sanitizeProviderUrl('netlify', 'https://my-site.netlify.app')).toBe(
+      'https://my-site.netlify.app/'
+    );
+    expect(sanitizeProviderUrl('netlify', 'https://netlify.app.evil.com')).toBeUndefined();
+    expect(sanitizeProviderUrl('cloudflare', 'https://my-blog.pages.dev')).toBe(
+      'https://my-blog.pages.dev/'
+    );
+    expect(sanitizeProviderUrl('cloudflare', 'javascript:alert(1)')).toBeUndefined();
+  });
+
+  it('checkExternalDeploySignals parses Vercel duplicate statuses, Cloudflare Pages check-run URLs, forwards Bearer token, and caches', async () => {
+    const calls: Array<{ url: string; auth?: string }> = [];
+    const mockFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const auth = (init?.headers as Record<string, string> | undefined)?.Authorization;
+      calls.push({ url, auth });
+      if (url.endsWith('/status')) {
+        return new Response(
+          JSON.stringify({
+            statuses: [
+              {
+                context: 'Vercel',
+                state: 'pending',
+                description: 'Vercel is deploying your app',
+                target_url: 'https://vercel.com/harish/pomegranate/old123',
+                updated_at: '2026-12-26T11:36:00Z',
+              },
+              {
+                context: 'Vercel',
+                state: 'success',
+                description: 'Deployment has completed',
+                target_url: 'https://vercel.com/harish/pomegranate/new456',
+                updated_at: '2026-12-26T11:37:36Z',
+              },
+              {
+                context: 'Vercel – spoof',
+                state: 'failure',
+                description: 'Spoofed host test',
+                target_url: 'https://evil.example.com/phish',
+                updated_at: '2026-12-26T11:35:00Z',
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          check_runs: [
+            {
+              name: 'Cloudflare Pages',
+              status: 'completed',
+              conclusion: 'success',
+              app: { slug: 'cloudflare-pages' },
+              details_url: 'https://dash.cloudflare.com/abc/pages/view/my-blog',
+              output: {
+                title: 'Deployment complete',
+                summary:
+                  'Preview URL: https://my-blog-xyz.pages.dev/ and ignored https://evil.example.com',
+              },
+              completed_at: '2026-12-26T11:38:00Z',
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    };
+
+    const res = await checkExternalDeploySignals({
+      owner: 'harishkannanjs',
+      repo: 'Pomegranate',
+      ref: 'master',
+      token: 'gho_testtoken123',
+      fetchFn: mockFetch as any,
+      now: 10_000,
+    });
+
+    expect(calls.length).toBe(2);
+    expect(calls.every((c) => c.auth === 'Bearer gho_testtoken123')).toBe(true);
+    expect(res.vercel).toMatchObject({
+      state: 'success',
+      summary: 'Deployment has completed',
+      source: 'status',
+      deploymentUrl: 'https://vercel.com/harish/pomegranate/new456',
+      projectUrl: 'https://vercel.com/harish/pomegranate',
+    });
+    expect(res.cloudflare).toMatchObject({
+      state: 'success',
+      source: 'check_run',
+      detectedLiveUrl: 'https://my-blog-xyz.pages.dev',
+      deploymentUrl: 'https://dash.cloudflare.com/abc/pages/view/my-blog',
+    });
+    expect(res.netlify.state).toBe('none');
+
+    // Second call within TTL uses cache
+    const cached = await checkExternalDeploySignals({
+      owner: 'harishkannanjs',
+      repo: 'Pomegranate',
+      ref: 'master',
+      fetchFn: mockFetch as any,
+      now: 20_000,
+    });
+    expect(calls.length).toBe(2);
+    expect(cached.vercel.state).toBe('success');
+
+    // Gracefully degrades on rate limit when force-refreshed
+    const limited = await checkExternalDeploySignals({
+      owner: 'harishkannanjs',
+      repo: 'Pomegranate',
+      ref: 'master',
+      forceRefresh: true,
+      fetchFn: (async () => new Response('rate limit', { status: 403 })) as any,
+      now: 30_000,
+    });
+    expect(limited.vercel.state).toBe('unavailable');
+    expect(limited.vercel.summary).toContain('rate limit');
+  });
+
+  it('discoverExternalDeploymentUrls extracts allowlisted live URLs from GitHub Deployments API, prefers Production, rejects spoofed hosts, and caches', async () => {
+    const calls: string[] = [];
+    const mockFetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes('/deployments?')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 101,
+              environment: 'Preview',
+              creator: { login: 'vercel[bot]' },
+              updated_at: '2026-12-27T10:00:00Z',
+            },
+            {
+              id: 102,
+              environment: 'Production',
+              creator: { login: 'vercel[bot]' },
+              updated_at: '2026-12-26T10:00:00Z',
+            },
+            {
+              id: 201,
+              environment: 'Production',
+              creator: { login: 'netlify[bot]' },
+              updated_at: '2026-12-26T10:00:00Z',
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/deployments/102/statuses')) {
+        return new Response(
+          JSON.stringify([
+            {
+              state: 'success',
+              environment_url: 'https://pomegranate-eosin.vercel.app/',
+              target_url: 'https://vercel.com/harish/pomegranate/abc',
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/deployments/201/statuses')) {
+        return new Response(
+          JSON.stringify([
+            {
+              state: 'success',
+              environment_url: 'https://evil.example.com/spoof',
+              target_url: 'http://my-site.netlify.app/',
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response('[]', { status: 200 });
+    };
+
+    const res = await discoverExternalDeploymentUrls({
+      owner: 'harishkannanjs',
+      repo: 'Pomegranate',
+      fetchFn: mockFetch as any,
+      now: 100_000,
+    });
+    expect(res.vercel).toBe('https://pomegranate-eosin.vercel.app');
+    expect(res.netlify).toBeUndefined();
+    expect(calls.some((u) => u.includes('/deployments/102/statuses'))).toBe(true);
+    expect(calls.some((u) => u.includes('/deployments/101/statuses'))).toBe(false);
+
+    // Cached inside TTL
+    const countBefore = calls.length;
+    const cached = await discoverExternalDeploymentUrls({
+      owner: 'harishkannanjs',
+      repo: 'Pomegranate',
+      fetchFn: mockFetch as any,
+      now: 105_000,
+    });
+    expect(cached.vercel).toBe('https://pomegranate-eosin.vercel.app');
+    expect(calls.length).toBe(countBefore);
+
+    // Rate-limit gracefully degrades to {}
+    const limited = await discoverExternalDeploymentUrls({
+      owner: 'harishkannanjs',
+      repo: 'Pomegranate',
+      forceRefresh: true,
+      fetchFn: (async () => new Response('rate limit', { status: 403 })) as any,
+      now: 200_000,
+    });
+    expect(limited).toEqual({});
+  });
+
+  it('checkNetlifySiteLink matches repo_url, flags copy repos, and rejects non-.netlify.app hosts', async () => {
+    let called = false;
+    const guardRes = await checkNetlifySiteLink(
+      'https://evil.example.com',
+      'harishkannanjs',
+      'Pomegranate',
+      {
+        fetchFn: (async () => {
+          called = true;
+          return new Response('{}', { status: 200 });
+        }) as any,
+      }
+    );
+    expect(guardRes).toBeNull();
+    expect(called).toBe(false);
+
+    const matchRes = await checkNetlifySiteLink(
+      'https://pomegranate-tool2.netlify.app/',
+      'harishkannanjs',
+      'Pomegranate',
+      {
+        fetchFn: (async () =>
+          new Response(
+            JSON.stringify({
+              repo_url: 'https://github.com/harishkannanjs/Pomegranate',
+              ssl_url: 'https://pomegranate-tool2.netlify.app',
+              published_deploy: { state: 'ready', commit_ref: '856d90f316013db3' },
+            }),
+            { status: 200 }
+          )) as any,
+        now: 1000,
+      }
+    );
+    expect(matchRes).toMatchObject({
+      linkedRepoUrl: 'https://github.com/harishkannanjs/Pomegranate',
+      matchesRepo: true,
+      publishedState: 'ready',
+      commitRef: '856d90f',
+    });
+
+    const mismatchRes = await checkNetlifySiteLink(
+      'https://copy-site.netlify.app/',
+      'harishkannanjs',
+      'Pomegranate',
+      {
+        fetchFn: (async () =>
+          new Response(
+            JSON.stringify({
+              repo_url: 'https://github.com/harishkannanjs/Pomegranate-9b804',
+              ssl_url: 'https://copy-site.netlify.app',
+              published_deploy: { state: 'ready', commit_ref: 'abc1234567' },
+            }),
+            { status: 200 }
+          )) as any,
+        now: 2000,
+      }
+    );
+    expect(mismatchRes).toMatchObject({
+      linkedRepoUrl: 'https://github.com/harishkannanjs/Pomegranate-9b804',
+      matchesRepo: false,
+    });
   });
 });

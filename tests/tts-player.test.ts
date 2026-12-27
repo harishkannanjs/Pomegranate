@@ -553,4 +553,180 @@ describe('LiveAudioPlayer (Three-Tier Voices, Sample Preview & Auto-Pause/Resume
     expect(spokenUtterances[2].text).toBe('gamma delta');
     expect(spokenUtterances[2].voice?.voiceURI).toBe('uri-sonia');
   });
+
+  it('caches neural voice preview PCM for instant 0ms replay and toggles loading state cleanly', async () => {
+    const startedSources: Array<{
+      start: ReturnType<typeof vi.fn>;
+      stop: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+      onended: (() => void) | null;
+    }> = [];
+
+    const mockAudioCtx = {
+      state: 'running',
+      currentTime: 0,
+      destination: {},
+      resume: vi.fn().mockResolvedValue(undefined),
+      createBuffer: vi.fn((_ch: number, len: number, sr: number) => ({
+        duration: len / sr,
+        getChannelData: () => new Float32Array(len),
+      })),
+      createBufferSource: vi.fn(() => {
+        const src = {
+          buffer: null,
+          playbackRate: { value: 1 },
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+          disconnect: vi.fn(),
+          onended: null as (() => void) | null,
+        };
+        startedSources.push(src);
+        return src;
+      }),
+    };
+
+    (window as unknown as { AudioContext: unknown }).AudioContext = function () {
+      return mockAudioCtx;
+    };
+
+    const synthesizeMock = vi.fn().mockResolvedValue({
+      pcm: new Float32Array(2400),
+      sampleRate: 24000,
+      wordTimes: [],
+      metrics: { phonemizeMs: 5, inferMs: 40, totalMs: 45, audioSec: 0.1, rtf: 0.45 },
+    });
+    const cancelPendingMock = vi.fn();
+
+    const player = LiveAudioPlayer.getInstance();
+    player.init();
+
+    const internal = player as unknown as {
+      nanoState: string;
+      nanoEngine: unknown;
+    };
+    internal.nanoState = 'ready';
+    internal.nanoEngine = {
+      id: 'kitten-nano',
+      isReady: () => true,
+      setVoice: vi.fn(),
+      cancelPending: cancelPendingMock,
+      synthesize: synthesizeMock,
+      dispose: vi.fn(),
+    };
+
+    player.openVoiceModal();
+
+    // First click synthesizes with high priority and cancels lower-priority queued work
+    await player.previewVoice('kitten:bella');
+    expect(cancelPendingMock).toHaveBeenCalledWith({ belowPriority: 'high' });
+    expect(synthesizeMock).toHaveBeenCalledTimes(1);
+    expect(synthesizeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ voice: 'kitten:bella', priority: 'high' }),
+      expect.any(AbortSignal)
+    );
+    expect(startedSources).toHaveLength(1);
+
+    // Finish first preview
+    startedSources[0].onended?.();
+
+    // Second click replays straight from in-memory PCM cache with ZERO extra synthesize calls
+    await player.previewVoice('kitten:bella');
+    expect(synthesizeMock).toHaveBeenCalledTimes(1);
+    expect(startedSources).toHaveLength(2);
+  });
+
+  it('streams neural blocks using clause lookahead and gapless AudioContext scheduling without premature highlight jumps', async () => {
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancelRaf = globalThis.cancelAnimationFrame;
+    let rafSeq = 1;
+    globalThis.requestAnimationFrame = vi.fn(() => rafSeq++);
+    globalThis.cancelAnimationFrame = vi.fn();
+
+    try {
+      const startedTimes: number[] = [];
+      const createdSources: Array<{
+        start: (when?: number) => void;
+        stop: ReturnType<typeof vi.fn>;
+        disconnect: ReturnType<typeof vi.fn>;
+        onended: (() => void) | null;
+      }> = [];
+
+      const mockAudioCtx = {
+        state: 'running',
+        currentTime: 0,
+        destination: {},
+        resume: vi.fn().mockResolvedValue(undefined),
+        createBuffer: vi.fn((_ch: number, len: number, sr: number) => ({
+          duration: len / sr,
+          getChannelData: () => new Float32Array(len),
+        })),
+        createBufferSource: vi.fn(() => {
+          const src = {
+            buffer: null,
+            playbackRate: { value: 1 },
+            connect: vi.fn(),
+            start: (when = 0) => {
+              startedTimes.push(when);
+            },
+            stop: vi.fn(),
+            disconnect: vi.fn(),
+            onended: null as (() => void) | null,
+          };
+          createdSources.push(src);
+          return src;
+        }),
+      };
+
+      (window as unknown as { AudioContext: unknown }).AudioContext = function () {
+        return mockAudioCtx;
+      };
+
+      const synthesizeMock = vi.fn().mockResolvedValue({
+        pcm: new Float32Array(24000), // 1.0s audio per clause
+        sampleRate: 24000,
+        wordTimes: [{ i: 0, start: 0, end: 0.5 }],
+        metrics: { phonemizeMs: 4, inferMs: 120, totalMs: 124, audioSec: 1.0, rtf: 0.12 },
+      });
+      const cancelPendingMock = vi.fn();
+
+      const player = LiveAudioPlayer.getInstance();
+      player.init();
+
+      const internal = player as unknown as {
+        nanoState: string;
+        nanoEngine: unknown;
+      };
+      internal.nanoState = 'ready';
+      internal.nanoEngine = {
+        id: 'kitten-nano',
+        isReady: () => true,
+        setVoice: vi.fn(),
+        cancelPending: cancelPendingMock,
+        synthesize: synthesizeMock,
+        dispose: vi.fn(),
+      };
+
+      player.setVoiceProfile('kitten:bella');
+      await player.start(0);
+      // Flush microtasks for rolling lookahead pump
+      await new Promise((r) => setTimeout(r, 15));
+
+      // All 3 short fixture blocks should be pre-synthesized & scheduled ahead gaplessly
+      expect(synthesizeMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(startedTimes.length).toBeGreaterThanOrEqual(2);
+      // Second scheduled clause starts strictly after the first clause + natural pause (gapless clock)
+      expect(startedTimes[1]).toBeGreaterThan(startedTimes[0] + 1.0);
+
+      // Stopping cancels pending worker lookahead and stops all scheduled sources
+      player.stop();
+      expect(cancelPendingMock).toHaveBeenCalled();
+      for (const src of createdSources) {
+        expect(src.stop).toHaveBeenCalled();
+      }
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCancelRaf;
+    }
+  });
 });

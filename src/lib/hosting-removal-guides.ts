@@ -82,10 +82,10 @@ export const HOSTING_REMOVAL_GUIDES: Record<HostingPlatformId, HostingRemovalGui
       'Turns off the published website on GitHub Pages. Your GitHub repository, code, and writing stay untouched.',
     primaryButtonLabel: 'Open GitHub Pages settings',
     steps: [
-      'Open your repository **Settings** → **Pages** using the button below.',
-      'To unpublish right away, click **`...`** next to *"Your site is live at..."* and select **Unpublish site**.',
-      'To stop GitHub Pages from turning back on later, under **Build and deployment** → **Source**, choose **Deploy from a branch**, pick **None**, and click **Save**.',
-      'Optional: open the **Actions** tab and disable the **Deploy Pomegranate to GitHub Pages** workflow so future pushes do not republish.',
+      'Click **Open GitHub Pages settings** below to jump straight to **Settings → Pages**.',
+      'Next to *"Your site is live at..."*, click **`...`** → **Unpublish site** to take it offline immediately.',
+      'Under **Build and deployment → Source**, switch from **GitHub Actions** to **Deploy from a branch → None**, then click **Save** so future pushes do not republish it.',
+      'Return here and click **Check** below (GitHub may take ~1–2 minutes to return 404).',
     ],
     notes: [
       'If you only click **Unpublish site**, the next push or workflow run can publish the site again.',
@@ -124,10 +124,10 @@ export const HOSTING_REMOVAL_GUIDES: Record<HostingPlatformId, HostingRemovalGui
       'Deletes the hosted site on Netlify when you follow the steps below. Your real GitHub repository and writing stay untouched.',
     primaryButtonLabel: 'Open Netlify to delete it',
     steps: [
-      'Log in to Netlify and open the site you want to remove using the button below.',
-      'Open **Project configuration** (shown as **Site configuration** or **Site settings** in older views).',
-      'Scroll to the bottom **Danger zone** section and click **Delete this site** (or **Disable project** if you prefer taking it offline without deleting).',
-      'Type the site name when prompted to confirm deletion. The live `.netlify.app` URL will stop serving the site.',
+      'Click **Open Netlify to delete it** below and select your site if prompted.',
+      'In the left sidebar, click **Project configuration** (shown as **Site configuration** in older views), then open the **Configuration** tab.',
+      'Scroll to **Danger zone** at the bottom and click **Delete this site** (or **Disable project** to take it offline temporarily).',
+      'Type your site name to confirm deletion, then return here and click **Check** below.',
     ],
     notes: [
       'Deleting the Netlify site does NOT remove custom domain DNS records at your registrar.',
@@ -159,10 +159,10 @@ export const HOSTING_REMOVAL_GUIDES: Record<HostingPlatformId, HostingRemovalGui
       'Deletes the hosted project on Vercel when you follow the steps below. Your GitHub repository and writing stay untouched.',
     primaryButtonLabel: 'Open Vercel to delete it',
     steps: [
-      'Open your Vercel dashboard and select the project you want to remove.',
-      'Click **Settings** in the project sidebar, then stay on **General**.',
-      'Scroll to the bottom **Delete Project** section and click **Delete**.',
-      'Type the project name to confirm. There is no undo once deleted.',
+      'Click **Open Vercel to delete it** below, pick the right account/team, and select your project.',
+      'Click **Settings** in the top navigation bar — you will land on the **General** tab.',
+      'Scroll to **Delete Project** at the bottom, click **Delete**, and type the project name to confirm.',
+      'Return here and click **Check** below.',
     ],
     notes: [
       'After deletion, any custom domain DNS records you created stay until you remove or reassign them.',
@@ -185,10 +185,10 @@ export const HOSTING_REMOVAL_GUIDES: Record<HostingPlatformId, HostingRemovalGui
       'Deletes the Pages project on Cloudflare when you follow the steps below. Your GitHub repository and writing stay untouched.',
     primaryButtonLabel: 'Open Cloudflare to delete it',
     steps: [
-      'Open your Cloudflare dashboard and go to **Workers & Pages**.',
-      'Select the Pages project you want to remove.',
-      'Open **Settings** → **General**.',
-      'Click **Delete project** and confirm.',
+      'Click **Open Cloudflare to delete it** below and select **Workers & Pages** in the left sidebar.',
+      'Open the **Pages** tab and click the project you want to remove.',
+      'Go to **Settings → General**, scroll to the bottom, and click **Delete project** to confirm.',
+      'Return here and click **Check** below.',
     ],
     notes: [
       'Known Cloudflare limit (error `8000076`): projects with **more than 100 deployments** may refuse deletion until older deployments are removed from the **Deployments** tab (or via API / `wrangler pages project delete`).',

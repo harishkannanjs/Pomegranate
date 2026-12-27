@@ -993,9 +993,9 @@ const deployTargets = siteConfig.deployTargets || {};
     </details>
     </div>
 
-    <!-- Unified Hosting & Live Sites (Collapsed by default; 4 Tiles: GitHub Pages, Netlify, Vercel, Cloudflare Pages) -->
+    <!-- Unified Hosting & Live Sites (Expanded by default; 4 Tiles: GitHub Pages, Netlify, Vercel, Cloudflare Pages) -->
     <div data-setting-panel="deploy-targets">
-    <details id="deploy-sec-hosting" class="deploy-section-details font-mono text-xs">
+    <details id="deploy-sec-hosting" class="deploy-section-details font-mono text-xs" open>
       <summary class="deploy-section-summary">
         <span class="flex items-center gap-2 min-w-0">
           <svg
@@ -1041,12 +1041,29 @@ const deployTargets = siteConfig.deployTargets || {};
                     Default
                   </span>
                 </div>
-                <span
-                  data-host-badge="github"
-                  class="text-[10px] font-bold px-2 py-0.5 border border-read-border text-read-text-tertiary bg-read-bg-surface rounded-[2px] shrink-0"
-                >
-                  Checking...
-                </span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span
+                    data-host-badge="github"
+                    class="text-[10px] font-bold px-2 py-0.5 border border-read-border text-read-text-tertiary bg-read-bg-surface rounded-[2px] shrink-0"
+                  >
+                    Checking...
+                  </span>
+                  <button
+                    type="button"
+                    data-action="refresh-host"
+                    data-host="github"
+                    aria-label="Refresh GitHub Pages status"
+                    title="Check live URL status"
+                    class="p-1 border border-read-border hover:border-read-accent text-read-text-tertiary hover:text-read-accent bg-read-bg-surface rounded-[2px] cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
+                  >
+                    <svg class="w-3 h-3" data-refresh-icon xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                      <path d="M3 3v5h5"></path>
+                      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                      <path d="M16 16h5v5"></path>
+                    </svg>
+                  </button>
+                </div>
               </div>
 
               <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed space-y-1">
@@ -1057,6 +1074,15 @@ const deployTargets = siteConfig.deployTargets || {};
                 <div class="text-read-text-tertiary"><code class="text-read-accent">.github/workflows/deploy.yml</code> pins Bun <code class="text-read-accent">1.4.0</code> and runs <code class="text-read-accent">astro check</code>, <code class="text-read-accent">build:astro</code> (<code class="text-read-accent">BASE_PATH</code> auto-configured), and <code class="text-read-accent">pagefind</code> into <code class="text-read-accent">dist</code>.</div>
               </div>
 
+              <!-- Interactive Steps to Setup Checklist -->
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] space-y-1.5 text-[11px]">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-read-text-primary">Steps to setup</span>
+                  <span class="text-[10px] text-read-text-tertiary">.github/workflows/deploy.yml</span>
+                </div>
+                <ul id="deploy-setup-checklist" class="space-y-1 text-read-text-secondary"></ul>
+              </div>
+
               <!-- Truthful deploy status line (from GitHub Actions API) -->
               <div id="gh-pages-timeline-container" class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[11px] font-mono flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
@@ -1065,20 +1091,11 @@ const deployTargets = siteConfig.deployTargets || {};
                 </div>
                 <span id="gh-pages-status-badge" class="text-[10px] text-read-text-tertiary shrink-0"></span>
               </div>
-
-              <!-- Detected Setup Checklist -->
-              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] space-y-1.5 text-[11px]">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-bold text-read-text-primary">Setup check</span>
-                  <span class="text-[10px] text-read-text-tertiary">.github/workflows/deploy.yml</span>
-                </div>
-                <ul id="deploy-setup-checklist" class="space-y-1 text-read-text-secondary"></ul>
-              </div>
             </div>
 
             <div class="space-y-2.5 pt-2.5 border-t border-read-border">
               <Button variant="secondary" data-action="enable-pages" class="w-full justify-center">
-                Open / Sync Pages
+                Setup in GitHub Pages
               </Button>
               <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
                 <a id="deploy-workflow-url" href="#" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline hidden">
@@ -1145,12 +1162,29 @@ const deployTargets = siteConfig.deployTargets || {};
                   <span class="font-bold text-sm text-read-text-primary">Netlify</span>
                   <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide · needs check</span>
                 </div>
-                <span
-                  data-host-badge="netlify"
-                  class="text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0"
-                >
-                  Not setup
-                </span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span
+                    data-host-badge="netlify"
+                    class="text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0"
+                  >
+                    Not setup
+                  </span>
+                  <button
+                    type="button"
+                    data-action="refresh-host"
+                    data-host="netlify"
+                    aria-label="Refresh Netlify status"
+                    title="Check live URL status"
+                    class="p-1 border border-read-border hover:border-read-accent text-read-text-tertiary hover:text-read-accent bg-read-bg-surface rounded-[2px] cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
+                  >
+                    <svg class="w-3 h-3" data-refresh-icon xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                      <path d="M3 3v5h5"></path>
+                      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                      <path d="M16 16h5v5"></path>
+                    </svg>
+                  </button>
+                </div>
               </div>
 
               <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed space-y-1">
@@ -1168,23 +1202,24 @@ const deployTargets = siteConfig.deployTargets || {};
                 <ul class="space-y-1 text-read-text-secondary" data-host-steps="netlify">
                   <li class="flex items-start gap-2" data-host-step="1">
                     <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                    <span><strong>Open Netlify</strong> &mdash; choose <strong>Import an existing project</strong> and select your real repo.</span>
+                    <span><strong>Open Netlify</strong> &mdash; click <strong>Import an existing project</strong> &rarr; <strong>GitHub</strong> and pick your real repo.</span>
                   </li>
                   <li class="flex items-start gap-2" data-host-step="2">
                     <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                    <span><strong>Connect GitHub once</strong> &mdash; authorize, pick a site name, and click Deploy.</span>
+                    <span><strong>Confirm build &amp; deploy</strong> &mdash; keep the settings from <code class="text-read-accent">netlify.toml</code> (<code class="text-read-accent">dist</code>) and click <strong>Deploy</strong>.</span>
                   </li>
                   <li class="flex items-start gap-2" data-host-step="3">
                     <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                    <span><strong>Paste your live URL</strong> &mdash; verify it responds below.</span>
+                    <span><strong>Paste your live URL</strong> &mdash; enter your <code class="text-read-accent">*.netlify.app</code> URL below and click Refresh (&#8635;) to verify.</span>
                   </li>
                 </ul>
+                <div data-host-signal-note="netlify" class="hidden pt-1.5 border-t border-read-border/60 text-[10px] space-y-1"></div>
               </div>
             </div>
 
             <div class="space-y-2.5 pt-2.5 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-netlify" class="w-full justify-center">
-                Import existing repo ↗
+                Setup in Netlify ↗
               </Button>
               <div class="flex flex-wrap items-center justify-between gap-2 text-[10px]">
                 <a href="https://app.netlify.com/sites" target="_blank" rel="noopener noreferrer" class="text-read-accent hover:underline">
@@ -1226,25 +1261,34 @@ const deployTargets = siteConfig.deployTargets || {};
                   <span class="font-bold text-sm text-read-text-primary">Vercel</span>
                   <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide</span>
                 </div>
-                <span
-                  data-host-badge="vercel"
-                  class="text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0"
-                >
-                  Not setup
-                </span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span
+                    data-host-badge="vercel"
+                    class="text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0"
+                  >
+                    Not setup
+                  </span>
+                  <button
+                    type="button"
+                    data-action="refresh-host"
+                    data-host="vercel"
+                    aria-label="Refresh Vercel status"
+                    title="Check live URL status"
+                    class="p-1 border border-read-border hover:border-read-accent text-read-text-tertiary hover:text-read-accent bg-read-bg-surface rounded-[2px] cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
+                  >
+                    <svg class="w-3 h-3" data-refresh-icon xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                      <path d="M3 3v5h5"></path>
+                      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                      <path d="M16 16h5v5"></path>
+                    </svg>
+                  </button>
+                </div>
               </div>
 
-              <div class="space-y-1.5 p-2.5 bg-read-bg-surface border border-read-border rounded-[2px]">
-                <label for="vercel-project-name" class="block text-[10px] text-read-text-tertiary uppercase font-mono">
-                  Project name (optional)
-                </label>
-                <Input id="vercel-project-name" placeholder="my-pomegranate-blog" class="text-[11px]" />
-                <div class="text-[10px] text-read-text-secondary break-all">
-                  Preview: <code id="vercel-url-preview" class="text-read-accent">https://your-name.vercel.app</code>
-                </div>
-                <div class="text-[10px] text-read-text-tertiary">
-                  Preview only — final availability is checked on Vercel. Imports your existing GitHub repo directly (no copy repo created). Uses <code class="text-read-accent">vercel.json</code> (<code class="text-read-accent">bun.lock</code> auto-detected).
-                </div>
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed space-y-1">
+                <div>Imports your existing GitHub repo directly (no copy repo created). Uses <code class="text-read-accent">vercel.json</code> (<code class="text-read-accent">bun.lock</code> auto-detected).</div>
+                <div class="text-read-text-tertiary">Pick an optional project name below before setup; once deployed, this switches to your saved live URL.</div>
               </div>
 
               <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] space-y-1.5 text-[11px]">
@@ -1258,29 +1302,62 @@ const deployTargets = siteConfig.deployTargets || {};
                   </li>
                   <li class="flex items-start gap-2" data-host-step="2">
                     <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                    <span><strong>Connect GitHub once</strong> — authorize Vercel and click Deploy.</span>
+                    <span><strong>Connect GitHub once</strong> — authorize Vercel and click <strong>Deploy</strong>.</span>
                   </li>
                   <li class="flex items-start gap-2" data-host-step="3">
                     <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                    <span><strong>Paste your live URL</strong> — verify it responds below.</span>
+                    <span><strong>Paste your live URL</strong> — enter your <code class="text-read-accent">*.vercel.app</code> URL below and click Refresh (&#8635;) to verify.</span>
                   </li>
                 </ul>
+                <div data-host-signal-note="vercel" class="hidden pt-1.5 border-t border-read-border/60 text-[10px] space-y-1"></div>
               </div>
             </div>
 
             <div class="space-y-2.5 pt-2.5 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-vercel" class="w-full justify-center">
-                Open Vercel Setup ↗
+                Setup in Vercel ↗
               </Button>
               <div class="flex flex-wrap items-center justify-end gap-2 text-[10px]">
                 <a href="https://vercel.com/dashboard" target="_blank" rel="noopener noreferrer" class="text-read-text-tertiary hover:text-read-accent hover:underline">
                   Vercel dashboard ↗
                 </a>
               </div>
-              <div class="space-y-1.5 pt-1">
-                <label for="target-url-vercel" class="text-[10px] text-read-text-tertiary uppercase font-mono">Saved Live URL:</label>
-                <Input id="target-url-vercel" placeholder="https://your-blog.vercel.app" value={deployTargets.vercel || ''} class="text-[11px]" />
-                <div id="live-url-display-vercel" class="pt-1"></div>
+              <div id="vercel-url-or-name-slot" class="space-y-1.5 pt-1">
+                <div id="vercel-project-name-wrap" class:list={['space-y-1.5', Boolean((deployTargets.vercel || '').trim()) && 'hidden']}>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label for="vercel-project-name" class="text-[10px] text-read-text-tertiary uppercase font-mono">
+                      Project name (optional)
+                    </label>
+                    <button
+                      type="button"
+                      id="vercel-show-url-btn"
+                      class="text-[10px] text-read-accent hover:underline cursor-pointer"
+                    >
+                      Already deployed? Enter live URL
+                    </button>
+                  </div>
+                  <Input id="vercel-project-name" placeholder="my-pomegranate-blog" class="text-[11px]" />
+                  <div class="text-[10px] text-read-text-secondary break-all">
+                    Preview: <code id="vercel-url-preview" class="text-read-accent">https://your-name.vercel.app</code>
+                  </div>
+                  <div class="text-[10px] text-read-text-tertiary">
+                    Preview only — final availability is checked on Vercel.
+                  </div>
+                </div>
+                <div id="vercel-saved-url-wrap" class:list={['space-y-1.5', !Boolean((deployTargets.vercel || '').trim()) && 'hidden']}>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label for="target-url-vercel" class="text-[10px] text-read-text-tertiary uppercase font-mono">Saved Live URL:</label>
+                    <button
+                      type="button"
+                      id="vercel-show-name-btn"
+                      class="text-[10px] text-read-text-tertiary hover:text-read-accent hover:underline cursor-pointer"
+                    >
+                      Edit project name
+                    </button>
+                  </div>
+                  <Input id="target-url-vercel" placeholder="https://your-blog.vercel.app" value={deployTargets.vercel || ''} class="text-[11px]" />
+                  <div id="live-url-display-vercel" class="pt-1"></div>
+                </div>
               </div>
               <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-read-border/60">
                 <Button variant="secondary" id="host-pause-btn-vercel" data-action="host-pause-toggle" data-host="vercel">
@@ -1309,28 +1386,42 @@ const deployTargets = siteConfig.deployTargets || {};
                   <span class="font-bold text-sm text-read-text-primary">Cloudflare Pages</span>
                   <span class="text-[10px] px-1.5 py-0.5 border border-read-border text-read-text-tertiary rounded-[2px]">Guide · needs setup</span>
                 </div>
-                <span
-                  data-host-badge="cloudflare"
-                  class="text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0"
-                >
-                  Not setup
-                </span>
-              </div>
-
-              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed space-y-1.5">
-                <div>Pick your repo and site name on Cloudflare (<code class="text-read-accent">*.pages.dev</code>). Cloudflare has no URL prefill for Pages.</div>
-                <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-read-border/60">
-                  <code class="text-read-accent">bun install &amp;&amp; bun run build</code>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span
+                    data-host-badge="cloudflare"
+                    class="text-[10px] font-bold px-2 py-0.5 border border-chrome-danger/60 text-chrome-danger bg-chrome-danger/10 rounded-[2px] shrink-0"
+                  >
+                    Not setup
+                  </span>
                   <button
                     type="button"
-                    id="cf-copy-build-cmd-btn"
-                    class="px-1.5 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer shrink-0"
+                    data-action="refresh-host"
+                    data-host="cloudflare"
+                    aria-label="Refresh Cloudflare Pages status"
+                    title="Check live URL status"
+                    class="p-1 border border-read-border hover:border-read-accent text-read-text-tertiary hover:text-read-accent bg-read-bg-surface rounded-[2px] cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
                   >
-                    Copy cmd
+                    <svg class="w-3 h-3" data-refresh-icon xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                      <path d="M3 3v5h5"></path>
+                      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                      <path d="M16 16h5v5"></path>
+                    </svg>
                   </button>
                 </div>
+              </div>
+
+              <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[10px] text-read-text-secondary leading-relaxed space-y-1">
+                <div>Pick your repo and site name on Cloudflare (<code class="text-read-accent">*.pages.dev</code>). Cloudflare Pages does not auto-fill Git setup fields from <code class="text-read-accent">wrangler.toml</code> or URL params.</div>
                 <div class="text-read-text-tertiary">
-                  Env vars: <code class="text-read-accent">BUN_VERSION=1.4.0</code>, <code class="text-read-accent">SKIP_DEPENDENCY_INSTALL=true</code>, output <code class="text-read-accent">dist</code>.
+                  Use these
+                  <button
+                    type="button"
+                    id="cf-build-commands-btn"
+                    data-action="open-cf-build-commands"
+                    class="text-read-accent font-semibold underline underline-offset-2 hover:opacity-80 cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent rounded-[2px]"
+                  >Build commands</button>
+                  when connecting your repository.
                 </div>
               </div>
 
@@ -1341,23 +1432,24 @@ const deployTargets = siteConfig.deployTargets || {};
                 <ul class="space-y-1 text-read-text-secondary" data-host-steps="cloudflare">
                   <li class="flex items-start gap-2" data-host-step="1">
                     <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                    <span><strong>Open Cloudflare</strong> — go to Pages → Connect to Git.</span>
+                    <span><strong>Open Cloudflare</strong> — go to <strong>Workers &amp; Pages &rarr; Create &rarr; Pages &rarr; Connect to Git</strong>.</span>
                   </li>
                   <li class="flex items-start gap-2" data-host-step="2">
                     <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                    <span><strong>Connect GitHub once</strong> — select your repo, paste the build settings above, and deploy.</span>
+                    <span><strong>Connect GitHub once</strong> — select your repo, paste the <button type="button" data-action="open-cf-build-commands" class="text-read-accent font-semibold underline underline-offset-2 hover:opacity-80 cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent rounded-[2px]">Build commands</button>, and click <strong>Save and Deploy</strong>.</span>
                   </li>
                   <li class="flex items-start gap-2" data-host-step="3">
                     <span class="font-bold text-read-text-tertiary shrink-0" data-host-step-icon>[ ]</span>
-                    <span><strong>Paste your live URL</strong> — verify it responds below.</span>
+                    <span><strong>Paste your live URL</strong> — enter your <code class="text-read-accent">*.pages.dev</code> URL below and click Refresh (&#8635;) to verify.</span>
                   </li>
                 </ul>
+                <div data-host-signal-note="cloudflare" class="hidden pt-1.5 border-t border-read-border/60 text-[10px] space-y-1"></div>
               </div>
             </div>
 
             <div class="space-y-2.5 pt-2.5 border-t border-read-border">
               <Button variant="secondary" data-action="deploy-cloudflare" class="w-full justify-center">
-                Open Cloudflare Setup ↗
+                Setup in Cloudflare Pages ↗
               </Button>
               <div class="flex flex-wrap items-center justify-end gap-2 text-[10px]">
                 <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" class="text-read-text-tertiary hover:text-read-accent hover:underline">
@@ -1509,22 +1601,6 @@ const deployTargets = siteConfig.deployTargets || {};
         </ul>
 
         <div class="pt-3 border-t border-read-border space-y-3">
-          <div
-            data-setting-item="privacy-analytics"
-            data-setting-category="system"
-            data-search-title="Built-in Analytics"
-            data-search-keywords="privacy analytics cookies telemetry tracking visits status none"
-            class="flex items-center justify-between gap-4"
-          >
-            <div class="space-y-0.5">
-              <div class="text-xs font-bold text-read-text-primary">Built-in Analytics</div>
-              <div class="text-[11px] text-read-text-secondary">None &mdash; zero visit tracking or analytics scripts are shipped with this static blog.</div>
-            </div>
-            <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-read-text-tertiary bg-read-bg-base border border-read-border px-2 py-0.5 rounded-[2px] shrink-0">
-              OFF &middot; NOT INCLUDED
-            </span>
-          </div>
-
           <div
             data-setting-item="privacy-footerNote"
             data-setting-category="system"
@@ -1997,28 +2073,13 @@ const deployTargets = siteConfig.deployTargets || {};
           </a>
           <button
             type="button"
-            id="host-remove-copy-link-btn"
-            class="pg-btn pg-btn-secondary !py-2 !px-3"
-          >
-            Copy link
-          </button>
-          <button
-            type="button"
             id="host-remove-check-gone-btn"
-            class="pg-btn pg-btn-secondary !py-2 !px-3"
+            class="pg-btn pg-btn-secondary !py-2 !px-3.5"
           >
-            Check if it is gone
+            Check
           </button>
         </div>
         <div id="host-remove-check-result" class="hidden text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px]"></div>
-
-        <!-- Confirmation checkbox -->
-        <label class="flex items-start gap-2.5 p-3 bg-read-bg-base border border-read-border rounded-[2px] cursor-pointer select-none">
-          <input type="checkbox" id="host-remove-confirm-checkbox" class="mt-0.5 accent-read-accent" />
-          <span id="host-remove-confirm-label" class="text-[11px] text-read-text-primary">
-            I deleted it on this platform (or I only want Pomegranate to stop tracking it)
-          </span>
-        </label>
 
         <!-- Separate collapsed red optional warning for GitHub repository deletion -->
         <details class="p-3 bg-read-bg-base border border-chrome-danger/50 rounded-[2px] text-[10.5px]">
@@ -2040,8 +2101,8 @@ const deployTargets = siteConfig.deployTargets || {};
         <button type="button" id="host-remove-modal-cancel" class="pg-btn pg-btn-secondary">
           Cancel
         </button>
-        <button type="button" id="host-remove-confirm-btn" disabled class="pg-btn pg-btn-danger disabled:opacity-40 disabled:cursor-not-allowed">
-          Remove from Pomegranate
+        <button type="button" id="host-remove-confirm-btn" disabled class="pg-btn pg-btn-primary disabled:opacity-40 disabled:cursor-not-allowed">
+          Done
         </button>
       </div>
     </div>
@@ -2265,6 +2326,161 @@ const deployTargets = siteConfig.deployTargets || {};
     </div>
   </div>
 
+  <!-- Cloudflare Pages Build Commands Dialog -->
+  <div
+    id="cf-build-commands-modal"
+    class="hidden pg-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 font-mono"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="cf-build-commands-modal-title"
+    aria-describedby="cf-build-commands-modal-desc"
+  >
+    <div class="pg-modal-panel w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="pg-modal-header border-b pg-modal-divider pb-3">
+        <div class="min-w-0 space-y-0.5">
+          <h3 id="cf-build-commands-modal-title" class="text-[15px] font-bold text-read-text-primary leading-snug">
+            Cloudflare Pages Build Commands
+          </h3>
+          <p id="cf-build-commands-modal-desc" class="text-[11.5px] text-read-text-secondary">
+            Copy and paste these exact values into Cloudflare Pages &rarr; Build settings.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="cf-build-commands-modal-close"
+          class="pg-modal-close"
+          aria-label="Close build commands dialog"
+          title="Close (Esc)"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto text-[11px] text-read-text-secondary leading-relaxed">
+        <div class="space-y-2" data-cf-build-settings>
+          <div class="font-bold uppercase tracking-wider text-[10px] text-read-text-tertiary">
+            Build settings
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 py-2 px-3 bg-read-bg-base border border-read-border rounded-[2px]">
+            <span class="text-read-text-tertiary">Framework preset</span>
+            <span class="text-read-text-primary font-medium">None <span class="text-read-text-tertiary font-normal">(or Astro, then override cmd)</span></span>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 py-2 px-3 bg-read-bg-base border border-read-border rounded-[2px]">
+            <span class="text-read-text-tertiary shrink-0">Build command</span>
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <code class="text-read-accent break-all">bun install &amp;&amp; bun run build</code>
+              <button
+                type="button"
+                id="cf-copy-build-cmd-btn"
+                data-cf-copy="bun install && bun run build"
+                data-cf-copy-label="Build command"
+                aria-label="Copy build command"
+                class="text-[10px] px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
+              >
+                Copy
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 py-2 px-3 bg-read-bg-base border border-read-border rounded-[2px]">
+            <span class="text-read-text-tertiary shrink-0">Build output directory</span>
+            <div class="flex items-center gap-2 min-w-0">
+              <code class="text-read-accent">dist</code>
+              <button
+                type="button"
+                data-cf-copy="dist"
+                data-cf-copy-label="Build output directory"
+                aria-label="Copy build output directory"
+                class="text-[10px] px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
+              >
+                Copy
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 py-2 px-3 bg-read-bg-base border border-read-border rounded-[2px]">
+            <span class="text-read-text-tertiary">Root directory (advanced)</span>
+            <span class="text-read-text-tertiary italic">Leave blank</span>
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-3 border-t border-read-border/60" data-cf-env-vars>
+          <div class="font-bold uppercase tracking-wider text-[10px] text-read-text-tertiary">
+            Environment variables (advanced)
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 py-2 px-3 bg-read-bg-base border border-read-border rounded-[2px]">
+            <div class="flex items-center gap-2 min-w-0">
+              <code class="text-read-text-primary break-all">BUN_VERSION</code>
+              <button
+                type="button"
+                data-cf-copy="BUN_VERSION"
+                data-cf-copy-label="Variable name BUN_VERSION"
+                aria-label="Copy variable name BUN_VERSION"
+                class="text-[10px] px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
+              >
+                Copy
+              </button>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-read-text-tertiary">=</span>
+              <code class="text-read-accent">1.4.0</code>
+              <button
+                type="button"
+                data-cf-copy="1.4.0"
+                data-cf-copy-label="BUN_VERSION value"
+                aria-label="Copy BUN_VERSION value"
+                class="text-[10px] px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
+              >
+                Copy
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 py-2 px-3 bg-read-bg-base border border-read-border rounded-[2px]">
+            <div class="flex items-center gap-2 min-w-0">
+              <code class="text-read-text-primary break-all">SKIP_DEPENDENCY_INSTALL</code>
+              <button
+                type="button"
+                data-cf-copy="SKIP_DEPENDENCY_INSTALL"
+                data-cf-copy-label="Variable name SKIP_DEPENDENCY_INSTALL"
+                aria-label="Copy variable name SKIP_DEPENDENCY_INSTALL"
+                class="text-[10px] px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
+              >
+                Copy
+              </button>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-read-text-tertiary">=</span>
+              <code class="text-read-accent">true</code>
+              <button
+                type="button"
+                data-cf-copy="true"
+                data-cf-copy-label="SKIP_DEPENDENCY_INSTALL value"
+                aria-label="Copy SKIP_DEPENDENCY_INSTALL value"
+                class="text-[10px] px-2 py-0.5 border border-read-border hover:border-read-accent text-read-text-secondary hover:text-read-accent rounded-[2px] cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
+              >
+                Copy
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pg-modal-footer flex-wrap justify-between gap-2">
+        <span class="text-[10px] text-read-text-tertiary">Add both env vars before clicking Save and Deploy.</span>
+        <button type="button" id="cf-build-commands-modal-done" class="pg-btn pg-btn-secondary">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Floating Settings Action Dock (Fixed at bottom center, adapts to theme) -->
   <div
     id="settings-floating-dock"
@@ -2385,7 +2601,15 @@ const deployTargets = siteConfig.deployTargets || {};
     type HostingPlatformId,
   } from '@/lib/hosting-removal-guides';
   import {
+    deriveExternalHostSteps,
+    deriveGitHubPagesSteps,
     deriveHostTileState,
+    getExternalSignalFingerprint,
+    isOfflineStatus,
+    isSignalStaleOrDeleted,
+    shouldShowVercelLiveUrlInput,
+    type ExternalDeploySignal,
+    type ExternalHostPlatform,
     type HostProbeSnapshot,
   } from '@/lib/host-state';
 
@@ -3395,10 +3619,24 @@ const deployTargets = siteConfig.deployTargets || {};
     const subtabSeriesBtn = document.getElementById('post-subtab-series');
 
     async function loadPostsList() {
+      const renderListError = (msg: string) => {
+        const makeErrorEl = () => {
+          const el = document.createElement('div');
+          el.className = 'text-xs text-red-400 p-3';
+          el.textContent = msg;
+          return el;
+        };
+        if (standaloneListEl) standaloneListEl.replaceChildren(makeErrorEl());
+        if (seriesListEl) seriesListEl.replaceChildren(makeErrorEl());
+      };
+
       try {
-        const res = await fetch('/api/list-blogs');
+        const res = await fetch('/api/list-blogs', { cache: 'no-store' });
         const data = await res.json();
-        if (!res.ok || !data.success) return;
+        if (!res.ok || !data.success) {
+          renderListError(`Failed to load articles: ${data?.error || 'Server error'}`);
+          return;
+        }
 
         const blogs = data.blogs || [];
         const standalonePosts = blogs.filter((b: any) => b.type === 'standalone');
@@ -3499,7 +3737,9 @@ const deployTargets = siteConfig.deployTargets || {};
             }).join('');
           }
         }
-      } catch {}
+      } catch (err: any) {
+        renderListError(`Error fetching articles: ${err?.message || 'Network error'}`);
+      }
     }
 
     loadPostsList();
@@ -3843,7 +4083,10 @@ const deployTargets = siteConfig.deployTargets || {};
         const res = await fetch('/api/list-trash', { cache: 'no-store' });
         const data = await res.json();
         if (!res.ok || !data.success) {
-          trashListEl.innerHTML = `<div class="text-xs text-red-400 p-3">Failed to load trash: ${data.error || 'Server error'}</div>`;
+          const errEl = document.createElement('div');
+          errEl.className = 'text-xs text-red-400 p-3';
+          errEl.textContent = `Failed to load trash: ${data?.error || 'Server error'}`;
+          trashListEl.replaceChildren(errEl);
           return;
         }
 
@@ -3931,7 +4174,10 @@ const deployTargets = siteConfig.deployTargets || {};
         }).join('');
       } catch (err: any) {
         if (trashListEl) {
-          trashListEl.innerHTML = `<div class="text-xs text-red-400 p-3">Error fetching trash: ${err.message}</div>`;
+          const errEl = document.createElement('div');
+          errEl.className = 'text-xs text-red-400 p-3';
+          errEl.textContent = `Error fetching trash: ${err?.message || 'Network error'}`;
+          trashListEl.replaceChildren(errEl);
         }
       }
     }
@@ -4551,6 +4797,7 @@ const deployTargets = siteConfig.deployTargets || {};
           localStorage.setItem('pomegranate_deploy_opened_vercel', '1');
         } catch {}
         syncHostStepProgress('vercel');
+        ensureExternalDeployPoll();
         window.open(vercelUrl, '_blank', 'noopener,noreferrer');
         notify(
           slug
@@ -4562,6 +4809,7 @@ const deployTargets = siteConfig.deployTargets || {};
           localStorage.setItem('pomegranate_deploy_opened_netlify', '1');
         } catch {}
         syncHostStepProgress('netlify');
+        ensureExternalDeployPoll();
         window.open(
           'https://app.netlify.com/start',
           '_blank',
@@ -4573,6 +4821,7 @@ const deployTargets = siteConfig.deployTargets || {};
           localStorage.setItem('pomegranate_deploy_opened_cloudflare', '1');
         } catch {}
         syncHostStepProgress('cloudflare');
+        ensureExternalDeployPoll();
         window.open('https://dash.cloudflare.com/?to=/:account/pages/new', '_blank', 'noopener,noreferrer');
         notify('Opened Cloudflare Pages setup in new tab ↗');
       } else if (action === 'terminate-host') {
@@ -4817,6 +5066,15 @@ const deployTargets = siteConfig.deployTargets || {};
       if (timelineIcon) timelineIcon.className = 'text-read-accent font-bold';
 
       try {
+        try {
+          localStorage.setItem('pomegranate_deploy_opened_github', '1');
+        } catch {}
+        // Clear any stale 404 probe from before re-setup so Step 1 ticks immediately.
+        if (isOfflineStatus(liveSiteProbeState.github)) {
+          delete liveSiteProbeState.github;
+        }
+        renderHostTile('github');
+
         const res = await fetch('/api/enable-pages', { method: 'POST' });
         const data = await res.json();
 
@@ -4851,6 +5109,7 @@ const deployTargets = siteConfig.deployTargets || {};
         }
 
         if (res.ok && data.success) {
+          currentGhHasPages = true;
           const actualStatus = data.pagesStatus || data.status || 'configured';
           if (timelineText) {
             timelineText.textContent = `GitHub Pages status: ${actualStatus}`;
@@ -4863,6 +5122,7 @@ const deployTargets = siteConfig.deployTargets || {};
             targetUrlEl.href = data.pagesUrl;
             targetUrlEl.textContent = data.pagesUrl;
           }
+          renderHostTile('github');
           notify(`GitHub Pages status: ${actualStatus}`);
           window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
         } else {
@@ -4909,10 +5169,85 @@ const deployTargets = siteConfig.deployTargets || {};
     let ghPauseBusyAction: 'pause' | 'resume' = 'pause';
     let currentPagesUrl = '';
     const liveSiteProbeState: Partial<Record<HostKey, HostProbeSnapshot>> = {};
+    const liveSiteProbedUrl: Partial<Record<HostKey, string>> = {};
+    const externalDeploySignals: Partial<Record<ExternalHostPlatform, ExternalDeploySignal>> = {};
+    const rawExternalDeploySignals: Partial<Record<ExternalHostPlatform, ExternalDeploySignal>> = {};
+
+    function readDismissedSignal(host: ExternalHostPlatform): string {
+      try {
+        return localStorage.getItem(`pomegranate_deploy_dismissed_${host}`) || '';
+      } catch {
+        return '';
+      }
+    }
+
+    function saveDismissedSignal(host: ExternalHostPlatform, signal?: ExternalDeploySignal | null) {
+      const fp = getExternalSignalFingerprint(signal);
+      if (!fp) return;
+      try {
+        localStorage.setItem(`pomegranate_deploy_dismissed_${host}`, fp);
+      } catch {}
+    }
+
+    function clearDismissedSignal(host: ExternalHostPlatform) {
+      try {
+        localStorage.removeItem(`pomegranate_deploy_dismissed_${host}`);
+      } catch {}
+    }
+
+    function applyIncomingExternalSignal(host: ExternalHostPlatform, sig: ExternalDeploySignal) {
+      rawExternalDeploySignals[host] = sig;
+      const savedUrl = getHostLiveUrl(host);
+      const fp = getExternalSignalFingerprint(sig);
+      const dismissedFp = readDismissedSignal(host);
+
+      if (!savedUrl && isSignalStaleOrDeleted(sig)) {
+        try {
+          localStorage.removeItem(`pomegranate_deploy_opened_${host}`);
+        } catch {}
+        saveDismissedSignal(host, sig);
+        externalDeploySignals[host] = sig;
+        return;
+      }
+
+      if (!savedUrl && fp && dismissedFp) {
+        if (dismissedFp === fp) {
+          externalDeploySignals[host] = { state: 'none', summary: '', source: 'none' };
+          return;
+        }
+        // A newer deployment arrived on GitHub — resume tracking automatically.
+        clearDismissedSignal(host);
+      }
+
+      externalDeploySignals[host] = sig;
+    }
+    let netlifyLinkMeta: {
+      url?: string;
+      linkedRepoUrl?: string | null;
+      matchesRepo?: boolean | null;
+      publishedState?: string | null;
+    } | null = null;
+
+    const AUTO_RECHECK_COOLDOWN_MS = 15_000;
+    const AUTO_POLL_INTERVAL_MS = 20_000;
+    const AUTO_POLL_MAX_TICKS = 15;
+    let lastAutoDeployCheckAt = 0;
+    let deployStatusInFlight = false;
+    let externalPollTimer: ReturnType<typeof setInterval> | null = null;
+    let externalPollTicks = 0;
 
     function getHostLiveUrl(host: HostKey): string {
       if (host === 'github') return currentPagesUrl;
       return (document.getElementById(`target-url-${host}`) as HTMLInputElement | null)?.value.trim() || '';
+    }
+
+    function getProbeForCurrentUrl(host: HostKey): HostProbeSnapshot | null {
+      const url = getHostLiveUrl(host);
+      if (!url) return null;
+      if (host !== 'github' && liveSiteProbedUrl[host] && liveSiteProbedUrl[host] !== url) {
+        return null;
+      }
+      return liveSiteProbeState[host] || null;
     }
 
     function computeHostState(host: HostKey) {
@@ -4921,7 +5256,8 @@ const deployTargets = siteConfig.deployTargets || {};
         liveUrl: getHostLiveUrl(host),
         hidden: host === 'github' ? Boolean(deployHiddenFlags.github) : false,
         ghWorkflowState: host === 'github' ? currentGhLiveState : '',
-        probe: liveSiteProbeState[host] || null,
+        probe: getProbeForCurrentUrl(host),
+        externalSignal: host !== 'github' ? (externalDeploySignals[host] ?? null) : null,
       });
     }
 
@@ -5010,52 +5346,93 @@ const deployTargets = siteConfig.deployTargets || {};
 
       if (checklistEl) {
         checklistEl.replaceChildren();
-        const items: Array<{ ok: boolean; label: string }> = [
+        let ghOpened = false;
+        try {
+          ghOpened = localStorage.getItem('pomegranate_deploy_opened_github') === '1';
+        } catch {}
+        const steps = deriveGitHubPagesSteps({
+          opened: ghOpened,
+          hasPages: currentGhHasPages,
+          ghWorkflowState: currentGhLiveState,
+          probe: probe || null,
+          hidden: Boolean(deployHiddenFlags.github),
+        });
+        const items: Array<{ key: '1' | '2' | '3' | '4'; text: string; link?: { href: string; label: string } }> = [
           {
-            ok: Boolean(currentRepoOwner && currentRepoName),
-            label:
-              currentRepoOwner && currentRepoName
-                ? `Connected to ${currentRepoOwner}/${currentRepoName}`
-                : 'Connect your GitHub repository',
+            key: '1',
+            text: '**Open Pages settings** — click **Setup in GitHub Pages** below (opens **Settings → Pages**).',
           },
           {
-            ok:
-              currentGhLiveState === 'live' ||
-              currentGhLiveState === 'building' ||
-              currentGhLiveState === 'queued' ||
-              currentGhLiveState === 'failed',
-            label:
-              currentGhLiveState === 'not_run'
-                ? 'Enable Actions on your fork (no runs detected yet)'
-                : currentGhLiveState === 'unavailable'
-                  ? 'Workflow status unavailable right now'
-                  : 'GitHub Actions workflow detected',
+            key: '2',
+            text:
+              currentGhHasPages === true
+                ? '**Set Source to GitHub Actions** — Source is configured.'
+                : '**Set Source to GitHub Actions** — on GitHub, under **Build and deployment → Source**, select **GitHub Actions**.',
           },
           {
-            ok: Boolean(probe?.reachable && !deployHiddenFlags.github),
-            label: deployHiddenFlags.github
-              ? 'Tracking removed in Pomegranate'
-              : st.isOffline404
-                ? currentGhHasPages === true
-                  ? `Site is offline (HTTP ${probe?.status}) — Source may still be GitHub Actions`
-                  : `Site is offline / unpublished (HTTP ${probe?.status})`
-                : probe?.reachable
-                  ? 'Live site is online (HTTP 200)'
+            key: '3',
+            text:
+              probe?.reachable && !probe.paused && !deployHiddenFlags.github
+                ? '**Run deploy workflow** — latest deployment succeeded.'
+                : currentGhLiveState === 'building' || currentGhLiveState === 'queued'
+                  ? '**Run deploy workflow** — building & deploying now on GitHub Actions (~1–2 min).'
                   : currentGhLiveState === 'failed'
-                    ? 'Latest deploy failed — check Actions run log'
-                    : 'Waiting to confirm live site reachability',
+                    ? '**Run deploy workflow** — latest run failed. Open the workflow log to fix or click **Re-run all jobs**.'
+                    : '**Run deploy workflow** — open **Actions → Deploy Pomegranate to GitHub Pages** (enable Actions if prompted on a fork), click **Run workflow →** choose `main`/`master` **→ Run workflow** (or push a change).',
+            link:
+              !(probe?.reachable && !probe.paused && !deployHiddenFlags.github) &&
+              remoteRepoWebUrl &&
+              isAllowedGuideUrl(`${remoteRepoWebUrl.replace(/\/+$/, '')}/actions/workflows/deploy.yml`)
+                ? {
+                    href: `${remoteRepoWebUrl.replace(/\/+$/, '')}/actions/workflows/deploy.yml`,
+                    label:
+                      currentGhLiveState === 'building' || currentGhLiveState === 'queued'
+                        ? 'View live run ↗'
+                        : 'Open workflow ↗',
+                  }
+                : undefined,
+          },
+          {
+            key: '4',
+            text:
+              probe?.reachable && !probe.paused && !deployHiddenFlags.github
+                ? '**Verify live site** — live site is online (HTTP 200).'
+                : currentGhLiveState === 'building' || currentGhLiveState === 'queued'
+                  ? '**Verify live site** — wait for GitHub Actions to turn green, then click Refresh (↻) above.'
+                  : st.isOffline404
+                    ? `**Verify live site** — still returning HTTP ${probe?.status ?? 404}. Wait ~1–2 min after the workflow succeeds, then click Refresh (↻) above.`
+                    : '**Verify live site** — wait ~1–2 min after the run turns green, then click Refresh (↻) above to confirm HTTP 200.',
           },
         ];
-        items.forEach((item) => {
+        items.forEach(({ key, text, link }) => {
+          const step = steps[key];
           const li = document.createElement('li');
-          li.className = 'flex items-center gap-2';
+          li.className = 'flex items-start gap-2';
+          li.setAttribute('data-gh-step', key);
           const icon = document.createElement('span');
-          icon.className = item.ok ? 'text-chrome-success font-bold' : 'text-read-text-tertiary font-bold';
-          icon.textContent = item.ok ? '[✓]' : '[ ]';
-          const text = document.createElement('span');
-          text.textContent = item.label;
+          icon.className =
+            step.status === 'done'
+              ? 'font-bold text-chrome-success shrink-0'
+              : step.status === 'pending'
+                ? 'font-bold text-read-accent shrink-0'
+                : step.status === 'failed'
+                  ? 'font-bold text-chrome-danger shrink-0'
+                  : 'font-bold text-read-text-tertiary shrink-0';
+          icon.textContent = step.icon;
+          const label = document.createElement('span');
+          renderFormattedInline(label, text);
+          if (link) {
+            label.appendChild(document.createTextNode(' '));
+            const a = document.createElement('a');
+            a.href = link.href;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'text-read-accent font-semibold underline underline-offset-2 hover:opacity-80 whitespace-nowrap';
+            a.textContent = link.label;
+            label.appendChild(a);
+          }
           li.appendChild(icon);
-          li.appendChild(text);
+          li.appendChild(label);
           checklistEl.appendChild(li);
         });
       }
@@ -5272,7 +5649,7 @@ const deployTargets = siteConfig.deployTargets || {};
       const state = computeHostState(host);
       const noteEl = document.querySelector(`[data-host-status-note="${host}"]`);
       const probe = liveSiteProbeState[host];
-      if (host === 'github' && currentGhPagesPaused && !deployHiddenFlags.github) {
+      if (host === 'github' && currentGhPagesPaused && !deployHiddenFlags.github && !state.isOffline404) {
         const badge = document.querySelector('[data-host-badge="github"]');
         if (badge) {
           badge.textContent = probe?.paused ? 'Paused (live)' : 'Paused';
@@ -5289,7 +5666,7 @@ const deployTargets = siteConfig.deployTargets || {};
         renderGitHubTimelineAndChecklist();
         return;
       }
-      if (host !== 'github' && externalPauseState[host].paused) {
+      if (host !== 'github' && externalPauseState[host].paused && !state.isOffline404) {
         const st = externalPauseState[host];
         const badge = document.querySelector(`[data-host-badge="${host}"]`);
         if (badge) {
@@ -5304,6 +5681,7 @@ const deployTargets = siteConfig.deployTargets || {};
           noteEl.classList.remove('hidden');
         }
         syncExternalPauseButtons(host);
+        syncHostStepProgress(host);
         return;
       }
       setHostBadge(host, state.tone, state.label);
@@ -5316,6 +5694,7 @@ const deployTargets = siteConfig.deployTargets || {};
         renderGitHubTimelineAndChecklist();
       } else {
         syncExternalPauseButtons(host);
+        syncHostStepProgress(host);
       }
     }
 
@@ -5342,29 +5721,41 @@ const deployTargets = siteConfig.deployTargets || {};
       }
     }
 
-    async function probeExternalHostBadge(host: 'netlify' | 'vercel' | 'cloudflare', url: string) {
+    async function probeExternalHostBadge(host: ExternalHostPlatform, url: string) {
       if (!url) {
         delete liveSiteProbeState[host];
+        delete liveSiteProbedUrl[host];
+        if (host === 'netlify') netlifyLinkMeta = null;
         renderHostTile(host);
+        syncHostStepProgress(host);
         return;
       }
       try {
         const parsed = new URL(url);
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
           delete liveSiteProbeState[host];
+          delete liveSiteProbedUrl[host];
+          if (host === 'netlify') netlifyLinkMeta = null;
           renderHostTile(host);
+          syncHostStepProgress(host);
           return;
         }
       } catch {
         delete liveSiteProbeState[host];
+        delete liveSiteProbedUrl[host];
+        if (host === 'netlify') netlifyLinkMeta = null;
         renderHostTile(host);
+        syncHostStepProgress(host);
         return;
       }
       delete liveSiteProbeState[host];
+      liveSiteProbedUrl[host] = url;
       renderHostTile(host);
+      syncHostStepProgress(host);
       try {
         const r = await fetch(`/api/check-site?url=${encodeURIComponent(url)}`);
         const d = await r.json();
+        if (getHostLiveUrl(host) !== url) return;
         liveSiteProbeState[host] = {
           reachable: Boolean(d.reachable),
           paused: Boolean(d.paused),
@@ -5373,13 +5764,19 @@ const deployTargets = siteConfig.deployTargets || {};
           cacheAgeSeconds: d.cacheAgeSeconds,
           cacheStatus: d.cacheStatus,
         };
+        if (host === 'netlify') {
+          netlifyLinkMeta = d.netlifyMeta ? { url, ...d.netlifyMeta } : null;
+        }
         renderHostTile(host);
+        syncHostStepProgress(host);
       } catch {
+        if (getHostLiveUrl(host) !== url) return;
         liveSiteProbeState[host] = {
           reachable: false,
           reason: 'Could not check URL right now.',
         };
         renderHostTile(host);
+        syncHostStepProgress(host);
       }
     }
 
@@ -6158,11 +6555,8 @@ const deployTargets = siteConfig.deployTargets || {};
     const removeCopyWarning = document.getElementById('host-remove-copy-warning');
     const removeNotes = document.getElementById('host-remove-notes');
     const removeOpenLink = document.getElementById('host-remove-open-link') as HTMLAnchorElement | null;
-    const removeCopyLinkBtn = document.getElementById('host-remove-copy-link-btn');
     const removeCheckGoneBtn = document.getElementById('host-remove-check-gone-btn') as HTMLButtonElement | null;
     const removeCheckResult = document.getElementById('host-remove-check-result');
-    const removeCheckbox = document.getElementById('host-remove-confirm-checkbox') as HTMLInputElement | null;
-    const removeConfirmLabel = document.getElementById('host-remove-confirm-label');
     const removeConfirmBtn = document.getElementById('host-remove-confirm-btn') as HTMLButtonElement | null;
     const removeCancelBtn = document.getElementById('host-remove-modal-cancel');
     const removeCloseBtn = document.getElementById('host-remove-modal-close');
@@ -6170,6 +6564,7 @@ const deployTargets = siteConfig.deployTargets || {};
 
     let removeTargetHost: HostKey | null = null;
     let removeTargetUrl = '';
+    let removeConfirmedGone = false;
     let removeModalReturnFocus: HTMLElement | null = null;
 
     function openRemoveHostModal(host: HostKey, triggerEl?: HTMLElement | null) {
@@ -6177,6 +6572,7 @@ const deployTargets = siteConfig.deployTargets || {};
       if (!guide || !removeModal) return;
 
       removeTargetHost = host;
+      removeConfirmedGone = false;
       removeModalReturnFocus = triggerEl || (document.activeElement as HTMLElement | null);
 
       const savedUrl = getHostLiveUrl(host);
@@ -6228,15 +6624,19 @@ const deployTargets = siteConfig.deployTargets || {};
       }
 
       if (removeCheckResult) {
-        removeCheckResult.textContent = '';
-        removeCheckResult.classList.add('hidden');
+        if (!savedUrl) {
+          removeConfirmedGone = true;
+          removeCheckResult.textContent = `No saved live URL is set for ${guide.name}. Click Done to clear tracking in Pomegranate.`;
+          removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-secondary';
+          removeCheckResult.classList.remove('hidden');
+        } else {
+          removeCheckResult.textContent = `After removing the site on ${guide.name}, click Check to verify it returns 404.`;
+          removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-tertiary';
+          removeCheckResult.classList.remove('hidden');
+        }
       }
 
-      if (removeCheckbox) removeCheckbox.checked = false;
-      if (removeConfirmLabel) {
-        removeConfirmLabel.textContent = `I deleted it on ${guide.name} (or I only want Pomegranate to stop tracking it)`;
-      }
-      if (removeConfirmBtn) removeConfirmBtn.disabled = true;
+      if (removeConfirmBtn) removeConfirmBtn.disabled = !removeConfirmedGone;
 
       if (removeDocFooter) {
         removeDocFooter.replaceChildren();
@@ -6267,16 +6667,13 @@ const deployTargets = siteConfig.deployTargets || {};
 
     function closeRemoveHostModal(restoreFocus = true) {
       removeTargetHost = null;
+      removeConfirmedGone = false;
       removeModal?.classList.add('hidden');
       if (restoreFocus) {
         removeModalReturnFocus?.focus?.();
       }
       removeModalReturnFocus = null;
     }
-
-    removeCheckbox?.addEventListener('change', () => {
-      if (removeConfirmBtn) removeConfirmBtn.disabled = !removeCheckbox.checked;
-    }, { signal: settingsSignal });
 
     removeCancelBtn?.addEventListener('click', () => closeRemoveHostModal(true), { signal: settingsSignal });
     removeCloseBtn?.addEventListener('click', () => closeRemoveHostModal(true), { signal: settingsSignal });
@@ -6287,33 +6684,26 @@ const deployTargets = siteConfig.deployTargets || {};
       if (e.key === 'Escape') {
         e.preventDefault();
         closeRemoveHostModal(true);
-      } else if (e.key === 'Enter' && removeCheckbox?.checked && document.activeElement === removeCheckbox) {
-        e.preventDefault();
-        removeConfirmBtn?.click();
       } else {
         trapFocus(e, removeModal);
       }
     }, { signal: settingsSignal });
 
-    removeCopyLinkBtn?.addEventListener('click', async () => {
-      if (!removeTargetUrl) return;
-      try {
-        await navigator.clipboard.writeText(removeTargetUrl);
-        notify('Copied platform removal link!');
-      } catch {}
-    }, { signal: settingsSignal });
-
     removeCheckGoneBtn?.addEventListener('click', async () => {
       const host = removeTargetHost;
       if (!host || !removeCheckResult) return;
+      const guide = HOSTING_REMOVAL_GUIDES[host];
       const url = getHostLiveUrl(host);
       if (!url) {
-        removeCheckResult.textContent = 'Cannot tell — no saved live URL is set for this host.';
+        removeConfirmedGone = true;
+        if (removeConfirmBtn) removeConfirmBtn.disabled = false;
+        removeCheckResult.textContent = `No saved live URL is set for ${guide.name}. Click Done to clear tracking in Pomegranate.`;
         removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-secondary';
         removeCheckResult.classList.remove('hidden');
         return;
       }
       removeCheckGoneBtn.disabled = true;
+      removeCheckGoneBtn.textContent = 'Checking...';
       removeCheckResult.textContent = 'Checking live URL...';
       removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-secondary';
       removeCheckResult.classList.remove('hidden');
@@ -6328,40 +6718,48 @@ const deployTargets = siteConfig.deployTargets || {};
           cacheAgeSeconds: d.cacheAgeSeconds,
           cacheStatus: d.cacheStatus,
         };
+        if (host !== 'github') liveSiteProbedUrl[host] = url;
+        if (d.status === 404 || d.status === 410) {
+          try {
+            localStorage.removeItem(`pomegranate_deploy_opened_${host}`);
+          } catch {}
+          if (host !== 'github') saveDismissedSignal(host, rawExternalDeploySignals[host]);
+        }
         renderHostTile(host);
-        const cacheParts: string[] = [];
-        if (typeof d.cacheAgeSeconds === 'number' && d.cacheAgeSeconds > 0) {
-          cacheParts.push(`age ~${d.cacheAgeSeconds}s`);
-        }
-        if (d.cacheStatus) {
-          cacheParts.push(d.cacheStatus);
-        }
-        const cacheNote = cacheParts.length > 0 ? ` [${cacheParts.join(', ')}]` : '';
         if (d.reachable) {
-          removeCheckResult.textContent = `Still online (HTTP ${d.status})${cacheNote}. CDN cache can keep serving the site for a few minutes after deletion or unpublishing — wait briefly and check again.`;
+          removeConfirmedGone = false;
+          if (removeConfirmBtn) removeConfirmBtn.disabled = true;
+          removeCheckResult.textContent = `Still live (HTTP ${d.status}) — not removed yet. Complete the steps on ${guide.name}, wait a moment for DNS/cache to clear, and click Check again.`;
           removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-accent/60 rounded-[2px] text-read-accent';
-        } else if (d.status === 404 || d.status === 410 || !d.status) {
+        } else if (d.status === 404 || d.status === 410) {
+          removeConfirmedGone = true;
+          if (removeConfirmBtn) removeConfirmBtn.disabled = false;
           const pagesNote =
             host === 'github' && currentGhHasPages === true
-              ? ' Note: GitHub Pages Source may still be set to GitHub Actions — future pushes can republish unless you change Source to None or disable the deploy workflow.'
+              ? ' Note: GitHub Pages Source may still be set to GitHub Actions — switch it to None so future pushes do not republish.'
               : '';
-          removeCheckResult.textContent = `Looks gone (${d.reason || 'unreachable / 404'}).${pagesNote}`;
+          removeCheckResult.textContent = `Removed (HTTP ${d.status}). Click Done to finish.${pagesNote}`;
           removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-chrome-success/60 rounded-[2px] text-chrome-success';
         } else {
-          removeCheckResult.textContent = `Cannot tell right now (${d.reason || `HTTP ${d.status}`}).`;
+          removeConfirmedGone = false;
+          if (removeConfirmBtn) removeConfirmBtn.disabled = true;
+          removeCheckResult.textContent = `Could not confirm removal (${d.reason || `HTTP ${d.status || 'unknown'}`}). Try Check again shortly.`;
           removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-secondary';
         }
       } catch {
-        removeCheckResult.textContent = 'Cannot tell right now (check failed).';
+        removeConfirmedGone = false;
+        if (removeConfirmBtn) removeConfirmBtn.disabled = true;
+        removeCheckResult.textContent = 'Check failed — try again in a moment.';
         removeCheckResult.className = 'text-[11px] p-2.5 bg-read-bg-base border border-read-border rounded-[2px] text-read-text-secondary';
       } finally {
         removeCheckGoneBtn.disabled = false;
+        removeCheckGoneBtn.textContent = 'Check';
       }
     }, { signal: settingsSignal });
 
     removeConfirmBtn?.addEventListener('click', async () => {
       const host = removeTargetHost;
-      if (!host || !removeCheckbox?.checked) return;
+      if (!host || !removeConfirmedGone) return;
       const label = HOST_LABELS[host];
       removeConfirmBtn.disabled = true;
 
@@ -6391,11 +6789,17 @@ const deployTargets = siteConfig.deployTargets || {};
           return;
         }
         delete liveSiteProbeState[host];
+        delete liveSiteProbedUrl[host];
+        if (host === 'netlify') netlifyLinkMeta = null;
         if (host === 'github') {
           deployHiddenFlags.github = true;
         } else {
+          if (host === 'vercel') vercelSlotModeOverride = null;
+          saveDismissedSignal(host, rawExternalDeploySignals[host]);
+          externalDeploySignals[host] = { state: 'none', summary: '', source: 'none' };
           updateLiveUrlDisplay(host, '');
           syncHostStepProgress(host);
+          if (!needsExternalDeployPoll()) stopExternalDeployPoll();
           // Update ONLY this single host field in baselineSettingsState so unrelated dirty edits stay intact
           try {
             const parsedBase = JSON.parse(baselineSettingsState);
@@ -6414,7 +6818,7 @@ const deployTargets = siteConfig.deployTargets || {};
         if (host !== 'github' && inputEl) inputEl.value = prevUrl;
         notify(`Could not remove ${label}: ${err?.message || 'network error'}`, true);
       } finally {
-        if (removeConfirmBtn) removeConfirmBtn.disabled = !removeCheckbox?.checked;
+        if (removeConfirmBtn) removeConfirmBtn.disabled = !removeConfirmedGone;
       }
     }, { signal: settingsSignal });
 
@@ -6427,40 +6831,265 @@ const deployTargets = siteConfig.deployTargets || {};
         .slice(0, 100);
     }
 
-    function syncHostStepProgress(platform: 'netlify' | 'vercel' | 'cloudflare') {
-      const list = document.querySelector(`[data-host-steps="${platform}"]`);
-      if (!list) return;
-      const inputEl = document.getElementById(`target-url-${platform}`) as HTMLInputElement | null;
-      const rawUrl = (inputEl?.value || '').trim();
-      let hasLiveUrl = false;
-      if (rawUrl) {
-        try {
-          const p = new URL(rawUrl);
-          hasLiveUrl = p.protocol === 'http:' || p.protocol === 'https:';
-        } catch {}
-      }
-      let opened = false;
+    function isSafeExternalProviderLink(platform: ExternalHostPlatform, rawUrl: string | undefined): string | null {
+      if (!rawUrl) return null;
       try {
-        opened = localStorage.getItem(`pomegranate_deploy_opened_${platform}`) === '1';
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+        const h = parsed.hostname.toLowerCase();
+        if (platform === 'vercel' && (h === 'vercel.com' || h.endsWith('.vercel.app'))) return parsed.toString();
+        if (platform === 'netlify' && (h === 'app.netlify.com' || h.endsWith('.netlify.app'))) return parsed.toString();
+        if (platform === 'cloudflare' && (h === 'dash.cloudflare.com' || h.endsWith('.pages.dev'))) return parsed.toString();
       } catch {}
+      return null;
+    }
 
-      const states: Record<string, boolean> = {
-        '1': opened || hasLiveUrl,
-        '2': hasLiveUrl,
-        '3': hasLiveUrl,
-      };
-      list.querySelectorAll('[data-host-step]').forEach((li) => {
-        const step = li.getAttribute('data-host-step') || '';
-        const icon = li.querySelector('[data-host-step-icon]');
-        const done = Boolean(states[step]);
-        if (icon) {
-          icon.textContent = done ? '[✓]' : '[ ]';
-          icon.className = done
-            ? 'font-bold text-chrome-success shrink-0'
-            : 'font-bold text-read-text-tertiary shrink-0';
+    function readHostOpened(platform: ExternalHostPlatform): boolean {
+      try {
+        return localStorage.getItem(`pomegranate_deploy_opened_${platform}`) === '1';
+      } catch {
+        return false;
+      }
+    }
+
+    function renderHostSignalNote(platform: ExternalHostPlatform) {
+      const noteEl = document.querySelector(`[data-host-signal-note="${platform}"]`) as HTMLElement | null;
+      if (!noteEl) return;
+      noteEl.replaceChildren();
+
+      const signal = externalDeploySignals[platform];
+      const liveUrl = getHostLiveUrl(platform);
+      let hasContent = false;
+
+      if (signal && signal.state !== 'none') {
+        const isDeletedNoUrl = !liveUrl && isSignalStaleOrDeleted(signal);
+        const isUnverifiedNoUrl =
+          !liveUrl && signal.state === 'success' && !signal.liveProbe?.reachable && !isDeletedNoUrl;
+        const line = document.createElement('div');
+        if (isDeletedNoUrl) {
+          line.className = 'text-chrome-danger leading-relaxed';
+          line.textContent = `Previous deployment appears deleted (HTTP ${signal.liveProbe?.status ?? 404}) — GitHub still shows an old status from this commit.`;
+        } else if (isUnverifiedNoUrl) {
+          line.className = 'text-read-accent leading-relaxed';
+          line.textContent = `Last GitHub check: ${signal.summary || 'Deployment completed'} (live status unverified — add URL or click Refresh).`;
+        } else {
+          line.className =
+            signal.state === 'success'
+              ? 'text-chrome-success leading-relaxed'
+              : signal.state === 'pending'
+                ? 'text-read-accent leading-relaxed'
+                : signal.state === 'failure' || signal.state === 'error'
+                  ? 'text-chrome-danger leading-relaxed'
+                  : 'text-read-text-tertiary leading-relaxed';
+          const prefix =
+            signal.state === 'success'
+              ? 'GitHub check: '
+              : signal.state === 'pending'
+                ? 'In progress: '
+                : signal.state === 'failure' || signal.state === 'error'
+                  ? 'Deploy failed: '
+                  : '';
+          const verifiedSuffix =
+            signal.state === 'success' && !liveUrl && signal.liveProbe?.reachable
+              ? ` (verified live HTTP ${signal.liveProbe.status ?? 200})`
+              : '';
+          line.textContent = `${prefix}${signal.summary || ''}${verifiedSuffix}`.trim();
         }
+        if (line.textContent) {
+          noteEl.appendChild(line);
+          hasContent = true;
+        }
+
+        const safeDeployUrl = isDeletedNoUrl
+          ? null
+          : isSafeExternalProviderLink(platform, signal.deploymentUrl);
+        const safeProjectUrl = isDeletedNoUrl
+          ? null
+          : isSafeExternalProviderLink(platform, signal.projectUrl);
+        if (safeDeployUrl || (safeProjectUrl && safeProjectUrl !== safeDeployUrl)) {
+          const linksRow = document.createElement('div');
+          linksRow.className = 'flex flex-wrap items-center gap-3';
+          if (safeDeployUrl) {
+            const a = document.createElement('a');
+            a.href = safeDeployUrl;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'text-read-accent hover:underline';
+            a.textContent = 'View deployment ↗';
+            linksRow.appendChild(a);
+          }
+          if (safeProjectUrl && safeProjectUrl !== safeDeployUrl) {
+            const a = document.createElement('a');
+            a.href = safeProjectUrl;
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'text-read-text-secondary hover:text-read-accent hover:underline';
+            a.textContent = 'Project dashboard ↗';
+            linksRow.appendChild(a);
+          }
+          noteEl.appendChild(linksRow);
+          hasContent = true;
+        }
+
+        const safeSuggested = isDeletedNoUrl
+          ? null
+          : isSafeExternalProviderLink(platform, signal.detectedLiveUrl);
+        if (safeSuggested && !liveUrl) {
+          const suggestRow = document.createElement('div');
+          suggestRow.className = 'flex flex-wrap items-center justify-between gap-2 pt-0.5';
+          const label = document.createElement('span');
+          label.className = 'text-read-text-secondary truncate min-w-0';
+          label.textContent = `Detected: ${safeSuggested}`;
+          const useBtn = document.createElement('button');
+          useBtn.type = 'button';
+          useBtn.className =
+            'px-1.5 py-0.5 border border-read-accent/70 text-read-accent hover:bg-read-accent/10 rounded-[2px] cursor-pointer shrink-0';
+          useBtn.textContent = 'Use detected URL';
+          useBtn.addEventListener('click', () => {
+            const inp = document.getElementById(`target-url-${platform}`) as HTMLInputElement | null;
+            if (!inp) return;
+            if (platform === 'vercel') vercelSlotModeOverride = null;
+            inp.value = safeSuggested;
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            updateLiveUrlDisplay(platform, safeSuggested);
+            probeExternalHostBadge(platform, safeSuggested);
+            notify(`Filled detected ${HOST_LABELS[platform]} URL — click Save Changes to keep it.`);
+          });
+          suggestRow.appendChild(label);
+          suggestRow.appendChild(useBtn);
+          noteEl.appendChild(suggestRow);
+          hasContent = true;
+        }
+      }
+
+      if (platform === 'netlify' && netlifyLinkMeta && netlifyLinkMeta.url === liveUrl) {
+        if (netlifyLinkMeta.matchesRepo === false) {
+          const warn = document.createElement('div');
+          warn.className = 'text-chrome-danger leading-relaxed';
+          const linkedLabel = netlifyLinkMeta.linkedRepoUrl
+            ? ` (${netlifyLinkMeta.linkedRepoUrl})`
+            : '';
+          warn.textContent = `Warning: this Netlify site is linked to a different GitHub repo${linkedLabel}. Use "Import an existing project" to link your real repo.`;
+          noteEl.appendChild(warn);
+          hasContent = true;
+        } else if (netlifyLinkMeta.matchesRepo === true) {
+          const ok = document.createElement('div');
+          ok.className = 'text-chrome-success leading-relaxed';
+          ok.textContent = 'Confirmed linked to your GitHub repository.';
+          noteEl.appendChild(ok);
+          hasContent = true;
+        }
+      }
+
+      noteEl.classList.toggle('hidden', !hasContent);
+    }
+
+    let vercelSlotModeOverride: 'name' | 'url' | null = null;
+
+    function syncVercelSlotMode() {
+      const nameWrap = document.getElementById('vercel-project-name-wrap');
+      const urlWrap = document.getElementById('vercel-saved-url-wrap');
+      if (!nameWrap || !urlWrap) return;
+      const showUrl = shouldShowVercelLiveUrlInput({
+        opened: readHostOpened('vercel'),
+        liveUrl: getHostLiveUrl('vercel'),
+        probe: getProbeForCurrentUrl('vercel'),
+        externalSignal: externalDeploySignals.vercel ?? null,
+        override: vercelSlotModeOverride,
+      });
+      nameWrap.classList.toggle('hidden', showUrl);
+      urlWrap.classList.toggle('hidden', !showUrl);
+    }
+
+    function syncHostStepProgress(platform: ExternalHostPlatform) {
+      const list = document.querySelector(`[data-host-steps="${platform}"]`);
+      if (list) {
+        const steps = deriveExternalHostSteps({
+          host: platform,
+          opened: readHostOpened(platform),
+          liveUrl: getHostLiveUrl(platform),
+          probe: getProbeForCurrentUrl(platform),
+          externalSignal: externalDeploySignals[platform] ?? null,
+        });
+
+        list.querySelectorAll('[data-host-step]').forEach((li) => {
+          const key = (li.getAttribute('data-host-step') || '') as '1' | '2' | '3';
+          const step = steps[key];
+          const icon = li.querySelector('[data-host-step-icon]');
+          if (!icon || !step) return;
+          icon.textContent = step.icon;
+          icon.className =
+            step.status === 'done'
+              ? 'font-bold text-chrome-success shrink-0'
+              : step.status === 'pending'
+                ? 'font-bold text-read-accent shrink-0'
+                : step.status === 'failed'
+                  ? 'font-bold text-chrome-danger shrink-0'
+                  : 'font-bold text-read-text-tertiary shrink-0';
+        });
+      }
+      renderHostSignalNote(platform);
+      if (platform === 'vercel') {
+        syncVercelSlotMode();
+      }
+    }
+
+    function needsExternalDeployPoll(): boolean {
+      return (['netlify', 'vercel', 'cloudflare'] as const).some((platform) => {
+        const sig = externalDeploySignals[platform]?.state ?? 'none';
+        if (sig === 'pending') return true;
+        if (!readHostOpened(platform)) return false;
+        const steps = deriveExternalHostSteps({
+          host: platform,
+          opened: true,
+          liveUrl: getHostLiveUrl(platform),
+          probe: getProbeForCurrentUrl(platform),
+          externalSignal: externalDeploySignals[platform] ?? null,
+        });
+        return steps['2'].status === 'todo' || steps['2'].status === 'pending';
       });
     }
+
+    function stopExternalDeployPoll() {
+      if (externalPollTimer !== null) {
+        clearInterval(externalPollTimer);
+        externalPollTimer = null;
+      }
+      externalPollTicks = 0;
+    }
+
+    function ensureExternalDeployPoll() {
+      if (externalPollTimer !== null) return;
+      externalPollTicks = 0;
+      externalPollTimer = setInterval(() => {
+        if (document.hidden) return;
+        if (!needsExternalDeployPoll()) {
+          stopExternalDeployPoll();
+          return;
+        }
+        externalPollTicks += 1;
+        if (externalPollTicks > AUTO_POLL_MAX_TICKS) {
+          stopExternalDeployPoll();
+          return;
+        }
+        lastAutoDeployCheckAt = Date.now();
+        checkDeployStatus({ forceRefresh: true });
+      }, AUTO_POLL_INTERVAL_MS);
+    }
+
+    settingsSignal.addEventListener('abort', stopExternalDeployPoll);
+
+    const handleAutoRecheckOnReturn = () => {
+      if (document.hidden) return;
+      if (!needsExternalDeployPoll()) return;
+      const now = Date.now();
+      if (now - lastAutoDeployCheckAt < AUTO_RECHECK_COOLDOWN_MS) return;
+      lastAutoDeployCheckAt = now;
+      checkDeployStatus({ forceRefresh: true });
+    };
+    window.addEventListener('focus', handleAutoRecheckOnReturn, { signal: settingsSignal });
+    document.addEventListener('visibilitychange', handleAutoRecheckOnReturn, { signal: settingsSignal });
 
     const vercelNameInput = document.getElementById('vercel-project-name') as HTMLInputElement | null;
     const vercelPreviewEl = document.getElementById('vercel-url-preview');
@@ -6472,17 +7101,89 @@ const deployTargets = siteConfig.deployTargets || {};
     vercelNameInput?.addEventListener('input', syncVercelPreview, { signal: settingsSignal });
     syncVercelPreview();
 
-    document.getElementById('cf-copy-build-cmd-btn')?.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText('bun install && bun run build');
-        notify('Copied Cloudflare build command!');
-      } catch {}
+    document.getElementById('vercel-show-url-btn')?.addEventListener('click', () => {
+      vercelSlotModeOverride = 'url';
+      syncVercelSlotMode();
+      document.getElementById('target-url-vercel')?.focus();
     }, { signal: settingsSignal });
+
+    document.getElementById('vercel-show-name-btn')?.addEventListener('click', () => {
+      vercelSlotModeOverride = 'name';
+      syncVercelSlotMode();
+      document.getElementById('vercel-project-name')?.focus();
+    }, { signal: settingsSignal });
+
+    const cfBuildCommandsModal = document.getElementById('cf-build-commands-modal');
+    const cfBuildCommandsCloseBtn = document.getElementById('cf-build-commands-modal-close');
+    const cfBuildCommandsDoneBtn = document.getElementById('cf-build-commands-modal-done');
+    let lastCfBuildCommandsTrigger: HTMLElement | null = null;
+
+    function openCfBuildCommandsModal(trigger?: HTMLElement | null) {
+      if (!cfBuildCommandsModal) return;
+      lastCfBuildCommandsTrigger = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      cfBuildCommandsModal.classList.remove('hidden');
+      cfBuildCommandsCloseBtn?.focus();
+    }
+
+    function closeCfBuildCommandsModal() {
+      if (!cfBuildCommandsModal || cfBuildCommandsModal.classList.contains('hidden')) return;
+      cfBuildCommandsModal.classList.add('hidden');
+      lastCfBuildCommandsTrigger?.focus();
+      lastCfBuildCommandsTrigger = null;
+    }
+
+    document.querySelectorAll<HTMLButtonElement>('button[data-action="open-cf-build-commands"]').forEach((btn) => {
+      btn.addEventListener('click', () => openCfBuildCommandsModal(btn), { signal: settingsSignal });
+    });
+    cfBuildCommandsCloseBtn?.addEventListener('click', closeCfBuildCommandsModal, { signal: settingsSignal });
+    cfBuildCommandsDoneBtn?.addEventListener('click', closeCfBuildCommandsModal, { signal: settingsSignal });
+    cfBuildCommandsModal?.addEventListener('click', (e) => {
+      if (e.target === cfBuildCommandsModal) closeCfBuildCommandsModal();
+    }, { signal: settingsSignal });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && cfBuildCommandsModal && !cfBuildCommandsModal.classList.contains('hidden')) {
+        closeCfBuildCommandsModal();
+      }
+    }, { signal: settingsSignal });
+
+    const cfCopyTimers = new WeakMap<HTMLButtonElement, number>();
+    document.querySelectorAll<HTMLButtonElement>('button[data-cf-copy]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const value = btn.dataset.cfCopy;
+        const label = btn.dataset.cfCopyLabel || 'value';
+        if (!value) return;
+        try {
+          if (!navigator.clipboard?.writeText) {
+            throw new Error('Clipboard API unavailable');
+          }
+          await navigator.clipboard.writeText(value);
+          const prevTimer = cfCopyTimers.get(btn);
+          if (prevTimer) window.clearTimeout(prevTimer);
+          const defaultText = btn.dataset.cfCopyDefaultText || btn.textContent?.trim() || 'Copy';
+          btn.dataset.cfCopyDefaultText = defaultText;
+          btn.textContent = 'Copied';
+          btn.classList.add('border-read-accent', 'text-read-accent');
+          const timer = window.setTimeout(() => {
+            btn.textContent = defaultText;
+            btn.classList.remove('border-read-accent', 'text-read-accent');
+            cfCopyTimers.delete(btn);
+          }, 1500);
+          cfCopyTimers.set(btn, timer);
+          notify(`Copied ${label}!`);
+        } catch {
+          notify(`Could not copy ${label} — select and copy it manually.`, true);
+        }
+      }, { signal: settingsSignal });
+    });
 
     (['netlify', 'vercel', 'cloudflare'] as const).forEach((p) => {
       const inp = document.getElementById(`target-url-${p}`);
-      inp?.addEventListener('input', () => syncHostStepProgress(p), { signal: settingsSignal });
-      inp?.addEventListener('change', () => syncHostStepProgress(p), { signal: settingsSignal });
+      const onUrlEdit = () => {
+        renderHostTile(p);
+        syncHostStepProgress(p);
+      };
+      inp?.addEventListener('input', onUrlEdit, { signal: settingsSignal });
+      inp?.addEventListener('change', onUrlEdit, { signal: settingsSignal });
       syncHostStepProgress(p);
     });
 
@@ -6547,6 +7248,7 @@ const deployTargets = siteConfig.deployTargets || {};
           const r = await fetch(`/api/check-site?url=${encodeURIComponent(url)}&refresh=true`);
           const d = await r.json();
           if (target === 'netlify' || target === 'vercel' || target === 'cloudflare') {
+            liveSiteProbedUrl[target] = url;
             liveSiteProbeState[target] = {
               reachable: Boolean(d.reachable),
               paused: Boolean(d.paused),
@@ -6555,7 +7257,11 @@ const deployTargets = siteConfig.deployTargets || {};
               cacheAgeSeconds: d.cacheAgeSeconds,
               cacheStatus: d.cacheStatus,
             };
+            if (target === 'netlify') {
+              netlifyLinkMeta = d.netlifyMeta ? { url, ...d.netlifyMeta } : null;
+            }
             renderHostTile(target);
+            syncHostStepProgress(target);
           }
           resultEl.textContent = d.reachable
             ? d.paused
@@ -6583,7 +7289,9 @@ const deployTargets = siteConfig.deployTargets || {};
       displayEl.appendChild(resultEl);
     }
 
-    async function checkDeployStatus() {
+    async function checkDeployStatus(options: { forceRefresh?: boolean } = {}) {
+      if (deployStatusInFlight) return;
+      deployStatusInFlight = true;
       const timelineText = document.getElementById('gh-pages-timeline-text');
       const statusBadge = document.getElementById('gh-pages-status-badge');
       const headerBadge = document.getElementById('github-auth-header-badge');
@@ -6595,11 +7303,21 @@ const deployTargets = siteConfig.deployTargets || {};
       ) as HTMLButtonElement[];
 
       try {
-        const res = await fetch('/api/deploy-status');
+        const endpoint = options.forceRefresh ? '/api/deploy-status?refresh=true' : '/api/deploy-status';
+        const res = await fetch(endpoint);
         const data = await res.json();
         if (!res.ok || !data.success) {
           if (timelineText) timelineText.textContent = 'Status unavailable right now.';
           return;
+        }
+
+        if (data.externalDeploys && typeof data.externalDeploys === 'object') {
+          (['vercel', 'netlify', 'cloudflare'] as const).forEach((host) => {
+            const sig = data.externalDeploys[host];
+            if (sig && typeof sig === 'object') {
+              applyIncomingExternalSignal(host, sig as ExternalDeploySignal);
+            }
+          });
         }
 
         const targetUrlEl = document.getElementById('deploy-target-url') as HTMLAnchorElement | null;
@@ -6740,11 +7458,22 @@ const deployTargets = siteConfig.deployTargets || {};
         } else {
           (['vercel', 'netlify', 'cloudflare'] as const).forEach((host) => {
             delete liveSiteProbeState[host];
+            delete liveSiteProbedUrl[host];
+            if (host === 'netlify') netlifyLinkMeta = null;
             renderHostTile(host);
+            syncHostStepProgress(host);
           });
+        }
+
+        if (needsExternalDeployPoll()) {
+          ensureExternalDeployPoll();
+        } else {
+          stopExternalDeployPoll();
         }
       } catch {
         if (timelineText) timelineText.textContent = 'Status unavailable right now.';
+      } finally {
+        deployStatusInFlight = false;
       }
     }
 
@@ -6755,6 +7484,184 @@ const deployTargets = siteConfig.deployTargets || {};
         notify('Copied live site URL!');
       } catch {}
     }, { signal: settingsSignal });
+
+    document.querySelectorAll<HTMLButtonElement>('button[data-action="refresh-host"]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const host = btn.dataset.host as HostKey | undefined;
+        if (!host || !['github', 'netlify', 'vercel', 'cloudflare'].includes(host)) return;
+        const label = HOST_LABELS[host];
+        const url = getHostLiveUrl(host);
+        const icon = btn.querySelector<SVGElement>('[data-refresh-icon]');
+        if (!url) {
+          delete liveSiteProbeState[host];
+          delete liveSiteProbedUrl[host];
+          if (host === 'github') {
+            renderHostTile(host);
+            notify(`Add a live URL for ${label} first before refreshing.`, true);
+            return;
+          }
+          btn.disabled = true;
+          icon?.classList.add('animate-spin');
+          try {
+            const statusRes = await fetch('/api/deploy-status?refresh=true');
+            const statusData = await statusRes.json().catch(() => ({}));
+            const rawSig = statusData?.externalDeploys?.[host] as ExternalDeploySignal | undefined;
+            if (rawSig && typeof rawSig === 'object') {
+              if (rawSig.detectedLiveUrl) {
+                try {
+                  const pr = await fetch(`/api/check-site?url=${encodeURIComponent(rawSig.detectedLiveUrl)}&refresh=true`);
+                  const pd = await pr.json();
+                  rawSig.liveProbe = {
+                    reachable: Boolean(pd.reachable),
+                    paused: Boolean(pd.paused),
+                    status: pd.status,
+                    reason: pd.reason,
+                    cacheAgeSeconds: pd.cacheAgeSeconds,
+                    cacheStatus: pd.cacheStatus,
+                  };
+                } catch {
+                  rawSig.liveProbe = { reachable: false, reason: 'Could not check URL right now.' };
+                }
+              }
+              if (isOfflineStatus(rawSig.liveProbe)) {
+                try {
+                  localStorage.removeItem(`pomegranate_deploy_opened_${host}`);
+                } catch {}
+                saveDismissedSignal(host, rawSig);
+                rawExternalDeploySignals[host] = rawSig;
+                externalDeploySignals[host] = rawSig;
+                renderHostTile(host);
+                notify(`${label} deployment returned HTTP ${rawSig.liveProbe?.status ?? 404} — marked Not setup.`, true);
+              } else if (rawSig.liveProbe?.reachable) {
+                clearDismissedSignal(host);
+                rawExternalDeploySignals[host] = rawSig;
+                externalDeploySignals[host] = rawSig;
+                renderHostTile(host);
+                notify(`${label} deployment is live (HTTP ${rawSig.liveProbe.status ?? 200}) — save the detected URL below.`);
+              } else {
+                try {
+                  localStorage.removeItem(`pomegranate_deploy_opened_${host}`);
+                } catch {}
+                applyIncomingExternalSignal(host, rawSig);
+                renderHostTile(host);
+                if (rawSig.detectedLiveUrl) {
+                  notify(`${label}: ${rawSig.liveProbe?.reason || 'Could not reach discovered deployment URL.'}`, true);
+                } else {
+                  notify(`No live URL found for ${label} to verify — add your URL below if it is still live.`, true);
+                }
+              }
+            } else {
+              renderHostTile(host);
+              notify(`Could not refresh ${label} status right now.`, true);
+            }
+          } catch {
+            renderHostTile(host);
+            notify(`Could not check ${label} right now.`, true);
+          } finally {
+            btn.disabled = false;
+            icon?.classList.remove('animate-spin');
+          }
+          return;
+        }
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            throw new Error('Invalid URL protocol');
+          }
+        } catch {
+          notify(`Invalid live URL for ${label}. Use https://...`, true);
+          return;
+        }
+        btn.disabled = true;
+        icon?.classList.add('animate-spin');
+        try {
+          const [siteSettled, statusSettled] =
+            host === 'github'
+              ? await Promise.allSettled([
+                  fetch(`/api/check-site?url=${encodeURIComponent(url)}&refresh=true`).then((res) => res.json()),
+                  fetch('/api/deploy-status?refresh=true').then((res) => res.json()),
+                ])
+              : [
+                  await fetch(`/api/check-site?url=${encodeURIComponent(url)}&refresh=true`).then(
+                    (res) => ({ status: 'fulfilled' as const, value: res.json() }),
+                    (reason) => ({ status: 'rejected' as const, reason })
+                  ),
+                ];
+
+          if (host === 'github' && statusSettled && statusSettled.status === 'fulfilled') {
+            const sData = statusSettled.value;
+            if (sData && sData.success) {
+              if (typeof sData.hasPages === 'boolean') currentGhHasPages = sData.hasPages;
+              if (sData.repoUrl) remoteRepoWebUrl = sData.repoUrl;
+              const live = sData.liveDeploy || {};
+              currentGhLiveState = live.state || '';
+              currentGhLiveSummary = live.summary || currentGhLiveSummary;
+            }
+          }
+
+          if (siteSettled.status === 'rejected') throw siteSettled.reason;
+          const d = await siteSettled.value;
+          if (getHostLiveUrl(host) !== url) return;
+          liveSiteProbeState[host] = {
+            reachable: Boolean(d.reachable),
+            paused: Boolean(d.paused),
+            status: d.status,
+            reason: d.reason,
+            cacheAgeSeconds: d.cacheAgeSeconds,
+            cacheStatus: d.cacheStatus,
+          };
+          if (host !== 'github') {
+            liveSiteProbedUrl[host] = url;
+            if (host === 'netlify') {
+              netlifyLinkMeta = d.netlifyMeta ? { url, ...d.netlifyMeta } : null;
+            }
+          }
+          if (d.status === 404 || d.status === 410) {
+            try {
+              localStorage.removeItem(`pomegranate_deploy_opened_${host}`);
+            } catch {}
+            if (host !== 'github') saveDismissedSignal(host, rawExternalDeploySignals[host]);
+          } else if (d.reachable && host !== 'github') {
+            clearDismissedSignal(host);
+          }
+          if (host === 'github') {
+            const note = document.getElementById('deploy-site-reach-note');
+            if (note) {
+              note.classList.remove('hidden');
+              note.textContent = d.reachable
+                ? d.paused
+                  ? `Paused screen is live (HTTP ${d.status}).`
+                  : `Live site responded (HTTP ${d.status}).`
+                : (d.reason || `Site returned HTTP ${d.status || 'error'}.`);
+              note.className = d.reachable
+                ? d.paused
+                  ? 'text-[11px] text-read-accent'
+                  : 'text-[11px] text-chrome-success'
+                : 'text-[11px] text-chrome-danger';
+            }
+          }
+          renderHostTile(host);
+          if (d.reachable) {
+            notify(`${label} is live (HTTP ${d.status}).`);
+          } else if (d.status === 404 || d.status === 410) {
+            notify(`${label} returned HTTP ${d.status} — marked Not setup.`, true);
+          } else {
+            notify(`${label}: ${d.reason || 'Could not reach live URL.'}`, true);
+          }
+        } catch {
+          if (getHostLiveUrl(host) !== url) return;
+          liveSiteProbeState[host] = {
+            reachable: false,
+            reason: 'Could not check URL right now.',
+          };
+          renderHostTile(host);
+          notify(`Could not check ${label} right now.`, true);
+        } finally {
+          btn.disabled = false;
+          icon?.classList.remove('animate-spin');
+        }
+      }, { signal: settingsSignal });
+    });
 
     document.getElementById('deploy-check-site-btn')?.addEventListener('click', async () => {
       const note = document.getElementById('deploy-site-reach-note');
@@ -6883,7 +7790,7 @@ const deployTargets = siteConfig.deployTargets || {};
     let currentSearchQuery = '';
 
     function isAnySettingsModalOpen(): boolean {
-      const overlayIds = ['device-flow-modal', 'delete-terminal-modal', 'trash-preview-modal', 'host-remove-modal', 'gh-pages-pause-modal', 'host-pause-modal'];
+      const overlayIds = ['device-flow-modal', 'delete-terminal-modal', 'trash-preview-modal', 'host-remove-modal', 'gh-pages-pause-modal', 'host-pause-modal', 'cf-build-commands-modal'];
       if (overlayIds.some((id) => {
         const el = document.getElementById(id);
         return el && !el.classList.contains('hidden');
@@ -7248,6 +8155,11 @@ const deployTargets = siteConfig.deployTargets || {};
         const panel = document.getElementById(`settings-cat-panel-${category}`);
         panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
+      }
+
+      if (targetId === 'target-url-vercel') {
+        vercelSlotModeOverride = 'url';
+        syncVercelSlotMode();
       }
 
       const rawTarget = document.getElementById(targetId) as HTMLElement | null;

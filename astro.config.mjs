@@ -37,9 +37,12 @@ import {
   readLocalVersion,
 } from './src/lib/update-check.ts';
 import {
+  checkExternalDeploySignals,
   checkLiveDeployStatus,
+  checkNetlifySiteLink,
   checkSiteReachable,
   discardUncommittedFile,
+  discoverExternalDeploymentUrls,
   getGitDiffForFile,
   getRevertEligibility,
   getUnifiedDeployStatus,
@@ -1900,8 +1903,18 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
           const target = urlObj.searchParams.get('url') || '';
           const force = urlObj.searchParams.get('refresh') === 'true';
           const result = await checkSiteReachable(target, { forceRefresh: force });
+          let netlifyMeta = null;
+          try {
+            const parsedTarget = new URL(target);
+            if (parsedTarget.hostname.toLowerCase().endsWith('.netlify.app')) {
+              const status = await getUnifiedDeployStatus({ cwd: process.cwd(), env: process.env });
+              netlifyMeta = await checkNetlifySiteLink(target, status.owner, status.repo, {
+                forceRefresh: force,
+              });
+            }
+          } catch {}
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ success: true, ...result }));
+          res.end(JSON.stringify({ success: true, ...result, ...(netlifyMeta ? { netlifyMeta } : {}) }));
         } catch (err) {
           res.writeHead(500, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ success: false, reachable: false, reason: err.message }));
@@ -2176,12 +2189,52 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
               token = getStoredToken();
             } catch {}
 
-            const liveDeploy = await checkLiveDeployStatus({
-              owner: status.owner,
-              repo: status.repo,
-              token,
-              forceRefresh,
-            });
+            const [liveDeploy, externalDeploys, discoveredUrls] = await Promise.all([
+              checkLiveDeployStatus({
+                owner: status.owner,
+                repo: status.repo,
+                token,
+                forceRefresh,
+              }),
+              checkExternalDeploySignals({
+                owner: status.owner,
+                repo: status.repo,
+                ref: status.defaultBranch || status.branch,
+                token,
+                forceRefresh,
+              }),
+              discoverExternalDeploymentUrls({
+                owner: status.owner,
+                repo: status.repo,
+                token,
+                forceRefresh,
+              }),
+            ]);
+
+            // Enrich missing live URLs (notably Vercel, whose commit status only links vercel.com)
+            // and probe discovered URLs server-side when no custom live URL is saved so deleted
+            // projects (HTTP 404/410) cannot masquerade behind stale GitHub commit statuses.
+            await Promise.allSettled(
+              ['vercel', 'netlify', 'cloudflare'].map(async (host) => {
+                const sig = externalDeploys[host];
+                if (!sig) return;
+                if (!sig.detectedLiveUrl && discoveredUrls[host]) {
+                  sig.detectedLiveUrl = discoveredUrls[host];
+                }
+                const savedUrl = (status.deployTargets?.[host] || '').trim();
+                if (!savedUrl && sig.detectedLiveUrl) {
+                  const probe = await checkSiteReachable(sig.detectedLiveUrl, { forceRefresh });
+                  sig.liveProbe = {
+                    reachable: Boolean(probe.reachable),
+                    paused: Boolean(probe.paused),
+                    status: probe.status,
+                    reason: probe.reason,
+                    cacheAgeSeconds: probe.cacheAgeSeconds,
+                    cacheStatus: probe.cacheStatus,
+                  };
+                }
+              })
+            );
 
             const hostingPause = forceRefresh
               ? await sharedGitMutex(() =>
@@ -2197,6 +2250,7 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
               ...status,
               authStatus,
               liveDeploy,
+              externalDeploys,
               pagesStatus: liveDeploy.pagesStatus || null,
               ghPagesPaused: ghPauseStatus.paused,
               ghPagesPauseNote: ghPauseStatus.note,
@@ -2957,6 +3011,20 @@ export default defineConfig({
     react(),
   ],
   vite: {
+    // Pre-bundle dynamically discovered client deps upfront so Vite dev-server
+    // re-optimization never drops them and causes 504 Outdated Optimize Dep
+    // failures in dev-injected routes (/settings) or lazy islands.
+    optimizeDeps: {
+      include: [
+        'dynaura/vanilla',
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'ogl',
+      ],
+    },
     server: {
       ...(codespacesAllowedHost
         ? {

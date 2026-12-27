@@ -122,8 +122,8 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     // 5. Privacy section
     expect(result).toContain('Privacy &amp; Data Storage');
     expect(result).toContain('Visitor Data Explainer');
-    expect(result).toContain('Built-in Analytics');
-    expect(result).toContain('NOT INCLUDED');
+    expect(result).not.toContain('Built-in Analytics');
+    expect(result).not.toContain('privacy-analytics');
     expect(result).not.toContain('data-privacy-key="analytics"');
     expect(result).toContain('data-privacy-key="footerNote"');
 

@@ -100,10 +100,49 @@ describe('ClausePlanner (Prosody, Chunking & Pause Maps)', () => {
     });
 
     let expectedStart = 10;
+    let expectedOffset = 0;
     for (const c of chunks) {
       expect(c.startWordIndex).toBe(expectedStart);
+      expect(c.blockWordOffset).toBe(expectedOffset);
       expect(c.endWordIndex).toBeGreaterThanOrEqual(c.startWordIndex);
       expectedStart = c.endWordIndex + 1;
+      expectedOffset += c.wordCount;
     }
+  });
+
+  it('force-splits oversized punctuation-free sentences to bound neural synthesis latency', () => {
+    const longSentence =
+      'Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega extra words keep going.';
+    const chunks = planClausesForBlock({
+      blockId: 'b3',
+      blockType: 'paragraph',
+      text: longSentence,
+      startWordIndex: 0,
+      maxWordsPerClause: 10,
+    });
+
+    expect(chunks.length).toBeGreaterThanOrEqual(3);
+    for (const c of chunks) {
+      expect(c.wordCount).toBeLessThanOrEqual(10);
+    }
+    expect(chunks.map((c) => c.text).join(' ')).toBe(longSentence);
+  });
+
+  it('tightens the first clause when firstClauseMaxWords is provided for fast TTFA', () => {
+    const text =
+      'This opening sentence introduces how neural streaming keeps playback smooth and responsive across long articles.';
+    const chunks = planClausesForBlock({
+      blockId: 'b4',
+      blockType: 'paragraph',
+      text,
+      startWordIndex: 0,
+      maxWordsPerClause: 14,
+      firstClauseMaxWords: 6,
+    });
+
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+    expect(chunks[0].wordCount).toBeLessThanOrEqual(6);
+    expect(chunks[0].blockWordOffset).toBe(0);
+    expect(chunks[1].blockWordOffset).toBe(chunks[0].wordCount);
   });
 });

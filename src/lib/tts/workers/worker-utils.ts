@@ -8,9 +8,15 @@
 import type * as OrtModule from 'onnxruntime-web/wasm';
 import { TtsCacheManager, type TtsManifest, type TtsAssetFile } from '../cache-manager';
 
+export type SynthesisPriority = 'high' | 'normal';
+
 export interface WorkerInitMessage {
   type: 'init';
   manifest?: TtsManifest;
+}
+
+export interface WorkerWarmupMessage {
+  type: 'warmup';
 }
 
 export interface WorkerSetVoiceMessage {
@@ -25,11 +31,17 @@ export interface WorkerSynthesizeMessage {
   lang: string;
   voice?: string;
   speed?: number;
+  priority?: SynthesisPriority;
 }
 
 export interface WorkerAbortMessage {
   type: 'abort';
   id: string;
+}
+
+export interface WorkerCancelAllMessage {
+  type: 'cancel_all';
+  belowPriority?: 'high';
 }
 
 export interface WorkerDisposeMessage {
@@ -38,18 +50,222 @@ export interface WorkerDisposeMessage {
 
 export type NeuralWorkerInboundMessage =
   | WorkerInitMessage
+  | WorkerWarmupMessage
   | WorkerSetVoiceMessage
   | WorkerSynthesizeMessage
   | WorkerAbortMessage
+  | WorkerCancelAllMessage
   | WorkerDisposeMessage;
 
-export function configureOrtSingleThreaded(ort: typeof OrtModule): void {
+export interface SynthesisMetrics {
+  phonemizeMs: number;
+  inferMs: number;
+  totalMs: number;
+  audioSec: number;
+  rtf: number;
+}
+
+export interface QueuedSynthesisTask {
+  id: string;
+  priority: SynthesisPriority;
+  run: (isAborted: () => boolean) => Promise<void>;
+  onAborted?: () => void;
+}
+
+/**
+ * Bounded LRU cache used inside neural workers to eliminate redundant
+ * eSpeak-NG phonemization calls for repeated clauses, headings, and previews.
+ */
+export class LruCache<K, V> {
+  private readonly maxSize: number;
+  private readonly map = new Map<K, V>();
+
+  constructor(maxSize = 500) {
+    this.maxSize = Math.max(1, maxSize);
+  }
+
+  public get(key: K): V | undefined {
+    const val = this.map.get(key);
+    if (val === undefined) return undefined;
+    // Refresh recency
+    this.map.delete(key);
+    this.map.set(key, val);
+    return val;
+  }
+
+  public set(key: K, value: V): void {
+    if (this.map.has(key)) {
+      this.map.delete(key);
+    } else if (this.map.size >= this.maxSize) {
+      const oldestKey = this.map.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.map.delete(oldestKey);
+      }
+    }
+    this.map.set(key, value);
+  }
+
+  public get size(): number {
+    return this.map.size;
+  }
+
+  public clear(): void {
+    this.map.clear();
+  }
+}
+
+/**
+ * Single-flight priority task queue for ONNX Runtime Web workers.
+ * - Guarantees ort.InferenceSession.run() is never entered concurrently.
+ * - Runs 'high' priority tasks (previews, active playback clause) before 'normal' lookahead.
+ * - Fixes early-abort races: abort(id) records a bounded tombstone checked BEFORE run(),
+ *   never deleted prematurely before inspection, and removes queued tasks immediately.
+ */
+export class SynthesisTaskQueue {
+  private highQueue: QueuedSynthesisTask[] = [];
+  private normalQueue: QueuedSynthesisTask[] = [];
+  private running = false;
+  private activeId: string | null = null;
+  private abortedIds = new Set<string>();
+  private static readonly MAX_ABORTED_HISTORY = 128;
+
+  public enqueue(task: QueuedSynthesisTask): void {
+    if (this.abortedIds.has(task.id)) {
+      this.abortedIds.delete(task.id);
+      task.onAborted?.();
+      return;
+    }
+    if (task.priority === 'high') {
+      this.highQueue.push(task);
+    } else {
+      this.normalQueue.push(task);
+    }
+    void this.drain();
+  }
+
+  public abort(id: string): boolean {
+    this.recordAbort(id);
+    return this.removeQueuedById(id);
+  }
+
+  public isAborted(id: string): boolean {
+    return this.abortedIds.has(id);
+  }
+
+  public consumeAbort(id: string): boolean {
+    if (this.abortedIds.has(id)) {
+      this.abortedIds.delete(id);
+      return true;
+    }
+    return false;
+  }
+
+  public cancelPending(opts: { belowPriority?: 'high' } = {}): QueuedSynthesisTask[] {
+    const cancelled: QueuedSynthesisTask[] = [];
+    if (opts.belowPriority !== 'high') {
+      cancelled.push(...this.highQueue.splice(0));
+    }
+    cancelled.push(...this.normalQueue.splice(0));
+    for (const task of cancelled) {
+      this.recordAbort(task.id);
+      task.onAborted?.();
+    }
+    if (this.activeId && opts.belowPriority !== 'high') {
+      this.recordAbort(this.activeId);
+    }
+    return cancelled;
+  }
+
+  public getPendingCount(): number {
+    return this.highQueue.length + this.normalQueue.length;
+  }
+
+  public isBusy(): boolean {
+    return this.running;
+  }
+
+  public clear(): void {
+    this.cancelPending();
+    this.abortedIds.clear();
+    this.activeId = null;
+  }
+
+  private recordAbort(id: string): void {
+    if (!id) return;
+    if (this.abortedIds.size >= SynthesisTaskQueue.MAX_ABORTED_HISTORY) {
+      const oldest = this.abortedIds.values().next().value;
+      if (oldest !== undefined) {
+        this.abortedIds.delete(oldest);
+      }
+    }
+    this.abortedIds.add(id);
+  }
+
+  private removeQueuedById(id: string): boolean {
+    let removed = false;
+    const filterList = (list: QueuedSynthesisTask[]) => {
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].id === id) {
+          const [item] = list.splice(i, 1);
+          item.onAborted?.();
+          removed = true;
+        }
+      }
+    };
+    filterList(this.highQueue);
+    filterList(this.normalQueue);
+    return removed;
+  }
+
+  private async drain(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      while (this.highQueue.length > 0 || this.normalQueue.length > 0) {
+        const next = this.highQueue.shift() || this.normalQueue.shift();
+        if (!next) continue;
+
+        if (this.consumeAbort(next.id)) {
+          next.onAborted?.();
+          continue;
+        }
+
+        this.activeId = next.id;
+        try {
+          await next.run(() => this.abortedIds.has(next.id));
+        } finally {
+          this.abortedIds.delete(next.id);
+          if (this.activeId === next.id) {
+            this.activeId = null;
+          }
+        }
+      }
+    } finally {
+      this.running = false;
+      this.activeId = null;
+    }
+  }
+}
+
+/**
+ * Configures ONNX Runtime Web WASM execution safely:
+ * - Automatically enables bounded multi-threading (1..4) when crossOriginIsolated === true.
+ * - Falls back seamlessly to numThreads = 1 on static hosts without COOP/COEP (e.g. GitHub Pages).
+ */
+export function configureOrtExecution(ort: typeof OrtModule): void {
+  const isIsolated = Boolean((globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated);
+  const hwThreads =
+    typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number'
+      ? navigator.hardwareConcurrency
+      : 2;
   // Rely on Vite-bundled same-origin WASM emitted into dist/_astro/ (respects base subpath).
-  // Keep numThreads = 1 so GitHub Pages works without COOP/COEP isolation headers.
-  ort.env.wasm.numThreads = 1;
+  ort.env.wasm.numThreads = isIsolated ? Math.min(4, Math.max(1, hwThreads - 1)) : 1;
   ort.env.wasm.simd = true;
   ort.env.wasm.proxy = false;
 }
+
+/** Backward-compatible alias for configureOrtExecution. */
+export const configureOrtSingleThreaded = configureOrtExecution;
 
 /**
  * Splits long text into natural synthesis chunks under maxChars to prevent
@@ -138,12 +354,25 @@ export async function loadVerifiedManifestBuffers(
   });
 
   const buffers = new Map<string, ArrayBuffer>();
-  for (const file of manifest.files) {
+  const SMALL_ASSET_THRESHOLD = 8 * 1024 * 1024;
+  const smallFiles = manifest.files.filter((f) => f.size <= SMALL_ASSET_THRESHOLD);
+  const largeFiles = manifest.files.filter((f) => f.size > SMALL_ASSET_THRESHOLD);
+
+  const loadOne = async (file: TtsAssetFile): Promise<[string, ArrayBuffer]> => {
     let buf = await manager.getCachedAsset(file);
     if (!buf) {
       buf = await fetchAndVerifyDirect(manager, file);
     }
-    buffers.set(file.path, buf);
+    return [file.path, buf];
+  };
+
+  const smallEntries = await Promise.all(smallFiles.map(loadOne));
+  for (const [key, buf] of smallEntries) {
+    buffers.set(key, buf);
+  }
+  for (const file of largeFiles) {
+    const [key, buf] = await loadOne(file);
+    buffers.set(key, buf);
   }
   return buffers;
 }

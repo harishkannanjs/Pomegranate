@@ -25,7 +25,7 @@
   },
   "onboardingCompleted": true,
   "appearance": {
-    "theme": "pomegranate",
+    "theme": "catppuccin",
     "mode": "dark",
     "font": "consolas"
   },
@@ -49,8 +49,8 @@
   },
   "deployTargets": {
     "vercel": "",
-    "netlify": "https://pomegranate-tool2.netlify.app/",
-    "cloudflare": ""
+    "netlify": "",
+    "cloudflare": "https://pomegranate-5oe.pages.dev/"
   },
   "home": {
     "social": {

@@ -50,6 +50,10 @@ export interface ClauseChunk {
   text: string;
   startWordIndex: number;
   endWordIndex: number;
+  /** Number of whitespace-delimited words in this clause. */
+  wordCount: number;
+  /** Offset from the start of this block (0-based) for accurate stream mapping. */
+  blockWordOffset: number;
   pauseAfterMs: number;
   pauseBeforeMs: number;
   blockType?: 'title' | 'heading' | 'paragraph' | 'list' | 'quote' | 'table' | 'caption';
@@ -61,7 +65,81 @@ export interface PlanClausesOptions {
   text: string;
   startWordIndex: number;
   maxWordsPerClause?: number;
+  /** Optional tighter limit strictly for the first clause of a block to minimize TTFA. */
+  firstClauseMaxWords?: number;
   pauseMap?: PauseMap;
+}
+
+const NATURAL_SPLIT_WORDS = new Set([
+  'and',
+  'but',
+  'or',
+  'nor',
+  'so',
+  'yet',
+  'that',
+  'which',
+  'who',
+  'because',
+  'when',
+  'while',
+  'where',
+  'although',
+  'though',
+  'since',
+  'if',
+  'unless',
+  'until',
+  'with',
+  'for',
+  'from',
+  'into',
+  'onto',
+  'through',
+]);
+
+/**
+ * Splits an oversized punctuation-free clause cleanly on natural conjunction/preposition
+ * boundaries (falling back to word boundary) so no single neural synthesis request balloons.
+ */
+function forceSplitLongClause(segment: string, maxWords: number): string[] {
+  const words = segment.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords || maxWords < 2) {
+    return words.length > 0 ? [words.join(' ')] : [];
+  }
+
+  const out: string[] = [];
+  let cursor = 0;
+
+  while (cursor < words.length) {
+    const remaining = words.length - cursor;
+    if (remaining <= maxWords) {
+      out.push(words.slice(cursor).join(' '));
+      break;
+    }
+
+    // Prefer splitting just BEFORE a natural boundary word in the back half of the window
+    const minSplit = cursor + Math.max(2, Math.floor(maxWords * 0.5));
+    const maxSplit = cursor + maxWords;
+    let splitIdx = -1;
+
+    for (let i = maxSplit; i >= minSplit; i--) {
+      const cleanWord = words[i].toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
+      if (NATURAL_SPLIT_WORDS.has(cleanWord)) {
+        splitIdx = i;
+        break;
+      }
+    }
+
+    if (splitIdx === -1) {
+      splitIdx = maxSplit;
+    }
+
+    out.push(words.slice(cursor, splitIdx).join(' '));
+    cursor = splitIdx;
+  }
+
+  return out;
 }
 
 function determinePunctuationPause(text: string, isLastClause: boolean, blockType: string, pauseMap: PauseMap): number {
@@ -104,6 +182,7 @@ export function planClausesForBlock(options: PlanClausesOptions): ClauseChunk[] 
     text,
     startWordIndex,
     maxWordsPerClause = 14,
+    firstClauseMaxWords,
     pauseMap = DEFAULT_PAUSE_MAP,
   } = options;
 
@@ -127,23 +206,63 @@ export function planClausesForBlock(options: PlanClausesOptions): ClauseChunk[] 
       let currentBuffer = '';
 
       for (const seg of subSegments) {
+        const segWords = seg.split(/\s+/).filter(Boolean).length;
         if (!currentBuffer) {
-          currentBuffer = seg;
-        } else if ((currentBuffer + ' ' + seg).split(/\s+/).filter(Boolean).length <= maxWordsPerClause) {
+          if (segWords > maxWordsPerClause) {
+            rawClauses.push(...forceSplitLongClause(seg, maxWordsPerClause));
+          } else {
+            currentBuffer = seg;
+          }
+        } else if (
+          currentBuffer.split(/\s+/).filter(Boolean).length + segWords <= maxWordsPerClause
+        ) {
           currentBuffer += ' ' + seg;
         } else {
           rawClauses.push(currentBuffer);
-          currentBuffer = seg;
+          if (segWords > maxWordsPerClause) {
+            rawClauses.push(...forceSplitLongClause(seg, maxWordsPerClause));
+            currentBuffer = '';
+          } else {
+            currentBuffer = seg;
+          }
         }
       }
       if (currentBuffer) {
-        rawClauses.push(currentBuffer);
+        rawClauses.push(...forceSplitLongClause(currentBuffer, maxWordsPerClause));
+      }
+    }
+  }
+
+  // Optionally tighten the very first clause to minimize Time-to-First-Audio (TTFA)
+  if (
+    firstClauseMaxWords &&
+    firstClauseMaxWords >= 2 &&
+    rawClauses.length > 0 &&
+    rawClauses[0].split(/\s+/).filter(Boolean).length > firstClauseMaxWords
+  ) {
+    const first = rawClauses[0];
+    const subParts = first.split(/(?<=[,;:\u2014])\s+/);
+    if (
+      subParts.length > 1 &&
+      subParts[0].split(/\s+/).filter(Boolean).length <= firstClauseMaxWords
+    ) {
+      const rest = subParts.slice(1).join(' ');
+      rawClauses.splice(0, 1, subParts[0], ...forceSplitLongClause(rest, maxWordsPerClause));
+    } else {
+      const firstWords = first.split(/\s+/).filter(Boolean);
+      const lead = forceSplitLongClause(first, firstClauseMaxWords);
+      if (lead.length > 1) {
+        const head = lead[0];
+        const headCount = head.split(/\s+/).filter(Boolean).length;
+        const remainder = firstWords.slice(headCount).join(' ');
+        rawClauses.splice(0, 1, head, ...forceSplitLongClause(remainder, maxWordsPerClause));
       }
     }
   }
 
   const chunks: ClauseChunk[] = [];
   let currentWordIdx = startWordIndex;
+  let blockWordOffset = 0;
 
   for (let i = 0; i < rawClauses.length; i++) {
     const cText = rawClauses[i];
@@ -152,7 +271,12 @@ export function planClausesForBlock(options: PlanClausesOptions): ClauseChunk[] 
     const isLast = i === rawClauses.length - 1;
 
     const pauseBeforeMs = isFirst && blockType === 'heading' ? pauseMap.beforeHeadingMs : 0;
-    const pauseAfterMs = determinePunctuationPause(cText, isLast, blockType, pauseMap);
+    // If we force-split mid-sentence without trailing punctuation, use a tiny breathing gap (0ms)
+    const hasTrailingPunct = /[.!?,;:\u2014…]$/.test(cText.trim());
+    const pauseAfterMs =
+      !isLast && !hasTrailingPunct
+        ? 0
+        : determinePunctuationPause(cText, isLast, blockType, pauseMap);
 
     chunks.push({
       id: `${blockId}-c${i}`,
@@ -160,12 +284,15 @@ export function planClausesForBlock(options: PlanClausesOptions): ClauseChunk[] 
       text: cText,
       startWordIndex: currentWordIdx,
       endWordIndex: currentWordIdx + wordCount - 1,
+      wordCount,
+      blockWordOffset,
       pauseBeforeMs,
       pauseAfterMs,
       blockType,
     });
 
     currentWordIdx += wordCount;
+    blockWordOffset += wordCount;
   }
 
   return chunks;

@@ -9,11 +9,15 @@
 
 import { KITTEN_NANO_MANIFEST, KOKORO_HD_MANIFEST, type TtsManifest } from './manifest';
 import { resolveSystemVoice, type VoiceEngineId } from './voices';
+import type { SynthesisMetrics, SynthesisPriority } from './workers/worker-utils';
+
+export type { SynthesisMetrics, SynthesisPriority };
 
 export interface SpeechSynthesisResult {
   pcm: Float32Array;
   sampleRate: number;
   wordTimes?: Array<{ i: number; start: number; end: number }>;
+  metrics?: SynthesisMetrics;
 }
 
 export interface LiveSpeechOptions {
@@ -30,7 +34,7 @@ export interface LiveSpeechOptions {
 
 export interface PrepareProgressDetail {
   percent: number;
-  phase?: 'download' | 'init' | 'ready';
+  phase?: 'download' | 'init' | 'warmup' | 'ready';
 }
 
 export interface SpeechEngine {
@@ -41,10 +45,18 @@ export interface SpeechEngine {
     signal?: AbortSignal
   ): Promise<void>;
   synthesize(
-    chunk: { id: string; text: string; lang: string; voice?: string; speed?: number },
+    chunk: {
+      id: string;
+      text: string;
+      lang: string;
+      voice?: string;
+      speed?: number;
+      priority?: SynthesisPriority;
+    },
     signal: AbortSignal
   ): Promise<SpeechSynthesisResult>;
   setVoice?(voice: string): void;
+  cancelPending?(opts?: { belowPriority?: 'high' }): void;
   speak?(text: string, options?: LiveSpeechOptions): void;
   pause?(): void;
   resume?(): void;
@@ -442,6 +454,7 @@ export class NeuralSpeechEngine implements SpeechEngine {
   private currentVoice: string;
   private prepareInactivityTimeoutMs: number;
   private synthesisTimeoutMs: number;
+  private consecutiveTimeouts = 0;
 
   constructor(options: NeuralEngineOptions | string = { id: 'kitten-nano' }) {
     if (typeof options === 'string') {
@@ -494,6 +507,18 @@ export class NeuralSpeechEngine implements SpeechEngine {
     if (this.worker && this.isPrepared) {
       this.worker.postMessage({ type: 'set_voice', voice });
     }
+  }
+
+  public cancelPending(opts: { belowPriority?: 'high' } = {}): void {
+    if (this.worker && this.isPrepared) {
+      try {
+        this.worker.postMessage({ type: 'cancel_all', belowPriority: opts.belowPriority });
+      } catch {}
+    }
+  }
+
+  public cancel(): void {
+    this.cancelPending();
   }
 
   public async support(): Promise<{ ok: boolean; reason?: string }> {
@@ -604,7 +629,14 @@ export class NeuralSpeechEngine implements SpeechEngine {
   }
 
   public async synthesize(
-    chunk: { id: string; text: string; lang: string; voice?: string; speed?: number },
+    chunk: {
+      id: string;
+      text: string;
+      lang: string;
+      voice?: string;
+      speed?: number;
+      priority?: SynthesisPriority;
+    },
     signal: AbortSignal
   ): Promise<SpeechSynthesisResult> {
     if (!this.worker || !this.isPrepared) {
@@ -618,6 +650,7 @@ export class NeuralSpeechEngine implements SpeechEngine {
     return new Promise<SpeechSynthesisResult>((resolve, reject) => {
       const worker = this.worker!;
       let timeoutId: ReturnType<typeof setTimeout> | null = null;
+      let settled = false;
 
       const cleanup = () => {
         if (timeoutId) {
@@ -629,32 +662,50 @@ export class NeuralSpeechEngine implements SpeechEngine {
         worker.removeEventListener('error', onError);
       };
 
-      const onError = (e: ErrorEvent) => {
+      const finishReject = (err: unknown) => {
+        if (settled) return;
+        settled = true;
         cleanup();
-        reject(new Error(e?.message || `${this.id} worker synthesis error`));
+        reject(err);
+      };
+
+      const onError = (e: ErrorEvent) => {
+        // Fatal worker crash: mark unprepared & terminate so subsequent playback can recover cleanly
+        if (this.worker === worker) {
+          this.dispose();
+        }
+        finishReject(new Error(e?.message || `${this.id} worker synthesis error`));
       };
 
       const onMessage = (e: MessageEvent) => {
         const data = e.data;
         if (data?.id !== chunk.id) return;
-
-        cleanup();
+        if (settled) return;
 
         if (data.type === 'synthesis_result') {
+          settled = true;
+          this.consecutiveTimeouts = 0;
+          cleanup();
           resolve({
             pcm: data.pcm,
             sampleRate: data.sampleRate || 24000,
             wordTimes: data.wordTimes,
+            metrics: data.metrics,
           });
         } else if (data.type === 'synthesis_error') {
-          reject(new Error(data.message || 'Synthesis failed'));
+          if (data.code === 'ABORTED') {
+            finishReject(new DOMException(data.message || 'Synthesis aborted', 'AbortError'));
+          } else {
+            finishReject(new Error(data.message || 'Synthesis failed'));
+          }
         }
       };
 
       const onAbort = () => {
-        cleanup();
-        worker.postMessage({ type: 'abort', id: chunk.id });
-        reject(new DOMException('Synthesis aborted', 'AbortError'));
+        try {
+          worker.postMessage({ type: 'abort', id: chunk.id });
+        } catch {}
+        finishReject(new DOMException('Synthesis aborted', 'AbortError'));
       };
 
       signal.addEventListener('abort', onAbort, { once: true });
@@ -662,24 +713,41 @@ export class NeuralSpeechEngine implements SpeechEngine {
       worker.addEventListener('error', onError);
 
       timeoutId = setTimeout(() => {
-        cleanup();
-        worker.postMessage({ type: 'abort', id: chunk.id });
-        reject(new Error(`${this.id} synthesis timed out after ${this.synthesisTimeoutMs}ms`));
+        this.consecutiveTimeouts++;
+        try {
+          worker.postMessage({ type: 'abort', id: chunk.id });
+        } catch {}
+        if (this.consecutiveTimeouts >= 2 && this.worker === worker) {
+          this.dispose();
+        }
+        finishReject(new Error(`${this.id} synthesis timed out after ${this.synthesisTimeoutMs}ms`));
       }, this.synthesisTimeoutMs);
 
-      worker.postMessage({
-        type: 'synthesize',
-        id: chunk.id,
-        text: chunk.text,
-        lang: chunk.lang,
-        voice: chunk.voice || this.currentVoice,
-        speed: chunk.speed ?? 1.0,
-      });
+      try {
+        worker.postMessage({
+          type: 'synthesize',
+          id: chunk.id,
+          text: chunk.text,
+          lang: chunk.lang,
+          voice: chunk.voice || this.currentVoice,
+          speed: chunk.speed ?? 1.0,
+          priority: chunk.priority || 'normal',
+        });
+      } catch (err) {
+        if (this.worker === worker) {
+          this.dispose();
+        }
+        finishReject(err);
+      }
     });
   }
 
   public dispose(): void {
+    this.consecutiveTimeouts = 0;
     if (this.worker) {
+      try {
+        this.worker.postMessage({ type: 'cancel_all' });
+      } catch {}
       try {
         this.worker.postMessage({ type: 'dispose' });
       } catch {}

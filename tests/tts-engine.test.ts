@@ -302,6 +302,92 @@ describe('SpeechEngine Interface & Three-Tier Engine Implementations', () => {
       expect(res.sampleRate).toBe(24000);
       expect(capturedSynthMsgs[0]?.speed).toBe(1.25);
       expect(capturedSynthMsgs[0]?.voice).toBe('kokoro:af_heart');
+      expect(capturedSynthMsgs[0]?.priority).toBe('normal');
+    } finally {
+      globalThis.window = origWindow;
+      globalThis.Worker = origWorker;
+    }
+  });
+
+  it('NeuralSpeechEngine forwards priority, cancelPending, maps ABORTED to AbortError, and resets on fatal crash', async () => {
+    type Listener = (e: unknown) => void;
+    const posted: Array<Record<string, unknown>> = [];
+    let crashWorker: MockWorker | null = null;
+
+    class MockWorker {
+      listeners: Record<string, Listener[]> = {};
+      terminated = false;
+      addEventListener(type: string, fn: Listener) {
+        this.listeners[type] = this.listeners[type] || [];
+        this.listeners[type].push(fn);
+      }
+      removeEventListener(type: string, fn: Listener) {
+        this.listeners[type] = (this.listeners[type] || []).filter((l) => l !== fn);
+      }
+      postMessage(data: Record<string, unknown>) {
+        posted.push(data);
+        if (data.type === 'init') {
+          setTimeout(() => {
+            (this.listeners['message'] || []).forEach((fn) => fn({ data: { type: 'ready' } }));
+          }, 5);
+        } else if (data.type === 'synthesize' && data.id === 'aborted-id') {
+          setTimeout(() => {
+            (this.listeners['message'] || []).forEach((fn) =>
+              fn({
+                data: {
+                  type: 'synthesis_error',
+                  id: 'aborted-id',
+                  code: 'ABORTED',
+                  message: 'Synthesis aborted',
+                },
+              })
+            );
+          }, 5);
+        } else if (data.type === 'synthesize' && data.id === 'crash-id') {
+          setTimeout(() => {
+            (this.listeners['error'] || []).forEach((fn) => fn({ message: 'WASM OOM' }));
+          }, 5);
+        }
+      }
+      terminate() {
+        this.terminated = true;
+      }
+    }
+
+    const origWindow = globalThis.window;
+    const origWorker = globalThis.Worker;
+    try {
+      (globalThis as unknown as { window: unknown }).window = {};
+      (globalThis as unknown as { Worker: unknown }).Worker = MockWorker;
+
+      const engine = new NeuralSpeechEngine({
+        id: 'kitten-nano',
+        workerFactory: () => {
+          crashWorker = new MockWorker();
+          return crashWorker as unknown as Worker;
+        },
+      });
+      await engine.prepare(() => {}, new AbortController().signal);
+
+      engine.cancelPending({ belowPriority: 'high' });
+      expect(posted.some((m) => m.type === 'cancel_all' && m.belowPriority === 'high')).toBe(true);
+
+      await expect(
+        engine.synthesize(
+          { id: 'aborted-id', text: 'Preview', lang: 'en', priority: 'high' },
+          new AbortController().signal
+        )
+      ).rejects.toMatchObject({ name: 'AbortError' });
+      expect(posted.some((m) => m.id === 'aborted-id' && m.priority === 'high')).toBe(true);
+
+      await expect(
+        engine.synthesize(
+          { id: 'crash-id', text: 'Crash', lang: 'en', priority: 'normal' },
+          new AbortController().signal
+        )
+      ).rejects.toThrow('WASM OOM');
+      expect(engine.isReady()).toBe(false);
+      expect(crashWorker?.terminated).toBe(true);
     } finally {
       globalThis.window = origWindow;
       globalThis.Worker = origWorker;

@@ -12,11 +12,14 @@ import { phonemize } from 'phonemizer';
 import { KOKORO_HD_BASE, KOKORO_HD_MANIFEST, KOKORO_HD_MODEL_FILE } from '../manifest';
 import { buildWeightedWordTimes } from '../voices';
 import {
+  LruCache,
+  SynthesisTaskQueue,
   chunkTextForNeuralSynthesis,
   concatPcmChunks,
-  configureOrtSingleThreaded,
+  configureOrtExecution,
   loadVerifiedManifestBuffers,
   type NeuralWorkerInboundMessage,
+  type SynthesisMetrics,
 } from './worker-utils';
 
 const SAMPLE_RATE = 24000;
@@ -26,7 +29,9 @@ let session: ort.InferenceSession | null = null;
 let vocab = new Map<string, number>();
 let voices = new Map<string, Float32Array>();
 let activeVoice = 'af_heart';
-let abortedIds = new Set<string>();
+let warmedUp = false;
+const taskQueue = new SynthesisTaskQueue();
+const phonemeCache = new LruCache<string, string>(500);
 
 function resolveVoiceKey(rawVoice: string | undefined): string {
   const candidate = (rawVoice || activeVoice || 'af_heart').trim();
@@ -52,6 +57,10 @@ const PUNCT_SPLIT_REGEX = /(\s*[;:,.!?¡¿—…"«»“”(){}[\]]+\s*)+/g;
 async function phonemizeForKokoro(text: string, voiceKey: string): Promise<string> {
   const cleaned = normalizeForKokoro(text);
   const lang = voiceKey.startsWith('b') ? 'en' : 'en-us';
+  const cacheKey = `${lang}::${cleaned}`;
+  const cached = phonemeCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
   const segments: Array<{ isPunct: boolean; text: string }> = [];
   let cursor = 0;
 
@@ -69,13 +78,22 @@ async function phonemizeForKokoro(text: string, voiceKey: string): Promise<strin
     segments.push({ isPunct: false, text: cleaned.slice(cursor) });
   }
 
-  const parts = await Promise.all(
-    segments.map(async (seg) => {
-      if (seg.isPunct) return seg.text;
+  // Run sequentially (single-thread Emscripten eSpeak NG) and reuse cached segments
+  const parts: string[] = [];
+  for (const seg of segments) {
+    if (seg.isPunct) {
+      parts.push(seg.text);
+      continue;
+    }
+    const segKey = `seg::${lang}::${seg.text}`;
+    let segIpa = phonemeCache.get(segKey);
+    if (segIpa === undefined) {
       const out = await phonemize(seg.text, lang);
-      return out.join(' ');
-    })
-  );
+      segIpa = out.join(' ');
+      phonemeCache.set(segKey, segIpa);
+    }
+    parts.push(segIpa);
+  }
 
   let ipa = parts
     .join('')
@@ -91,7 +109,9 @@ async function phonemizeForKokoro(text: string, voiceKey: string): Promise<strin
   if (!voiceKey.startsWith('b')) {
     ipa = ipa.replace(/(?<=nˈaɪn)ti(?!ː)/g, 'di');
   }
-  return ipa.trim();
+  const result = ipa.trim();
+  phonemeCache.set(cacheKey, result);
+  return result;
 }
 
 function tokenizeIpa(ipa: string): number[] {
@@ -106,29 +126,52 @@ function tokenizeIpa(ipa: string): number[] {
   return [0, ...ids, 0];
 }
 
-async function synthesizeChunk(chunkText: string, voiceKey: string, userSpeed: number): Promise<Float32Array> {
+async function synthesizeChunk(
+  chunkText: string,
+  voiceKey: string,
+  userSpeed: number
+): Promise<{ pcm: Float32Array; phonemizeMs: number; inferMs: number }> {
   if (!session) throw new Error('Kokoro-82M HD session not initialized');
   const voiceData = voices.get(voiceKey);
   if (!voiceData) throw new Error(`Voice embedding missing for ${voiceKey}`);
 
+  const phStart = performance.now();
   const ipa = await phonemizeForKokoro(chunkText, voiceKey);
+  const phonemizeMs = performance.now() - phStart;
+
   const tokens = tokenizeIpa(ipa);
-  if (tokens.length <= 2) return new Float32Array(0);
+  if (tokens.length <= 2) {
+    return { pcm: new Float32Array(0), phonemizeMs, inferMs: 0 };
+  }
 
   const inputIds = new ort.Tensor('int64', BigInt64Array.from(tokens.map((t) => BigInt(t))), [1, tokens.length]);
   const maxRef = Math.max(0, Math.floor(voiceData.length / 256) - 1);
   const refIdx = Math.min(Math.max(tokens.length - 2, 0), Math.min(509, maxRef));
-  const styleSlice = voiceData.slice(refIdx * 256, (refIdx + 1) * 256);
+  const styleSlice = voiceData.subarray(refIdx * 256, (refIdx + 1) * 256);
   const style = new ort.Tensor('float32', styleSlice, [1, 256]);
   const speed = new ort.Tensor('float32', Float32Array.of(Math.max(0.5, Math.min(2.0, userSpeed))), [1]);
 
+  const inferStart = performance.now();
   const outputs = await session.run({ input_ids: inputIds, style, speed });
+  const inferMs = performance.now() - inferStart;
+
   const audioTensor = outputs.waveform || outputs[session.outputNames[0]];
-  return (audioTensor.data as Float32Array).slice();
+  return { pcm: (audioTensor.data as Float32Array).slice(), phonemizeMs, inferMs };
+}
+
+async function runWarmup(): Promise<void> {
+  if (warmedUp || !session || voices.size === 0) return;
+  try {
+    const warmVoice = resolveVoiceKey(activeVoice);
+    await synthesizeChunk('hi', warmVoice, 1.0);
+    warmedUp = true;
+  } catch {
+    // Non-fatal: session remains usable even if warmup hits a transient issue
+  }
 }
 
 async function handleInit(manifest = KOKORO_HD_MANIFEST): Promise<void> {
-  configureOrtSingleThreaded(ort);
+  configureOrtExecution(ort);
 
   const buffers = await loadVerifiedManifestBuffers(manifest, (percent) => {
     self.postMessage({ type: 'progress', percent, phase: 'download' });
@@ -167,8 +210,21 @@ async function handleInit(manifest = KOKORO_HD_MANIFEST): Promise<void> {
     graphOptimizationLevel: 'all',
   });
 
+  // Warm up eSpeak-NG WASM FS + ORT memory arena before reporting ready
+  self.postMessage({ type: 'progress', percent: 97, phase: 'warmup' });
+  await runWarmup();
+
   self.postMessage({ type: 'progress', percent: 100, phase: 'ready' });
   self.postMessage({ type: 'ready' });
+}
+
+function postAborted(id: string): void {
+  self.postMessage({
+    type: 'synthesis_error',
+    id,
+    code: 'ABORTED',
+    message: 'Synthesis aborted',
+  });
 }
 
 self.addEventListener('message', async (e: MessageEvent<NeuralWorkerInboundMessage>) => {
@@ -188,13 +244,29 @@ self.addEventListener('message', async (e: MessageEvent<NeuralWorkerInboundMessa
       break;
     }
 
+    case 'warmup': {
+      taskQueue.enqueue({
+        id: '__warmup__',
+        priority: 'normal',
+        run: async () => {
+          await runWarmup();
+        },
+      });
+      break;
+    }
+
     case 'set_voice': {
       activeVoice = resolveVoiceKey(data.voice);
       break;
     }
 
     case 'abort': {
-      abortedIds.add(data.id);
+      taskQueue.abort(data.id);
+      break;
+    }
+
+    case 'cancel_all': {
+      taskQueue.cancelPending({ belowPriority: data.belowPriority });
       break;
     }
 
@@ -208,75 +280,102 @@ self.addEventListener('message', async (e: MessageEvent<NeuralWorkerInboundMessa
         return;
       }
 
-      try {
-        abortedIds.delete(data.id);
-        const voiceKey = resolveVoiceKey(data.voice);
-        const speed = typeof data.speed === 'number' ? data.speed : 1.0;
-        const chunks = chunkTextForNeuralSynthesis(data.text || '', 260);
-
-        if (chunks.length === 0) {
-          self.postMessage({
-            type: 'synthesis_result',
-            id: data.id,
-            pcm: new Float32Array(0),
-            sampleRate: SAMPLE_RATE,
-            wordTimes: [],
-          });
-          return;
-        }
-
-        const pcmParts: Float32Array[] = [];
-        for (const c of chunks) {
-          if (abortedIds.has(data.id)) {
-            abortedIds.delete(data.id);
+      const priority = data.priority === 'high' ? 'high' : 'normal';
+      taskQueue.enqueue({
+        id: data.id,
+        priority,
+        onAborted: () => postAborted(data.id),
+        run: async (isAborted) => {
+          if (!session) {
             self.postMessage({
               type: 'synthesis_error',
               id: data.id,
-              message: 'Synthesis aborted',
+              message: 'Kokoro-82M HD worker is not ready',
             });
             return;
           }
-          pcmParts.push(await synthesizeChunk(c, voiceKey, speed));
-        }
 
-        if (abortedIds.has(data.id)) {
-          abortedIds.delete(data.id);
-          self.postMessage({
-            type: 'synthesis_error',
-            id: data.id,
-            message: 'Synthesis aborted',
-          });
-          return;
-        }
+          const totalStart = performance.now();
+          let totalPhonemizeMs = 0;
+          let totalInferMs = 0;
 
-        const pcm = concatPcmChunks(pcmParts, SAMPLE_RATE, 0.05);
-        const durationSec = pcm.length / SAMPLE_RATE;
-        const wordTimes = buildWeightedWordTimes(data.text || '', durationSec);
+          try {
+            const voiceKey = resolveVoiceKey(data.voice);
+            const speed = typeof data.speed === 'number' ? data.speed : 1.0;
+            const chunks = chunkTextForNeuralSynthesis(data.text || '', 260);
 
-        self.postMessage(
-          {
-            type: 'synthesis_result',
-            id: data.id,
-            pcm,
-            sampleRate: SAMPLE_RATE,
-            wordTimes,
-          },
-          { transfer: [pcm.buffer] }
-        );
-      } catch (err) {
-        self.postMessage({
-          type: 'synthesis_error',
-          id: data.id,
-          message: err instanceof Error ? err.message : String(err),
-        });
-      }
+            if (chunks.length === 0) {
+              self.postMessage({
+                type: 'synthesis_result',
+                id: data.id,
+                pcm: new Float32Array(0),
+                sampleRate: SAMPLE_RATE,
+                wordTimes: [],
+                metrics: { phonemizeMs: 0, inferMs: 0, totalMs: 0, audioSec: 0, rtf: 0 } satisfies SynthesisMetrics,
+              });
+              return;
+            }
+
+            const pcmParts: Float32Array[] = [];
+            for (const c of chunks) {
+              if (isAborted()) {
+                postAborted(data.id);
+                return;
+              }
+              const res = await synthesizeChunk(c, voiceKey, speed);
+              totalPhonemizeMs += res.phonemizeMs;
+              totalInferMs += res.inferMs;
+              pcmParts.push(res.pcm);
+            }
+
+            if (isAborted()) {
+              postAborted(data.id);
+              return;
+            }
+
+            const pcm = concatPcmChunks(pcmParts, SAMPLE_RATE, 0.05);
+            const audioSec = pcm.length / SAMPLE_RATE;
+            const totalMs = performance.now() - totalStart;
+            const rtf = audioSec > 0 ? totalMs / 1000 / audioSec : 0;
+            const wordTimes = buildWeightedWordTimes(data.text || '', audioSec);
+
+            const metrics: SynthesisMetrics = {
+              phonemizeMs: Math.round(totalPhonemizeMs),
+              inferMs: Math.round(totalInferMs),
+              totalMs: Math.round(totalMs),
+              audioSec,
+              rtf: Number(rtf.toFixed(2)),
+            };
+
+            self.postMessage(
+              {
+                type: 'synthesis_result',
+                id: data.id,
+                pcm,
+                sampleRate: SAMPLE_RATE,
+                wordTimes,
+                metrics,
+              },
+              { transfer: [pcm.buffer] }
+            );
+          } catch (err) {
+            self.postMessage({
+              type: 'synthesis_error',
+              id: data.id,
+              message: err instanceof Error ? err.message : String(err),
+            });
+          }
+        },
+      });
       break;
     }
 
     case 'dispose': {
-      abortedIds.clear();
+      taskQueue.clear();
+      phonemeCache.clear();
       voices.clear();
       vocab.clear();
+      warmedUp = false;
       if (session) {
         try {
           await session.release();

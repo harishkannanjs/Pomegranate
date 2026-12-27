@@ -9,6 +9,7 @@
 
 import { extractArticleReadableBlocks, type ArticleBlock } from './article-reader';
 import { normalizeTextForSpeech } from './normalizer';
+import { planClausesForBlock, scalePauseBySpeed } from './clause-planner';
 import {
   NeuralSpeechEngine,
   SystemFallbackSpeechEngine,
@@ -85,6 +86,32 @@ export interface PlayerElements {
 
 type TierLoadState = 'idle' | 'loading' | 'ready' | 'error';
 
+interface PlannedStreamClause {
+  id: string;
+  blockIdx: number;
+  block: ArticleBlock;
+  text: string;
+  spokenStartIdx: number;
+  wordCount: number;
+  pauseBeforeMs: number;
+  pauseAfterMs: number;
+  mapSpokenToRangeIdx: (spokenWordIdx: number) => number;
+}
+
+interface ScheduledStreamEntry {
+  clause: PlannedStreamClause;
+  startAt: number;
+  endAt: number;
+  wordTimes: Array<{ i: number; start: number; end: number }>;
+  source: AudioBufferSourceNode;
+}
+
+const MAX_LOOKAHEAD_CLAUSES = 3;
+const MAX_LOOKAHEAD_SEC = 10;
+const MAX_PREVIEW_CACHE_ENTRIES = 20;
+const MAX_RTF_SAMPLES = 5;
+const SLOW_DEVICE_RTF_THRESHOLD = 1.8;
+
 declare global {
   interface Window {
     liveAudioPlayer?: LiveAudioPlayer;
@@ -115,8 +142,10 @@ export class LiveAudioPlayer {
   private wasPlayingBeforeVoiceModal = false;
   private pausedResumeAnchor: { blockIdx: number; wordIdx: number } | null = null;
   private activePreviewVoiceId: string | null = null;
+  private previewLoadingVoiceId: string | null = null;
   private previewAbortController: AbortController | null = null;
   private previewSource: AudioBufferSourceNode | null = null;
+  private previewPcmCache = new Map<string, { pcm: Float32Array; sampleRate: number }>();
   private clearCacheConfirmArmed = false;
   private clearCacheConfirmTimer: ReturnType<typeof setTimeout> | null = null;
   private lastFocusedBeforeVoiceModal: HTMLElement | null = null;
@@ -149,12 +178,15 @@ export class LiveAudioPlayer {
   private isScrubbing = false;
   private globalListenersAttached = false;
   private boundDomElements = new WeakSet<object>();
-  private prebufferedChunk: {
-    blockIdx: number;
-    promise: Promise<import('./engine').SpeechSynthesisResult>;
-    generation: number;
-    abortController: AbortController;
-  } | null = null;
+  // Rolling clause-level neural stream state (gapless Web Audio clock)
+  private streamClauses: PlannedStreamClause[] = [];
+  private streamCursorBlockIdx = -1;
+  private scheduledEntries: ScheduledStreamEntry[] = [];
+  private nextScheduledTime = 0;
+  private inFlightSynthesis = false;
+  private isBuffering = false;
+  private lastActiveBlockHighlightIdx = -1;
+  private recentRtfs: number[] = [];
   private previousBodyOverflow: string | null = null;
   public isInitialized = false;
 
@@ -327,7 +359,9 @@ export class LiveAudioPlayer {
       this.nanoEngine = candidate;
       await candidate.prepare((pct, detail?: PrepareProgressDetail) => {
         this.nanoProgress = pct;
-        if (detail?.phase === 'init') {
+        if (detail?.phase === 'warmup') {
+          this.updateNanoProgressUI(pct, 'Warming up voice engine…');
+        } else if (detail?.phase === 'init') {
           this.updateNanoProgressUI(pct, 'Initializing neural model…');
         } else {
           this.updateNanoProgressUI(pct, `Downloading on-device voice pack… ${pct}%`);
@@ -381,9 +415,11 @@ export class LiveAudioPlayer {
         (pct, detail?: PrepareProgressDetail) => {
           this.kokoroProgress = pct;
           const label =
-            detail?.phase === 'init'
-              ? `Initializing HD studio model… ${pct}%`
-              : `Downloading HD pack… ${pct}%`;
+            detail?.phase === 'warmup'
+              ? `Warming up HD voice engine… ${pct}%`
+              : detail?.phase === 'init'
+                ? `Initializing HD studio model… ${pct}%`
+                : `Downloading HD pack… ${pct}%`;
           this.updateKokoroProgressUI(pct, label);
         },
         this.kokoroDownloadAbort.signal
@@ -1041,18 +1077,7 @@ export class LiveAudioPlayer {
     }
     this.abortController = new AbortController();
 
-    for (const source of this.activeSources) {
-      try {
-        source.stop();
-        source.disconnect();
-      } catch {}
-    }
-    this.activeSources = [];
-
-    if (this.currentRafId) {
-      cancelAnimationFrame(this.currentRafId);
-      this.currentRafId = null;
-    }
+    this.resetNeuralStream({ cancelWorkerPending: true });
 
     this.engine = this.getActiveEngineForVoice(this.currentVoiceProfile);
     const engine = this.engine;
@@ -1061,6 +1086,39 @@ export class LiveAudioPlayer {
     }
 
     const blockGen = ++this.playbackGeneration;
+    const isNeural = engine && (engine.id === 'kitten-nano' || engine.id === 'kokoro-hd');
+
+    if (isNeural && this.audioCtx) {
+      // Queue active block first (with tightened first clause for instant TTFA);
+      // do NOT jump highlight early — rAF sync loop highlights strictly when audio starts.
+      this.streamClauses = this.planBlockIntoStreamClauses(
+        this.currentBlockIdx,
+        validFromWordIdx,
+        blockGen,
+        true,
+        engine.id === 'kokoro-hd'
+      );
+      this.streamCursorBlockIdx = this.currentBlockIdx + 1;
+      this.nextScheduledTime = 0;
+      this.lastActiveBlockHighlightIdx = -1;
+
+      if (this.streamClauses.length === 0) {
+        if (this.singleBlockMode || this.currentBlockIdx >= this.blocks.length - 1) {
+          this.stop();
+          return;
+        }
+        this.currentBlockIdx++;
+        this.currentWordIdx = 0;
+        this.speakCurrentBlock(0);
+        return;
+      }
+
+      this.setBuffering(true);
+      this.updateBlockControlsUI();
+      this.updateProgressUI();
+      void this.pumpNeuralStream(blockGen, engine);
+      return;
+    }
 
     this.scrollBlockIntoView(b.element);
 
@@ -1081,122 +1139,16 @@ export class LiveAudioPlayer {
     this.updateBlockControlsUI();
     this.updateProgressUI();
 
-    const isNeural = engine && (engine.id === 'kitten-nano' || engine.id === 'kokoro-hd');
-    if (isNeural && this.audioCtx) {
-      try {
-        const res = await engine.synthesize(
-          {
-            id: `block-${this.currentBlockIdx}-${validFromWordIdx}-${blockGen}`,
-            text: spokenText,
-            lang: 'en',
-            voice: this.currentVoiceProfile,
-            speed: this.currentSpeed,
-          },
-          this.abortController.signal
-        );
-
-        if (!this.isPlaying || this.playbackGeneration !== blockGen) return;
-
-        const exactBlockSec = Math.max(1, Math.round(res.pcm.length / (res.sampleRate || 24000)));
-        this.blockDurations[this.currentBlockIdx] = exactBlockSec;
-        if (this.singleBlockMode) {
-          this.currentBlockDuration = exactBlockSec;
-          this.updateTimeDisplay();
-        }
-
-        const buffer = this.audioCtx.createBuffer(1, res.pcm.length, res.sampleRate || 24000);
-        buffer.getChannelData(0).set(res.pcm);
-        const source = this.audioCtx.createBufferSource();
-        source.buffer = buffer;
-        // Neural engine renders speed natively — keep playbackRate 1.0 to avoid double-speed pitch warp
-        source.playbackRate.value = 1.0;
-        source.connect(this.audioCtx.destination);
-
-        this.activeSources.push(source);
-        source.start();
-
-        const nextBlockIdx = this.currentBlockIdx + 1;
-        if (!this.singleBlockMode && nextBlockIdx < this.blocks.length) {
-          this.startPrebuffering(nextBlockIdx, blockGen);
-        }
-
-        const wordTimes = res.wordTimes || [];
-        const blockStartTime = this.audioCtx.currentTime;
-
-        const checkSync = () => {
-          if (!this.isPlaying || !this.audioCtx || this.playbackGeneration !== blockGen) return;
-          const elapsed = this.audioCtx.currentTime - blockStartTime;
-
-          let foundIdx = -1;
-          for (const wt of wordTimes) {
-            if (elapsed >= wt.start && elapsed < wt.end) {
-              foundIdx = wt.i;
-              break;
-            }
-          }
-
-          if (foundIdx >= 0) {
-            const actualWordIdx = mapSpokenToRangeIdx(foundIdx);
-            if (actualWordIdx !== this.currentWordIdx) {
-              this.currentWordIdx = actualWordIdx;
-              if (b.ranges && actualWordIdx < b.ranges.length) {
-                const range = b.ranges[actualWordIdx];
-                const element = range.startContainer?.parentElement as HTMLElement | null;
-                this.highlightRenderer.highlightWord({ wordIndex: actualWordIdx, range, element });
-                this.scrollRangeIntoView(range);
-              }
-              this.updateProgressUI();
-            }
-          }
-
-          this.currentRafId = requestAnimationFrame(checkSync);
-        };
-        this.currentRafId = requestAnimationFrame(checkSync);
-
-        source.onended = () => {
-          if (this.playbackGeneration !== blockGen) return;
-          if (this.currentRafId) cancelAnimationFrame(this.currentRafId);
-          const idx = this.activeSources.indexOf(source);
-          if (idx !== -1) this.activeSources.splice(idx, 1);
-          if (this.isPlaying) {
-            if (this.singleBlockMode) {
-              this.stop();
-              return;
-            }
-            const nextIdx = this.currentBlockIdx + 1;
-            if (nextIdx >= this.blocks.length) {
-              this.stop();
-              return;
-            }
-
-            if (
-              this.prebufferedChunk &&
-              this.prebufferedChunk.blockIdx === nextIdx &&
-              this.prebufferedChunk.generation === blockGen
-            ) {
-              const prebuf = this.prebufferedChunk;
-              this.prebufferedChunk = null;
-              this.currentBlockIdx = nextIdx;
-              this.currentWordIdx = 0;
-              void this.playPrebufferedBlock(prebuf.promise);
-              return;
-            }
-
-            this.currentBlockIdx = nextIdx;
-            this.currentWordIdx = 0;
-            this.speakCurrentBlock(0);
-          }
-        };
-        return;
-      } catch (err) {
-        if (this.abortController?.signal.aborted) return;
-        console.warn('[AudioReader] Neural playback error, falling back to browser voice:', err);
-        this.systemEngine.setVoice(this.currentVoiceProfile);
-        this.engine = this.systemEngine;
-      }
-    }
-
     // System fallback path (deduplicated Browser Voices)
+    this.speakBlockWithSystemVoice(b, spokenText, mapSpokenToRangeIdx, blockGen);
+  }
+
+  private speakBlockWithSystemVoice(
+    b: ArticleBlock,
+    spokenText: string,
+    mapSpokenToRangeIdx: (spokenWordIdx: number) => number,
+    blockGen: number
+  ): void {
     const fallbackEngine = this.systemEngine;
     fallbackEngine.setVoice(this.currentVoiceProfile);
     fallbackEngine.speak(spokenText, {
@@ -1254,104 +1206,366 @@ export class LiveAudioPlayer {
     });
   }
 
-  private startPrebuffering(nextIdx: number, generation: number): void {
-    if (this.prebufferedChunk) {
-      this.prebufferedChunk.abortController.abort();
-      this.prebufferedChunk = null;
+  private setBuffering(buffering: boolean): void {
+    if (this.isBuffering === buffering) return;
+    this.isBuffering = buffering;
+
+    if (this.elements?.mainBtn) {
+      this.elements.mainBtn.classList.toggle('is-buffering', buffering);
+      this.elements.mainBtn.setAttribute('aria-busy', String(buffering));
     }
-
-    const nextBlock = this.blocks[nextIdx];
-    if (!nextBlock || !this.engine) return;
-
-    const words = nextBlock.text.trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) return;
-
-    const norm = normalizeTextForSpeech(words.join(' '));
-    const spokenText = norm.normalizedText;
-    if (!spokenText.trim()) return;
-
-    const prebufAbort = new AbortController();
-    const promise = this.engine.synthesize(
-      {
-        id: `block-${nextIdx}-0-pre-${generation}`,
-        text: spokenText,
-        lang: 'en',
-        voice: this.currentVoiceProfile,
-        speed: this.currentSpeed,
-      },
-      prebufAbort.signal
-    );
-
-    this.prebufferedChunk = {
-      blockIdx: nextIdx,
-      promise,
-      generation,
-      abortController: prebufAbort,
-    };
+    if (this.elements?.mobilePlayBtn) {
+      this.elements.mobilePlayBtn.classList.toggle('is-buffering', buffering);
+      this.elements.mobilePlayBtn.setAttribute('aria-busy', String(buffering));
+    }
+    if (this.elements?.tooltip && this.isPlaying) {
+      this.elements.tooltip.textContent = buffering ? 'Buffering audio…' : 'Pause narration';
+    }
+    if (buffering) {
+      this.dispatchState('buffering');
+    } else if (this.isPlaying) {
+      this.dispatchState('playing');
+    }
   }
 
-  private async playPrebufferedBlock(
-    promise: Promise<import('./engine').SpeechSynthesisResult>
-  ): Promise<void> {
-    if (!this.isPlaying) return;
+  private resetNeuralStream(opts: { cancelWorkerPending?: boolean } = {}): void {
+    this.streamClauses = [];
+    this.streamCursorBlockIdx = -1;
+    this.scheduledEntries = [];
+    this.nextScheduledTime = 0;
+    this.inFlightSynthesis = false;
+    this.lastActiveBlockHighlightIdx = -1;
+    this.setBuffering(false);
 
-    const blockGen = ++this.playbackGeneration;
-    const b = this.blocks[this.currentBlockIdx];
-    if (!b) {
-      this.stop();
-      return;
+    if (opts.cancelWorkerPending && this.engine?.cancelPending) {
+      this.engine.cancelPending();
     }
 
-    const { mapSpokenToRangeIdx } = this.buildWordMapper(b, 0);
-
-    this.scrollBlockIntoView(b.element);
-
-    if (b.element) {
-      document
-        .querySelectorAll('.speech-active-block')
-        .forEach((el) => el.classList.remove('speech-active-block'));
-      b.element.classList.add('speech-active-block');
+    for (const source of this.activeSources) {
+      try {
+        source.onended = null;
+        source.stop();
+        source.disconnect();
+      } catch {}
     }
-    if (b.ranges && b.ranges.length > 0) {
-      this.currentWordIdx = 0;
-      const range = b.ranges[0];
-      const element = range.startContainer?.parentElement as HTMLElement | null;
-      this.highlightRenderer.highlightWord({ wordIndex: 0, range, element });
-      this.scrollRangeIntoView(range);
+    this.activeSources = [];
+
+    if (this.currentRafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.currentRafId);
+      this.currentRafId = null;
     }
-    this.updateBlockControlsUI();
-    this.updateProgressUI();
+  }
 
-    try {
-      const res = await promise;
-      if (!this.isPlaying || this.playbackGeneration !== blockGen || !this.audioCtx) return;
+  private planBlockIntoStreamClauses(
+    blockIdx: number,
+    fromWordIdx: number,
+    generation: number,
+    tightenFirstClause: boolean,
+    isKokoro: boolean
+  ): PlannedStreamClause[] {
+    const b = this.blocks[blockIdx];
+    if (!b) return [];
 
-      const exactBlockSec = Math.max(1, Math.round(res.pcm.length / (res.sampleRate || 24000)));
-      this.blockDurations[this.currentBlockIdx] = exactBlockSec;
+    const rawAllWords = b.text.trim().split(/\s+/).filter(Boolean);
+    const validFrom = Math.max(
+      0,
+      Math.min(rawAllWords.length > 0 ? rawAllWords.length - 1 : 0, fromWordIdx)
+    );
+    if (rawAllWords.length > 0 && fromWordIdx >= rawAllWords.length) return [];
 
-      const buffer = this.audioCtx.createBuffer(1, res.pcm.length, res.sampleRate || 24000);
-      buffer.getChannelData(0).set(res.pcm);
-      const source = this.audioCtx.createBufferSource();
-      source.buffer = buffer;
-      source.playbackRate.value = 1.0;
-      source.connect(this.audioCtx.destination);
+    const { spokenText, mapSpokenToRangeIdx } = this.buildWordMapper(b, validFrom);
+    if (!spokenText.trim()) return [];
 
-      this.activeSources.push(source);
-      source.start();
+    const planned = planClausesForBlock({
+      blockId: b.id,
+      blockType: b.blockType,
+      text: spokenText,
+      startWordIndex: 0,
+      maxWordsPerClause: isKokoro ? 12 : 14,
+      firstClauseMaxWords: tightenFirstClause ? (isKokoro ? 7 : 8) : undefined,
+    });
 
-      const nextIdx = this.currentBlockIdx + 1;
-      const isNeural = this.engine && (this.engine.id === 'kitten-nano' || this.engine.id === 'kokoro-hd');
-      if (!this.singleBlockMode && nextIdx < this.blocks.length && isNeural) {
-        this.startPrebuffering(nextIdx, blockGen);
+    return planned.map((c, idx) => ({
+      id: `g${generation}-b${blockIdx}-w${validFrom}-c${idx}`,
+      blockIdx,
+      block: b,
+      text: c.text,
+      spokenStartIdx: c.blockWordOffset,
+      wordCount: c.wordCount,
+      pauseBeforeMs: c.pauseBeforeMs,
+      pauseAfterMs: c.pauseAfterMs,
+      mapSpokenToRangeIdx,
+    }));
+  }
+
+  private recordRtfMetric(rtf: number | undefined): void {
+    if (typeof rtf !== 'number' || !Number.isFinite(rtf) || rtf <= 0) return;
+    this.recentRtfs.push(rtf);
+    if (this.recentRtfs.length > MAX_RTF_SAMPLES) {
+      this.recentRtfs.shift();
+    }
+    if (this.elements?.diagRuntimePill) {
+      this.elements.diagRuntimePill.textContent = this.getRuntimeStatusLabel();
+    }
+  }
+
+  private getAverageRtf(): number | null {
+    if (this.recentRtfs.length === 0) return null;
+    const sum = this.recentRtfs.reduce((a, b) => a + b, 0);
+    return Number((sum / this.recentRtfs.length).toFixed(2));
+  }
+
+  private ensureStreamClausesBuffered(generation: number, isKokoro: boolean): void {
+    while (
+      this.streamClauses.length < MAX_LOOKAHEAD_CLAUSES &&
+      !this.singleBlockMode &&
+      this.streamCursorBlockIdx >= 0 &&
+      this.streamCursorBlockIdx < this.blocks.length
+    ) {
+      const nextBlockIdx = this.streamCursorBlockIdx++;
+      const nextClauses = this.planBlockIntoStreamClauses(
+        nextBlockIdx,
+        0,
+        generation,
+        false,
+        isKokoro
+      );
+      if (nextClauses.length > 0) {
+        this.streamClauses.push(...nextClauses);
+      }
+    }
+  }
+
+  private async pumpNeuralStream(generation: number, engine: SpeechEngine): Promise<void> {
+    if (this.inFlightSynthesis || !this.isPlaying || this.playbackGeneration !== generation) return;
+    const ctx = this.audioCtx;
+    if (!ctx) return;
+    const controller = this.abortController;
+    if (!controller || controller.signal.aborted) return;
+
+    const isKokoro = engine.id === 'kokoro-hd';
+
+    while (this.isPlaying && this.playbackGeneration === generation && !controller.signal.aborted) {
+      // Prune completed entries
+      const now = ctx.currentTime;
+      this.scheduledEntries = this.scheduledEntries.filter((e) => e.endAt > now - 0.05);
+
+      const bufferedAheadSec = Math.max(0, this.nextScheduledTime - now);
+      if (
+        this.scheduledEntries.length >= MAX_LOOKAHEAD_CLAUSES ||
+        bufferedAheadSec >= MAX_LOOKAHEAD_SEC
+      ) {
+        return;
       }
 
-      const wordTimes = res.wordTimes || [];
-      const blockStartTime = this.audioCtx.currentTime;
+      this.ensureStreamClausesBuffered(generation, isKokoro);
+      const nextClause = this.streamClauses.shift();
+      if (!nextClause) {
+        if (this.scheduledEntries.length === 0) {
+          this.stop();
+        }
+        return;
+      }
 
-      const checkSync = () => {
-        if (!this.isPlaying || !this.audioCtx || this.playbackGeneration !== blockGen) return;
-        const elapsed = this.audioCtx.currentTime - blockStartTime;
+      const urgent =
+        this.scheduledEntries.length === 0 ||
+        this.isBuffering ||
+        this.nextScheduledTime <= ctx.currentTime + 0.15;
 
+      if (this.scheduledEntries.length === 0) {
+        this.setBuffering(true);
+      }
+
+      this.inFlightSynthesis = true;
+      try {
+        const res = await engine.synthesize(
+          {
+            id: nextClause.id,
+            text: nextClause.text,
+            lang: 'en',
+            voice: this.currentVoiceProfile,
+            speed: this.currentSpeed,
+            priority: urgent ? 'high' : 'normal',
+          },
+          controller.signal
+        );
+
+        this.inFlightSynthesis = false;
+        if (
+          !this.isPlaying ||
+          this.playbackGeneration !== generation ||
+          controller.signal.aborted
+        ) {
+          return;
+        }
+
+        this.recordRtfMetric(res.metrics?.rtf);
+
+        if (!res.pcm || res.pcm.length === 0) {
+          continue;
+        }
+
+        const sampleRate = res.sampleRate || 24000;
+        const buffer = ctx.createBuffer(1, res.pcm.length, sampleRate);
+        buffer.getChannelData(0).set(res.pcm);
+
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        // Neural engine renders speed natively — keep playbackRate 1.0 to avoid pitch warp
+        source.playbackRate.value = 1.0;
+        source.connect(ctx.destination);
+
+        const currentNow = ctx.currentTime;
+        const pauseBeforeSec =
+          this.nextScheduledTime > 0 && nextClause.pauseBeforeMs > 0
+            ? scalePauseBySpeed(nextClause.pauseBeforeMs, this.currentSpeed) / 1000
+            : 0;
+        const startAt =
+          this.nextScheduledTime > currentNow + 0.015
+            ? this.nextScheduledTime + pauseBeforeSec
+            : currentNow + 0.015;
+        const pauseAfterSec =
+          nextClause.pauseAfterMs > 0
+            ? scalePauseBySpeed(nextClause.pauseAfterMs, this.currentSpeed) / 1000
+            : 0;
+        const endAt = startAt + buffer.duration;
+
+        this.nextScheduledTime = endAt + pauseAfterSec;
+        const entry: ScheduledStreamEntry = {
+          clause: nextClause,
+          startAt,
+          endAt,
+          wordTimes: res.wordTimes || [],
+          source,
+        };
+
+        this.scheduledEntries.push(entry);
+        this.activeSources.push(source);
+        this.setBuffering(false);
+
+        if (this.singleBlockMode) {
+          const totalBlockSec = Math.max(
+            1,
+            Math.round(
+              this.scheduledEntries
+                .filter((e) => e.clause.blockIdx === nextClause.blockIdx)
+                .reduce((sum, e) => sum + (e.endAt - e.startAt), 0)
+            )
+          );
+          if (totalBlockSec > this.currentBlockDuration) {
+            this.currentBlockDuration = totalBlockSec;
+            this.blockDurations[nextClause.blockIdx] = totalBlockSec;
+            this.updateTimeDisplay();
+          }
+        }
+
+        source.onended = () => {
+          if (this.playbackGeneration !== generation) return;
+          const srcIdx = this.activeSources.indexOf(source);
+          if (srcIdx !== -1) this.activeSources.splice(srcIdx, 1);
+          const entIdx = this.scheduledEntries.indexOf(entry);
+          if (entIdx !== -1) this.scheduledEntries.splice(entIdx, 1);
+
+          if (!this.isPlaying) return;
+
+          const noMorePlanned =
+            this.streamClauses.length === 0 &&
+            (this.singleBlockMode || this.streamCursorBlockIdx >= this.blocks.length);
+
+          if (noMorePlanned && this.scheduledEntries.length === 0 && !this.inFlightSynthesis) {
+            this.stop();
+            return;
+          }
+
+          void this.pumpNeuralStream(generation, engine);
+        };
+
+        source.start(startAt);
+        this.ensureNeuralSyncLoop(generation);
+      } catch (err) {
+        this.inFlightSynthesis = false;
+        if (
+          (err instanceof DOMException && err.name === 'AbortError') ||
+          controller.signal.aborted ||
+          this.playbackGeneration !== generation
+        ) {
+          return;
+        }
+
+        console.warn('[AudioReader] Neural playback error, falling back to browser voice:', err);
+        if (engine === this.nanoEngine && !this.nanoEngine.isReady()) {
+          this.nanoState = 'error';
+          this.nanoErrorMsg = err instanceof Error ? err.message : String(err);
+          this.renderVoiceModalContent();
+        } else if (engine === this.kokoroEngine && !this.kokoroEngine.isReady()) {
+          this.kokoroState = 'error';
+          this.kokoroErrorMsg = err instanceof Error ? err.message : String(err);
+          this.renderVoiceModalContent();
+        }
+
+        const resumeBlockIdx = nextClause.blockIdx;
+        const resumeWordIdx = nextClause.mapSpokenToRangeIdx(nextClause.spokenStartIdx);
+        this.resetNeuralStream({ cancelWorkerPending: true });
+        this.currentBlockIdx = resumeBlockIdx;
+        this.currentWordIdx = resumeWordIdx;
+        this.systemEngine.setVoice(this.currentVoiceProfile);
+        this.engine = this.systemEngine;
+        const fallbackBlock = this.blocks[resumeBlockIdx];
+        if (fallbackBlock) {
+          const { spokenText, mapSpokenToRangeIdx } = this.buildWordMapper(
+            fallbackBlock,
+            resumeWordIdx
+          );
+          if (spokenText.trim()) {
+            this.speakBlockWithSystemVoice(
+              fallbackBlock,
+              spokenText,
+              mapSpokenToRangeIdx,
+              generation
+            );
+            return;
+          }
+        }
+        this.stop();
+        return;
+      }
+    }
+  }
+
+  private ensureNeuralSyncLoop(generation: number): void {
+    if (this.currentRafId !== null || typeof requestAnimationFrame !== 'function') return;
+
+    const tick = () => {
+      if (!this.isPlaying || !this.audioCtx || this.playbackGeneration !== generation) {
+        this.currentRafId = null;
+        return;
+      }
+
+      const now = this.audioCtx.currentTime;
+      const activeEntry = this.scheduledEntries.find((e) => now >= e.startAt && now < e.endAt);
+
+      if (activeEntry) {
+        this.setBuffering(false);
+        const { clause, wordTimes, startAt } = activeEntry;
+
+        if (clause.blockIdx !== this.lastActiveBlockHighlightIdx) {
+          this.lastActiveBlockHighlightIdx = clause.blockIdx;
+          this.currentBlockIdx = clause.blockIdx;
+          if (this.singleBlockMode) {
+            this.currentBlockDuration = this.blockDurations[clause.blockIdx] || 1;
+          }
+          if (clause.block.element) {
+            document
+              .querySelectorAll('.speech-active-block')
+              .forEach((el) => el.classList.remove('speech-active-block'));
+            clause.block.element.classList.add('speech-active-block');
+            this.scrollBlockIntoView(clause.block.element);
+          }
+          this.updateBlockControlsUI();
+          this.updateProgressUI();
+        }
+
+        const elapsed = now - startAt;
         let foundIdx = -1;
         for (const wt of wordTimes) {
           if (elapsed >= wt.start && elapsed < wt.end) {
@@ -1361,11 +1575,11 @@ export class LiveAudioPlayer {
         }
 
         if (foundIdx >= 0) {
-          const actualWordIdx = mapSpokenToRangeIdx(foundIdx);
+          const actualWordIdx = clause.mapSpokenToRangeIdx(clause.spokenStartIdx + foundIdx);
           if (actualWordIdx !== this.currentWordIdx) {
             this.currentWordIdx = actualWordIdx;
-            if (b.ranges && actualWordIdx < b.ranges.length) {
-              const range = b.ranges[actualWordIdx];
+            if (clause.block.ranges && actualWordIdx < clause.block.ranges.length) {
+              const range = clause.block.ranges[actualWordIdx];
               const element = range.startContainer?.parentElement as HTMLElement | null;
               this.highlightRenderer.highlightWord({ wordIndex: actualWordIdx, range, element });
               this.scrollRangeIntoView(range);
@@ -1373,51 +1587,14 @@ export class LiveAudioPlayer {
             this.updateProgressUI();
           }
         }
-
-        this.currentRafId = requestAnimationFrame(checkSync);
-      };
-      this.currentRafId = requestAnimationFrame(checkSync);
-
-      source.onended = () => {
-        if (this.playbackGeneration !== blockGen) return;
-        if (this.currentRafId) cancelAnimationFrame(this.currentRafId);
-        const idx = this.activeSources.indexOf(source);
-        if (idx !== -1) this.activeSources.splice(idx, 1);
-
-        if (this.isPlaying) {
-          if (this.singleBlockMode) {
-            this.stop();
-            return;
-          }
-          const afterIdx = this.currentBlockIdx + 1;
-          if (afterIdx >= this.blocks.length) {
-            this.stop();
-            return;
-          }
-
-          if (
-            this.prebufferedChunk &&
-            this.prebufferedChunk.blockIdx === afterIdx &&
-            this.prebufferedChunk.generation === blockGen
-          ) {
-            const nextPrebuf = this.prebufferedChunk;
-            this.prebufferedChunk = null;
-            this.currentBlockIdx = afterIdx;
-            this.currentWordIdx = 0;
-            void this.playPrebufferedBlock(nextPrebuf.promise);
-            return;
-          }
-
-          this.currentBlockIdx = afterIdx;
-          this.currentWordIdx = 0;
-          this.speakCurrentBlock(0);
-        }
-      };
-    } catch {
-      if (this.isPlaying && this.playbackGeneration === blockGen) {
-        this.speakCurrentBlock(0);
+      } else if (this.scheduledEntries.length === 0 && this.inFlightSynthesis) {
+        this.setBuffering(true);
       }
-    }
+
+      this.currentRafId = requestAnimationFrame(tick);
+    };
+
+    this.currentRafId = requestAnimationFrame(tick);
   }
 
   public pause(): void {
@@ -1427,23 +1604,8 @@ export class LiveAudioPlayer {
       this.abortController.abort();
       this.abortController = null;
     }
-    if (this.prebufferedChunk) {
-      this.prebufferedChunk.abortController.abort();
-      this.prebufferedChunk = null;
-    }
 
-    for (const source of this.activeSources) {
-      try {
-        source.stop();
-        source.disconnect();
-      } catch {}
-    }
-    this.activeSources = [];
-
-    if (this.currentRafId) {
-      cancelAnimationFrame(this.currentRafId);
-      this.currentRafId = null;
-    }
+    this.resetNeuralStream({ cancelWorkerPending: true });
 
     if (this.engine && 'cancel' in this.engine && typeof this.engine.cancel === 'function') {
       this.engine.cancel();
@@ -1482,23 +1644,8 @@ export class LiveAudioPlayer {
       this.abortController.abort();
       this.abortController = null;
     }
-    if (this.prebufferedChunk) {
-      this.prebufferedChunk.abortController.abort();
-      this.prebufferedChunk = null;
-    }
 
-    for (const source of this.activeSources) {
-      try {
-        source.stop();
-        source.disconnect();
-      } catch {}
-    }
-    this.activeSources = [];
-
-    if (this.currentRafId) {
-      cancelAnimationFrame(this.currentRafId);
-      this.currentRafId = null;
-    }
+    this.resetNeuralStream({ cancelWorkerPending: true });
 
     if (this.engine && 'cancel' in this.engine && typeof this.engine.cancel === 'function') {
       this.engine.cancel();
@@ -1533,14 +1680,11 @@ export class LiveAudioPlayer {
     if (this.elements?.speedLabel) this.elements.speedLabel.textContent = label;
     if (this.elements?.mobileSpeedLabel) this.elements.mobileSpeedLabel.textContent = label;
 
-    if (this.prebufferedChunk) {
-      this.prebufferedChunk.abortController.abort();
-      this.prebufferedChunk = null;
-    }
-
     if (this.isPlaying) {
       const resumeWord = Math.max(0, this.currentWordIdx);
       this.speakCurrentBlock(resumeWord);
+    } else {
+      this.engine?.cancelPending?.();
     }
   }
 
@@ -1579,13 +1723,10 @@ export class LiveAudioPlayer {
     this.updateTimeDisplay();
     this.updateProgressUI();
 
-    if (this.prebufferedChunk) {
-      this.prebufferedChunk.abortController.abort();
-      this.prebufferedChunk = null;
-    }
-
     if (commit && this.isPlaying) {
       this.speakCurrentBlock(0);
+    } else if (commit) {
+      this.engine?.cancelPending?.();
     }
   }
 
@@ -1791,14 +1932,11 @@ export class LiveAudioPlayer {
     this.syncVoiceModalUI();
     void this.refreshDiagnosticsFooter();
 
-    if (this.prebufferedChunk) {
-      this.prebufferedChunk.abortController.abort();
-      this.prebufferedChunk = null;
-    }
-
     if (this.isPlaying) {
       const resumeWord = Math.max(0, this.currentWordIdx);
       this.speakCurrentBlock(resumeWord);
+    } else {
+      this.engine?.cancelPending?.();
     }
   }
 
@@ -1817,49 +1955,107 @@ export class LiveAudioPlayer {
     }
   }
 
+  private cachePreviewPcm(key: string, pcm: Float32Array, sampleRate: number): void {
+    if (this.previewPcmCache.has(key)) {
+      this.previewPcmCache.delete(key);
+    } else if (this.previewPcmCache.size >= MAX_PREVIEW_CACHE_ENTRIES) {
+      const oldest = this.previewPcmCache.keys().next().value;
+      if (oldest !== undefined) {
+        this.previewPcmCache.delete(oldest);
+      }
+    }
+    this.previewPcmCache.set(key, { pcm, sampleRate });
+  }
+
+  private getCachedPreviewPcm(key: string): { pcm: Float32Array; sampleRate: number } | undefined {
+    const hit = this.previewPcmCache.get(key);
+    if (!hit) return undefined;
+    this.previewPcmCache.delete(key);
+    this.previewPcmCache.set(key, hit);
+    return hit;
+  }
+
   /**
    * Auditions a voice card using a short personalized phrase ("Hi, I'm <Name>. This is how I sound.")
    * WITHOUT disturbing article currentBlockIdx, currentWordIdx, or highlights.
+   * Uses LRU preview PCM caching for instant 0ms repeat previews and high-priority worker queueing.
    */
   public async previewVoice(voiceId: string): Promise<void> {
-    if (this.activePreviewVoiceId === voiceId) {
+    if (this.activePreviewVoiceId === voiceId || this.previewLoadingVoiceId === voiceId) {
       this.stopPreview();
       return;
     }
 
     this.stopPreview();
-    this.activePreviewVoiceId = voiceId;
-    this.syncPreviewButtonsUI();
 
     const voice = getVoiceById(voiceId, this.systemVoices);
     const sampleText = voice?.sampleText || "Hi, I'm your reading voice. This is how I sound.";
+    const cacheKey = `${voiceId}::${sampleText}`;
+    const neuralEngine =
+      voiceId.startsWith('kokoro:') && this.kokoroState === 'ready' && this.kokoroEngine?.isReady()
+        ? this.kokoroEngine
+        : voiceId.startsWith('kitten:') && this.nanoState === 'ready' && this.nanoEngine?.isReady()
+          ? this.nanoEngine
+          : null;
+
+    // Instant 0ms replay from in-memory preview PCM cache
+    if (neuralEngine) {
+      const cached = this.getCachedPreviewPcm(cacheKey);
+      if (cached) {
+        const ctx = this.ensureAudioContext();
+        if (ctx) {
+          this.activePreviewVoiceId = voiceId;
+          this.previewLoadingVoiceId = null;
+          this.syncPreviewButtonsUI();
+          this.playPreviewPcm(ctx, cached.pcm, cached.sampleRate, voiceId);
+          return;
+        }
+      }
+    }
+
     const controller = new AbortController();
     this.previewAbortController = controller;
 
     try {
-      if (voiceId.startsWith('kokoro:') && this.kokoroState === 'ready' && this.kokoroEngine?.isReady()) {
+      if (neuralEngine) {
         const ctx = this.ensureAudioContext();
         if (!ctx) throw new Error('AudioContext unavailable');
-        const res = await this.kokoroEngine.synthesize(
-          { id: `preview-${voiceId}-${Date.now()}`, text: sampleText, lang: 'en', voice: voiceId, speed: 1.0 },
+
+        // Purge queued lower-priority article lookahead so preview jumps straight to front
+        neuralEngine.cancelPending?.({ belowPriority: 'high' });
+
+        this.previewLoadingVoiceId = voiceId;
+        this.activePreviewVoiceId = null;
+        this.syncPreviewButtonsUI();
+
+        const res = await neuralEngine.synthesize(
+          {
+            id: `preview-${voiceId}-${Date.now()}`,
+            text: sampleText,
+            lang: 'en',
+            voice: voiceId,
+            speed: 1.0,
+            priority: 'high',
+          },
           controller.signal
         );
-        if (controller.signal.aborted || this.activePreviewVoiceId !== voiceId) return;
+        if (controller.signal.aborted || this.previewLoadingVoiceId !== voiceId) return;
+
+        this.recordRtfMetric(res.metrics?.rtf);
+        if (res.pcm.length > 0) {
+          this.cachePreviewPcm(cacheKey, res.pcm, res.sampleRate || 24000);
+        }
+
+        this.previewLoadingVoiceId = null;
+        this.activePreviewVoiceId = voiceId;
+        this.syncPreviewButtonsUI();
         this.playPreviewPcm(ctx, res.pcm, res.sampleRate, voiceId);
         return;
       }
 
-      if (voiceId.startsWith('kitten:') && this.nanoState === 'ready' && this.nanoEngine?.isReady()) {
-        const ctx = this.ensureAudioContext();
-        if (!ctx) throw new Error('AudioContext unavailable');
-        const res = await this.nanoEngine.synthesize(
-          { id: `preview-${voiceId}-${Date.now()}`, text: sampleText, lang: 'en', voice: voiceId, speed: 1.0 },
-          controller.signal
-        );
-        if (controller.signal.aborted || this.activePreviewVoiceId !== voiceId) return;
-        this.playPreviewPcm(ctx, res.pcm, res.sampleRate, voiceId);
-        return;
-      }
+      this.activePreviewVoiceId = voiceId;
+      this.previewLoadingVoiceId = null;
+      this.syncPreviewButtonsUI();
 
       // System voice audition (isolated utterance; never mutates article engine state)
       if (typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
@@ -1900,10 +2096,13 @@ export class LiveAudioPlayer {
         this.syncPreviewButtonsUI();
       }
     } catch {
+      if (this.previewLoadingVoiceId === voiceId) {
+        this.previewLoadingVoiceId = null;
+      }
       if (this.activePreviewVoiceId === voiceId) {
         this.activePreviewVoiceId = null;
-        this.syncPreviewButtonsUI();
       }
+      this.syncPreviewButtonsUI();
     }
   }
 
@@ -1936,22 +2135,26 @@ export class LiveAudioPlayer {
     }
     if (this.previewSource) {
       try {
+        this.previewSource.onended = null;
         this.previewSource.stop();
         this.previewSource.disconnect();
       } catch {}
       this.previewSource = null;
     }
-    if (this.activePreviewVoiceId) {
-      if (
-        this.activePreviewVoiceId.startsWith('sys:') &&
-        typeof window !== 'undefined' &&
-        typeof window.speechSynthesis !== 'undefined'
-      ) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {}
-      }
-      this.activePreviewVoiceId = null;
+    const hadState = Boolean(this.activePreviewVoiceId || this.previewLoadingVoiceId);
+    if (
+      this.activePreviewVoiceId &&
+      this.activePreviewVoiceId.startsWith('sys:') &&
+      typeof window !== 'undefined' &&
+      typeof window.speechSynthesis !== 'undefined'
+    ) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
+    }
+    this.activePreviewVoiceId = null;
+    this.previewLoadingVoiceId = null;
+    if (hadState) {
       this.syncPreviewButtonsUI();
     }
   }
@@ -1960,12 +2163,19 @@ export class LiveAudioPlayer {
     if (typeof document === 'undefined') return;
     document.querySelectorAll('.audio-voice-preview-btn').forEach((btn) => {
       const id = btn.getAttribute('data-voice-id');
-      const isPreviewing = id === this.activePreviewVoiceId;
+      const isLoading = id === this.previewLoadingVoiceId;
+      const isPreviewing = !isLoading && id === this.activePreviewVoiceId;
+      btn.classList.toggle('is-loading', isLoading);
       btn.classList.toggle('is-previewing', isPreviewing);
+      btn.setAttribute('aria-busy', String(isLoading));
       btn.setAttribute('aria-pressed', String(isPreviewing));
-      btn.innerHTML = isPreviewing
-        ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5 pointer-events-none"><rect x="6" y="6" width="12" height="12"></rect></svg>`
-        : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5 pointer-events-none"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
+      if (isLoading) {
+        btn.innerHTML = `<span class="audio-busy-indicator" aria-hidden="true"></span>`;
+      } else if (isPreviewing) {
+        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5 pointer-events-none"><rect x="6" y="6" width="12" height="12"></rect></svg>`;
+      } else {
+        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-2.5 h-2.5 pointer-events-none"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
+      }
     });
   }
 
@@ -2159,6 +2369,9 @@ export class LiveAudioPlayer {
     this.focusInitialVoiceOption();
     void this.maybeRestoreCachedKokoro();
     void this.refreshDiagnosticsFooter();
+    if (this.nanoState === 'idle') {
+      void this.ensureNanoEngine();
+    }
   }
 
   public closeVoiceModal(opts: { reason?: 'selected' | 'dismissed' } = {}): void {
@@ -2486,11 +2699,19 @@ export class LiveAudioPlayer {
   }
 
   private getRuntimeStatusLabel(): string {
+    const avgRtf = this.getAverageRtf();
+    const isSlow =
+      this.recentRtfs.length >= 3 && avgRtf !== null && avgRtf > SLOW_DEVICE_RTF_THRESHOLD;
+
     if (this.currentVoiceProfile.startsWith('kokoro:') && this.kokoroState === 'ready') {
-      return 'Active: Kokoro-82M HD (on-device)';
+      const rtfTxt = avgRtf !== null ? ` · ${avgRtf}× RTF` : '';
+      const tip = isSlow ? ' · Slow device — try KittenTTS Nano or Browser Voice' : '';
+      return `Active: Kokoro-82M HD (on-device${rtfTxt})${tip}`;
     }
     if (this.currentVoiceProfile.startsWith('kitten:') && this.nanoState === 'ready') {
-      return 'Active: KittenTTS Nano (on-device)';
+      const rtfTxt = avgRtf !== null ? ` · ${avgRtf}× RTF` : '';
+      const tip = isSlow ? ' · Slow device — try Browser Voice' : '';
+      return `Active: KittenTTS Nano (on-device${rtfTxt})${tip}`;
     }
     const sys = this.systemVoices.find((v) => v.id === this.currentVoiceProfile);
     if (sys) {
@@ -2551,6 +2772,8 @@ export class LiveAudioPlayer {
 
     this.resetClearCacheButton();
     this.stopPreview();
+    this.previewPcmCache.clear();
+    this.recentRtfs = [];
     this.cancelKokoroHdDownload();
 
     if (this.nanoEngine) {
@@ -2589,7 +2812,7 @@ export class LiveAudioPlayer {
     }
   }
 
-  private dispatchState(state: 'playing' | 'paused' | 'stopped'): void {
+  private dispatchState(state: 'playing' | 'paused' | 'buffering' | 'stopped'): void {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('audioreader:change', {
