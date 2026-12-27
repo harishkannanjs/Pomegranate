@@ -6,18 +6,10 @@ import Papa from 'papaparse';
 import { createWorker } from 'tesseract.js';
 import { reconstructMarkdownFromTsv, formatDigitalPdfText } from './ocr-layout.ts';
 
-export class MissingGroqApiKeyError extends Error {
-  constructor(message = 'Add a Groq API key in Settings to convert audio files') {
-    super(message);
-    this.name = 'MissingGroqApiKeyError';
-  }
-}
-
 export interface ConversionOptions {
   buffer: Buffer;
   filename: string;
   mimeType?: string;
-  groqApiKey?: string;
 }
 
 export interface ConversionResult {
@@ -25,7 +17,7 @@ export interface ConversionResult {
   title: string;
   description?: string;
   filename: string;
-  tier: 1 | 2;
+  tier: 1;
   format: string;
   warning?: string;
 }
@@ -213,60 +205,6 @@ export async function imageToMarkdown(buffer: Buffer, filename: string): Promise
 }
 
 /**
- * Transcribe audio buffer via Groq-hosted Whisper Large V3 (Tier 2 BYOK)
- */
-export async function audioToMarkdown(
-  buffer: Buffer,
-  filename: string,
-  apiKey?: string,
-  mimeType?: string
-): Promise<string> {
-  const key = apiKey?.trim();
-  if (!key) {
-    throw new MissingGroqApiKeyError();
-  }
-
-  const formData = new FormData();
-  const blob = new Blob([new Uint8Array(buffer)], { type: mimeType || 'audio/mpeg' });
-  formData.append('file', blob, filename);
-  formData.append('model', 'whisper-large-v3');
-  formData.append('response_format', 'verbose_json');
-
-  const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${key}`,
-    },
-    body: formData,
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.text();
-    let errMsg = `Groq Whisper transcription failed (${response.status})`;
-    try {
-      const parsed = JSON.parse(errorBody);
-      if (parsed.error?.message) {
-        errMsg = `Groq API Error: ${parsed.error.message}`;
-      }
-    } catch {}
-    throw new Error(errMsg);
-  }
-
-  const data = await response.json();
-  const text = (data.text || '').trim();
-  if (!text) {
-    return `> *Audio transcription completed for ${filename}: No speech detected.*`;
-  }
-
-  const paragraphs = text
-    .split(/\r?\n\s*\r?\n+/)
-    .map((p: string) => p.trim())
-    .filter(Boolean);
-
-  return paragraphs.join('\n\n');
-}
-
-/**
  * Generate human-friendly title from filename
  */
 function deriveTitleFromFilename(filename: string): string {
@@ -281,16 +219,16 @@ function deriveTitleFromFilename(filename: string): string {
 }
 
 /**
- * Primary conversion dispatcher: routes by extension/format to appropriate Tier 1 or Tier 2 handler
+ * Primary conversion dispatcher: routes by extension/format to the appropriate local Tier 1 handler
  */
 export async function convertFileToMarkdown(options: ConversionOptions): Promise<ConversionResult> {
-  const { buffer, filename, mimeType, groqApiKey } = options;
+  const { buffer, filename } = options;
   const ext = path.extname(filename).toLowerCase().replace('.', '') || '';
   const baseName = path.basename(filename).replace(/\.[^/.]+$/, '');
   const derivedTitle = deriveTitleFromFilename(filename);
 
   let rawContent = '';
-  let tier: 1 | 2 = 1;
+  let tier: 1 = 1;
   let format = ext;
   let warning: string | undefined;
 
@@ -363,10 +301,7 @@ export async function convertFileToMarkdown(options: ConversionOptions): Promise
     case 'ogg':
     case 'flac':
     case 'aac': {
-      tier = 2;
-      format = 'audio-whisper';
-      rawContent = await audioToMarkdown(buffer, filename, groqApiKey, mimeType);
-      break;
+      throw new Error(`Audio transcription (.${ext}) is not currently supported.`);
     }
 
     default: {

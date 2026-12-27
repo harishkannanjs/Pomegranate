@@ -1085,6 +1085,7 @@ const currentProfile = {
           });
           const modalImg = document.getElementById('modal-logo-preview-img');
           if (modalImg) modalImg.src = timestampedUrl;
+          window.dispatchEvent(new CustomEvent('pomegranate:favicon-updated', { detail: { src: base64Data } }));
 
           showToast('✔ Logo saved to repo (public/) & profile.json!');
         } catch (err) {
@@ -1100,6 +1101,7 @@ const currentProfile = {
       profile.avatar = '';
       profile.logo = '';
       applyProfile(profile);
+      window.dispatchEvent(new CustomEvent('pomegranate:favicon-updated', { detail: { src: '' } }));
 
       try {
         await fetch('/api/save-profile', {

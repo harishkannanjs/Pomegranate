@@ -48,7 +48,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategoryMeta[] = [
     id: 'system',
     label: 'Privacy & Advanced',
     shortLabel: 'Privacy',
-    description: 'Privacy controls, backups, API keys, and raw config',
+    description: 'Privacy controls and site backup export',
   },
 ] as const;
 
@@ -57,7 +57,7 @@ export const SUGGESTED_SEARCH_TERMS = [
   'avatar',
   'reader',
   'deploy',
-  'groq',
+  'export',
   'trash',
 ] as const;
 

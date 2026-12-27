@@ -132,7 +132,9 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     expect(result).toContain('More publishing tools');
     expect(result).toContain('Export Site as ZIP');
     expect(result).toContain('Undo last push (Git Revert)');
-    expect(result).toContain('id="raw-config-editor"');
+    expect(result).not.toContain('id="raw-config-editor"');
+    expect(result).not.toContain('data-setting-item="advanced-raw-config"');
+    expect(result).not.toContain('data-action="jump-to-raw-config"');
     expect(result).toContain('data-action="disconnect-github"');
     expect(result).toContain('Disconnect GitHub');
     // Each <Button> renders 1 TUI + 1 Standard sub-template (length 2 == single control)
@@ -188,10 +190,10 @@ describe('Phase 4: Dashboard Restructure Tests', () => {
     // Advanced & Key tools
     expect(result).toContain('data-action="export-site-zip"');
     expect(result).toContain('data-action="undo-last-change"');
-    expect(result).toContain('data-action="save-groq-key"');
-    expect(result).toContain('data-action="toggle-groq-key-visibility"');
-    expect(result).toContain('data-action="clear-groq-key"');
-    expect(result).toContain('data-action="save-raw-config"');
+    expect(result).not.toContain('data-action="save-groq-key"');
+    expect(result).not.toContain('data-action="toggle-groq-key-visibility"');
+    expect(result).not.toContain('data-action="clear-groq-key"');
+    expect(result).not.toContain('data-action="save-raw-config"');
 
     // GitHub Connection
     expect(result).toContain('data-action="open-device-flow"');

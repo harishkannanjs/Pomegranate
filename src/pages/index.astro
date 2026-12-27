@@ -11,6 +11,7 @@ import CommandPalette from '@/components/CommandPalette.astro';
 import BrandAscii from '@/components/BrandAscii.astro';
 import ThemeToggle from '@/components/ThemeToggle.astro';
 import ThemeCarouselLauncher from '@/components/theme-carousel/ThemeCarouselLauncher.astro';
+import FaviconHead from '@/components/FaviconHead.astro';
 import { getCodespacesAllowedHost } from '@/lib/dev-host-guard';
 import '@/styles/global.css';
 
@@ -252,8 +253,7 @@ const resolvedOgImage = new URL(getRelativePath('/og/default.png'), Astro.site |
     <title>{pageTitle}</title>
     <meta name="description" content={pageDescription} />
     <link rel="canonical" href={canonicalUrl} />
-    <link rel="icon" type="image/png" href={getRelativePath('/favicon.png')} />
-    <link rel="icon" type="image/x-icon" href={getRelativePath('/favicon.ico')} />
+    <FaviconHead />
     <link rel="alternate" type="application/rss+xml" title={siteConfig.title} href={getRelativePath('/feed.xml')} />
     <link rel="sitemap" href={getRelativePath('/sitemap-index.xml')} />
 

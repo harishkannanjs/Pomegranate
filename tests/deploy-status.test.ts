@@ -503,8 +503,14 @@ describe('deploy-status temp git repo flows', { timeout: 60000 }, () => {
 
     const pushedElig = await getRevertEligibility(work, 'master', 0);
     expect(pushedElig.allowed).toBe(true);
+    expect(pushedElig.isPushed).toBe(true);
 
-    // Add an unpushed commit -> revert disallowed
+    // Dirty working tree still allows lossless soft-reset undo
+    const dirtyElig = await getRevertEligibility(work, 'master', 2);
+    expect(dirtyElig.allowed).toBe(true);
+    expect(dirtyElig.isPushed).toBe(true);
+
+    // Add an unpushed commit -> soft-reset undo still allowed
     fs.writeFileSync(
       path.join(work, 'Blogs', 'standalone', 'local-only.md'),
       '---\ntitle: "Local Only"\ndraft: true\n---\n\nDraft\n',
@@ -513,8 +519,8 @@ describe('deploy-status temp git repo flows', { timeout: 60000 }, () => {
     g('add -A', work);
     g('commit -q -m "unpushed local"', work);
     const unpushedElig = await getRevertEligibility(work, 'master', 0);
-    expect(unpushedElig.allowed).toBe(false);
-    expect(unpushedElig.reason).toMatch(/not been pushed/i);
+    expect(unpushedElig.allowed).toBe(true);
+    expect(unpushedElig.isPushed).toBe(false);
 
     // Edit tracked file + create untracked draft
     const firstPath = 'Blogs/standalone/first-post.md';

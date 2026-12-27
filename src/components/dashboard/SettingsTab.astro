@@ -906,6 +906,7 @@ const deployTargets = siteConfig.deployTargets || {};
     <!-- Localhost GitHub Account Connection (Collapsed by default) -->
     <div
       data-setting-panel="github-auth"
+      data-env-gated
       data-setting-item="deploy-github-auth"
       data-setting-category="deploy"
       data-search-title="GitHub Account Connection"
@@ -1513,13 +1514,32 @@ const deployTargets = siteConfig.deployTargets || {};
             data-search-keywords="undo last push change git revert rollback commit history recovery"
             class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2"
           >
-            <div class="font-bold text-read-text-primary">Undo last push <span class="text-[10px] font-normal text-read-text-tertiary">git revert HEAD</span></div>
+            <div class="font-bold text-read-text-primary">Undo last push <span class="text-[10px] font-normal text-read-text-tertiary">git reset --soft HEAD~1</span></div>
             <p id="deploy-revert-reason" class="text-read-text-secondary leading-relaxed">
-              Checking if the latest commit can be reverted safely...
+              Checking if the latest commit can be moved back to unsaved changes...
             </p>
-            <Button variant="secondary" id="deploy-revert-btn" data-action="undo-last-change">
-              Undo Last Push
-            </Button>
+            <p id="deploy-revert-note" class="hidden text-[10px] text-read-text-tertiary leading-relaxed"></p>
+            <div class="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" id="deploy-revert-btn" data-action="undo-last-change" disabled>
+                Undo Last Push
+              </Button>
+              <button
+                type="button"
+                id="deploy-revert-restore-btn"
+                data-action="restore-undone-commit"
+                class="hidden text-[11px] px-2.5 py-1.5 border border-read-accent text-read-accent hover:bg-read-accent/10 font-semibold rounded-[4px] cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent"
+              >
+                Re-apply undone commit
+              </button>
+              <button
+                type="button"
+                id="deploy-revert-view-changes-btn"
+                data-action="jump-to-git-changes"
+                class="hidden text-[11px] text-read-accent underline underline-offset-2 font-semibold hover:opacity-80 cursor-pointer bg-transparent border-0 p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-read-accent rounded-[2px]"
+              >
+                View uncommitted files →
+              </button>
+            </div>
           </div>
 
           <!-- Sync fork shortcut -->
@@ -1531,8 +1551,8 @@ const deployTargets = siteConfig.deployTargets || {};
             class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2"
           >
             <div class="font-bold text-read-text-primary">Sync fork <span class="text-[10px] font-normal text-read-text-tertiary">upstream updates</span></div>
-            <p class="text-read-text-secondary leading-relaxed">
-              Open your GitHub repository to pull upstream Pomegranate updates into your fork.
+            <p id="deploy-sync-fork-text" class="text-read-text-secondary leading-relaxed">
+              Checking repository fork status...
             </p>
             <a
               id="deploy-sync-fork-link"
@@ -1551,13 +1571,13 @@ const deployTargets = siteConfig.deployTargets || {};
           data-setting-item="deploy-custom-domain"
           data-setting-category="deploy"
           data-search-title="Custom domain help"
-          data-search-keywords="custom domain cname dns https github pages netlify vercel cloudflare"
+          data-search-keywords="custom domain cname dns https github pages netlify vercel cloudflare siteUrl"
           class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-1.5"
         >
           <div class="font-bold text-read-text-primary">Custom domain help <span class="text-[10px] font-normal text-read-text-tertiary">CNAME · DNS</span></div>
           <ul class="list-disc pl-4 space-y-1 text-read-text-secondary">
-            <li><strong>GitHub Pages:</strong> Settings → Pages → Custom domain, then add the DNS records GitHub shows. Also set your domain in <em>Profile / raw config</em> (<code class="text-read-accent">siteUrl</code>) so sitemap and RSS use it.</li>
-            <li><strong>Netlify / Vercel / Cloudflare:</strong> Add the domain in that host&rsquo;s dashboard; platform build env vars automatically populate canonical sitemap and RSS URLs.</li>
+            <li><strong>GitHub Pages:</strong> Open <a id="deploy-custom-domain-pages-link" href="#" target="_blank" rel="noopener noreferrer" class="text-read-accent underline font-semibold hover:opacity-80 hidden">Settings → Pages ↗</a><span id="deploy-custom-domain-pages-fallback">Settings → Pages</span> → Custom domain, then add the DNS records GitHub shows. Also set <code class="text-read-accent">siteUrl</code> in <code class="text-read-accent">profile.json</code> so sitemap and RSS use it.</li>
+            <li><strong>Netlify / Vercel / Cloudflare:</strong> Add the domain in that host&rsquo;s dashboard. Netlify (<code class="text-read-accent">URL</code>) and Vercel (<code class="text-read-accent">VERCEL_PROJECT_PRODUCTION_URL</code>) populate canonical sitemap and RSS URLs automatically; Cloudflare Pages uses <code class="text-read-accent">CF_PAGES_URL</code> (<code class="text-read-accent">*.pages.dev</code>).</li>
           </ul>
         </div>
       </div>
@@ -1589,15 +1609,11 @@ const deployTargets = siteConfig.deployTargets || {};
     <div data-setting-panel="privacy-explainer">
     <Panel title="Visitor Data Explainer">
       <div class="space-y-4 text-xs">
-        <p class="text-read-text-secondary leading-relaxed">
-          Pomegranate is designed around a zero-knowledge, visitor-first privacy architecture:
-        </p>
         <ul class="list-disc pl-4 space-y-1.5 text-read-text-secondary text-[11px]">
-          <li><strong>Visitor Preferences:</strong> Theme mode and passage highlights live exclusively in the visitor's local browser (<code class="text-read-accent">localStorage</code>); active reader focus state uses session-only <code class="text-read-accent">sessionStorage</code>.</li>
-          <li><strong>Zero Tracking Telemetry:</strong> No remote logging servers, tracking cookies, or analytics scripts are loaded.</li>
-          <li><strong>Outbound Requests on Public Pages:</strong> Self-hosted fonts, static pages, and local search make zero external calls. When active, browsers fetch read-only TTS model weights from Hugging Face on idle (SHA-256 verified; article text stays on device), Mermaid/Asciinema assets from jsDelivr when a post uses them, Sprite Fusion only on click, and Giscus (<code class="text-read-accent">giscus.app</code>) only if comments are enabled.</li>
-          <li><strong>Author Identity:</strong> Contained entirely in <code class="text-read-accent">profile.json</code> within your repository and embedded into built public pages.</li>
-          <li><strong>Author Dashboard &amp; Local State:</strong> This dashboard is excluded from production builds (<code class="text-read-accent">dist/</code>); local state and any optional OAuth token live in gitignored <code class="text-read-accent">.pomegranate/</code> (not committed, not encrypted), and no hosted Pomegranate server receives your writing or credentials.</li>
+          <li><strong>No Tracking:</strong> No cookies, analytics, or telemetry scripts.</li>
+          <li><strong>Local Storage:</strong> Theme preferences and highlights stay on the visitor's device (<code class="text-read-accent">localStorage</code>).</li>
+          <li><strong>External Requests:</strong> Loaded only when active — TTS models (Hugging Face), diagrams/recordings (jsDelivr), and Giscus (<code class="text-read-accent">giscus.app</code>) if enabled.</li>
+          <li><strong>Site Data:</strong> Public identity comes from <code class="text-read-accent">profile.json</code>; this dashboard is dev-only and excluded from builds.</li>
         </ul>
 
         <div class="pt-3 border-t border-read-border space-y-3">
@@ -1650,71 +1666,11 @@ const deployTargets = siteConfig.deployTargets || {};
           class="p-3 bg-read-bg-base border border-read-border rounded-[2px] space-y-2"
         >
           <div class="font-bold text-read-text-primary">Export Site Archive</div>
-          <p class="text-[11px] text-read-text-secondary">Download a compressed ZIP containing your entire blog posts, configuration, and assets.</p>
+          <p class="text-[11px] text-read-text-secondary">Download a compressed ZIP containing your entire up-to-date codebase (posts, config, source, and assets). Local secrets, caches, and dependencies are excluded.</p>
           <Button variant="secondary" data-action="export-site-zip">Export Site as ZIP</Button>
         </div>
       </div>
 
-      <!-- BYOK API Integrations (Groq Whisper) -->
-      <div
-        data-setting-item="advanced-groq-key"
-        data-setting-category="system"
-        data-search-title="BYOK API Integrations (Groq Whisper)"
-        data-search-keywords="byok api key groq whisper transcribe transcription audio mp3 wav m4a gsk speech to text"
-        class="mt-4 pt-4 border-t border-read-border space-y-3"
-      >
-        <div class="flex items-center justify-between text-xs">
-          <div class="flex items-center gap-2">
-            <span class="font-bold text-read-text-primary">BYOK API Integrations (Groq Whisper)</span>
-            <span class="text-[10px] text-read-accent px-2 py-0.5 border border-read-accent rounded-[2px] font-bold">Tier 2 Audio</span>
-          </div>
-          <Button variant="secondary" data-action="save-groq-key">Save Groq Key</Button>
-        </div>
-
-        <p class="text-[11px] text-read-text-secondary leading-relaxed">
-          Provide your own Groq API key to transcribe speech from audio files (<code class="text-read-accent">.mp3</code>, <code class="text-read-accent">.wav</code>, <code class="text-read-accent">.m4a</code>) into Markdown writeups using Groq-hosted Whisper Large V3.
-        </p>
-
-        <div class="space-y-1">
-          <label for="byok-groq-key" class="text-[11px] text-read-text-secondary">Groq API Key (starts with <code>gsk_...</code>):</label>
-          <div class="flex items-center gap-2">
-            <div class="flex-1">
-              <Input id="byok-groq-key" type="password" placeholder="gsk_xxxxxxxxxxxxxxxxxxxxxxxxxxxx" />
-            </div>
-            <Button variant="secondary" data-action="toggle-groq-key-visibility">Show</Button>
-            <Button variant="secondary" data-action="clear-groq-key">Clear</Button>
-          </div>
-        </div>
-
-        <div class="p-2.5 bg-read-bg-surface border border-read-border rounded-[2px] text-[11px] text-read-text-tertiary space-y-1">
-          <div class="flex items-center gap-1.5 text-read-text-secondary font-semibold">
-            <span>🔒</span>
-            <span>Zero-Knowledge BYOK Guarantee:</span>
-          </div>
-          <p>
-            Your Groq API key is stored locally in your browser's <code class="text-read-accent">localStorage</code>. It is communicated directly to Groq's official API (<code class="text-read-accent">api.groq.com</code>) exclusively when you explicitly confirm an audio transcription request. It is never logged, analyzed, or committed into git repository files.
-          </p>
-        </div>
-      </div>
-
-      <!-- Raw Configuration Viewer -->
-      <div
-        data-setting-item="advanced-raw-config"
-        data-setting-category="system"
-        data-search-title="Raw Configuration (profile.json)"
-        data-search-keywords="raw json config configuration profile.json editor advanced"
-        class="mt-4 pt-4 border-t border-read-border space-y-2"
-      >
-        <div class="flex items-center justify-between text-xs">
-          <span class="font-bold text-read-text-primary">Raw Configuration (profile.json)</span>
-          <Button variant="secondary" data-action="save-raw-config">Save Raw JSON</Button>
-        </div>
-        <textarea
-          id="raw-config-editor"
-          class="w-full h-44 p-3 bg-read-bg-base border border-read-border text-xs font-mono text-read-text-primary rounded-[2px] focus:border-read-accent focus:outline-none"
-          spellcheck="false"
-        >{JSON.stringify(siteConfig, null, 2)}</textarea>
-      </div>
     </Panel>
     </div>
   </section>
@@ -3103,12 +3059,6 @@ const deployTargets = siteConfig.deployTargets || {};
             updateLiveUrlDisplay('netlify', current.deployTargets.netlify);
             updateLiveUrlDisplay('cloudflare', current.deployTargets.cloudflare);
 
-            // Update raw config editor if present
-            const rawEl = document.getElementById('raw-config-editor') as HTMLTextAreaElement | null;
-            if (rawEl && data.profile) {
-              rawEl.value = JSON.stringify(data.profile, null, 2);
-            }
-
             notify('✔ All changes saved to settings file successfully!');
           } else {
             notify(`Save failed: ${data.error || 'Unknown error'}`, true);
@@ -3288,6 +3238,7 @@ const deployTargets = siteConfig.deployTargets || {};
             window.dispatchEvent(new CustomEvent('pomegranate:profile-updated', { detail: p }));
           } catch (_) {}
 
+          window.dispatchEvent(new CustomEvent('pomegranate:favicon-updated', { detail: { src: dataUrl } }));
           notify('✔ 1:1 square avatar saved to repository and profile.json!');
         } else {
           notify(`Avatar upload failed: ${data.error || 'Server error'}`, true);
@@ -4586,6 +4537,13 @@ const deployTargets = siteConfig.deployTargets || {};
 
 
     // 5. Global Actions in Settings
+    let isExportingSiteZip = false;
+    function formatExportBytes(bytes: number): string {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
     document.addEventListener('click', async (e) => {
       const target = (e.target as HTMLElement).closest('[data-action]');
       if (!target) return;
@@ -4615,131 +4573,215 @@ const deployTargets = siteConfig.deployTargets || {};
         loadPostsList();
         notify('Refreshed articles list from repository.');
       } else if (action === 'export-site-zip') {
-        notify('Packaging repository into ZIP archive...');
-        window.location.href = '/api/export-zip';
-      } else if (action === 'undo-last-change') {
+        e.preventDefault();
+        if (isExportingSiteZip) return;
+        isExportingSiteZip = true;
+        const toastId = 'export-site-zip';
+        const exportBtns = Array.from(
+          document.querySelectorAll<HTMLButtonElement>('[data-action="export-site-zip"]')
+        );
+        exportBtns.forEach((btn) => {
+          btn.disabled = true;
+          btn.setAttribute('aria-busy', 'true');
+          btn.classList.add('opacity-60', 'cursor-wait');
+        });
+
+        notify('Packaging full codebase into ZIP archive...', false, toastId);
+
+        try {
+          const res = await fetch('/api/export-zip', {
+            method: 'GET',
+            cache: 'no-store',
+            credentials: 'same-origin',
+          });
+
+          if (!res.ok) {
+            let errMsg = `Server returned HTTP ${res.status}`;
+            try {
+              const errData = await res.json();
+              if (errData && typeof errData.error === 'string' && errData.error.trim()) {
+                errMsg = errData.error.trim();
+              }
+            } catch {}
+            throw new Error(errMsg);
+          }
+
+          const contentType = (res.headers.get('content-type') || '').toLowerCase();
+          if (!contentType.includes('zip')) {
+            throw new Error('Unexpected response format (expected a ZIP archive).');
+          }
+
+          const fileCountHeader = res.headers.get('x-export-file-count');
+          const fileCount = fileCountHeader ? Number.parseInt(fileCountHeader, 10) : NaN;
+
+          const disposition = res.headers.get('content-disposition') || '';
+          const filenameMatch = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+          const rawFilename = (() => {
+            if (!filenameMatch?.[1]) return 'pomegranate-site-export.zip';
+            const candidate = filenameMatch[1].trim();
+            try {
+              return decodeURIComponent(candidate);
+            } catch {
+              return candidate;
+            }
+          })();
+          const filename = rawFilename.replace(/[/\\]/g, '_') || 'pomegranate-site-export.zip';
+
+          let blob: Blob;
+          if (res.body && typeof res.body.getReader === 'function') {
+            const reader = res.body.getReader();
+            const chunks: BlobPart[] = [];
+            let receivedBytes = 0;
+            let lastToastUpdate = 0;
+
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value && value.byteLength > 0) {
+                const copy = new Uint8Array(value.byteLength);
+                copy.set(value);
+                chunks.push(copy);
+                receivedBytes += value.byteLength;
+                const now = Date.now();
+                if (now - lastToastUpdate > 250) {
+                  lastToastUpdate = now;
+                  notify(
+                    `Packaging ZIP archive... (${formatExportBytes(receivedBytes)})`,
+                    false,
+                    toastId
+                  );
+                }
+              }
+            }
+            blob = new Blob(chunks, { type: 'application/zip' });
+          } else {
+            blob = await res.blob();
+          }
+
+          if (blob.size === 0) {
+            throw new Error('Generated ZIP archive was empty.');
+          }
+
+          const blobUrl = URL.createObjectURL(blob);
+          const anchor = document.createElement('a');
+          anchor.href = blobUrl;
+          anchor.download = filename;
+          anchor.rel = 'noopener';
+          anchor.style.display = 'none';
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+          window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+
+          const countPrefix = Number.isFinite(fileCount) && fileCount > 0 ? `${fileCount} files, ` : '';
+          notify(`Downloaded ${filename} (${countPrefix}${formatExportBytes(blob.size)})`, false, toastId);
+        } catch (err: any) {
+          notify(`Export failed: ${err?.message || 'Unable to export site archive'}`, true, toastId);
+        } finally {
+          isExportingSiteZip = false;
+          exportBtns.forEach((btn) => {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+            btn.classList.remove('opacity-60', 'cursor-wait');
+          });
+        }
+      } else if (action === 'jump-to-git-changes') {
+        const changesDetails = document.getElementById('deploy-sec-changes') as HTMLDetailsElement | null;
+        if (changesDetails) changesDetails.open = true;
+        const changesPanel = document.getElementById('deploy-changes-panel');
+        changesPanel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (action === 'restore-undone-commit') {
+        if (restoreInFlight || !currentLastUndoneCommit) {
+          return;
+        }
+        const shortSha = currentLastUndoneCommit.shortSha || currentLastUndoneCommit.sha.slice(0, 7);
+        const subject = currentLastUndoneCommit.message ? ` ("${currentLastUndoneCommit.message}")` : '';
         const confirmed = await showConfirmDialog({
-          title: 'Undo last commit?',
-          message: 'This runs "git revert HEAD" and creates a new revert commit in your repository.',
-          confirmLabel: 'Undo commit',
+          title: 'Re-apply undone commit?',
+          message: `This runs "git reset --soft ORIG_HEAD" to restore ${shortSha}${subject} as your latest commit. All local edits and untracked files stay untouched (zero data loss).`,
+          confirmLabel: 'Re-apply commit',
           cancelLabel: 'Cancel',
           variant: 'warning',
         });
         if (!confirmed) {
           return;
         }
+        restoreInFlight = true;
+        const restoreBtn = document.getElementById('deploy-revert-restore-btn') as HTMLButtonElement | null;
+        if (restoreBtn) restoreBtn.disabled = true;
+        try {
+          const res = await fetch('/api/git-restore-undone', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirm: true }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.success) {
+            notify(data.message || `Re-applied commit ${shortSha}.`);
+            loadPostsList();
+            window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
+          } else {
+            notify(`Re-apply failed: ${data.error || 'Unable to restore undone commit'}`, true);
+            checkDeployStatus();
+          }
+        } catch (err: any) {
+          notify(`Re-apply connection error: ${err?.message || String(err)}`, true);
+          checkDeployStatus();
+        } finally {
+          restoreInFlight = false;
+          syncLastUndoneUi(currentLastUndoneCommit);
+        }
+      } else if (action === 'undo-last-change') {
+        if (revertInFlight || !currentRevertEligibility.allowed) {
+          notify(currentRevertEligibility.reason || 'Cannot undo the last push right now.', true);
+          return;
+        }
+        const shortSha = currentRevertEligibility.headSha
+          ? currentRevertEligibility.headSha.slice(0, 7)
+          : '';
+        const commitDetail =
+          shortSha && currentRevertEligibility.headMessage
+            ? ` ${shortSha} ("${currentRevertEligibility.headMessage}")`
+            : shortSha
+              ? ` ${shortSha}`
+              : '';
+        const remoteNote = currentRevertEligibility.isPushed
+          ? ' GitHub still keeps the pushed commit (no force-push is run).'
+          : '';
+        const confirmed = await showConfirmDialog({
+          title: 'Undo last commit to unsaved changes?',
+          message: `This runs "git reset --soft HEAD~1" to move${commitDetail || ' the latest commit'} back into your unsaved changes. Every file, local edit, and untracked file stays untouched (zero data loss), and the undone commit remains recoverable via ORIG_HEAD / git reflog.${remoteNote}`,
+          confirmLabel: 'Undo to unsaved',
+          cancelLabel: 'Cancel',
+          variant: 'warning',
+        });
+        if (!confirmed) {
+          return;
+        }
+        revertInFlight = true;
+        setRevertButtonsDisabled(true);
         try {
           const res = await fetch('/api/git-revert', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ confirm: true }),
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (res.ok && data.success) {
-            notify(data.message || 'Reverted last commit successfully.');
+            notify(data.message || 'Moved last commit back to unsaved changes (no files or edits were lost).');
             loadPostsList();
+            window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
           } else {
             notify(`Revert failed: ${data.error || 'Unable to revert commit'}`, true);
+            checkDeployStatus();
           }
         } catch (err: any) {
-          notify(`Revert connection error: ${err.message}`, true);
+          notify(`Revert connection error: ${err?.message || String(err)}`, true);
+          checkDeployStatus();
+        } finally {
+          revertInFlight = false;
+          syncRevertUi(currentRevertEligibility);
         }
-      } else if (action === 'save-raw-config') {
-        const rawEl = document.getElementById('raw-config-editor') as HTMLTextAreaElement | null;
-        if (!rawEl) return;
-        try {
-          const parsed = JSON.parse(rawEl.value);
-          const res = await fetch('/api/save-profile', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(parsed),
-          });
-          const data = await res.json();
-          if (res.ok && data.success) {
-            notify('Successfully saved profile.json!');
-            const updatedProfile = data.profile || parsed;
-            try {
-              localStorage.setItem('pomegranate_profile', JSON.stringify(updatedProfile));
-              localStorage.setItem('profile_data', JSON.stringify(updatedProfile));
-            } catch (_) {}
-            window.dispatchEvent(new CustomEvent('pomegranate:profile-updated', { detail: updatedProfile }));
-            const nameInp = document.getElementById('prof-author-name') as HTMLInputElement | null;
-            const handleInp = document.getElementById('prof-author-handle') as HTMLInputElement | null;
-            const roleInp = document.getElementById('prof-author-role') as HTMLInputElement | null;
-            const emailInp = document.getElementById('prof-author-email') as HTMLInputElement | null;
-            const bioInp = document.getElementById('prof-author-bio') as HTMLTextAreaElement | null;
-            const githubInp = document.getElementById('prof-author-github') as HTMLInputElement | null;
-            const twitterInp = document.getElementById('prof-author-twitter') as HTMLInputElement | null;
-            const instagramInp = document.getElementById('prof-author-instagram') as HTMLInputElement | null;
-            const facebookInp = document.getElementById('prof-author-facebook') as HTMLInputElement | null;
-            const linkedinInp = document.getElementById('prof-author-linkedin') as HTMLInputElement | null;
-            const youtubeInp = document.getElementById('prof-author-youtube') as HTMLInputElement | null;
-            if (nameInp && updatedProfile.author !== undefined) nameInp.value = updatedProfile.author;
-            if (handleInp && updatedProfile.handle !== undefined) handleInp.value = updatedProfile.handle;
-            if (roleInp && updatedProfile.role !== undefined) roleInp.value = updatedProfile.role;
-            if (emailInp && updatedProfile.email !== undefined) emailInp.value = updatedProfile.email;
-            if (bioInp && updatedProfile.description !== undefined) bioInp.value = updatedProfile.description;
-            if (githubInp && updatedProfile.githubUrl !== undefined) githubInp.value = updatedProfile.githubUrl;
-            if (twitterInp && updatedProfile.twitterUrl !== undefined) twitterInp.value = updatedProfile.twitterUrl;
-            if (instagramInp && updatedProfile.instagramUrl !== undefined) instagramInp.value = updatedProfile.instagramUrl;
-            if (facebookInp && updatedProfile.facebookUrl !== undefined) facebookInp.value = updatedProfile.facebookUrl;
-            if (linkedinInp && updatedProfile.linkedinUrl !== undefined) linkedinInp.value = updatedProfile.linkedinUrl;
-            if (youtubeInp && updatedProfile.youtubeUrl !== undefined) youtubeInp.value = updatedProfile.youtubeUrl;
-
-            socialPlatforms.forEach((platform) => {
-              const toggle = getSocialToggleInput(platform);
-              const input = document.querySelector(`[data-social-input="${platform}"]`) as HTMLInputElement | null;
-              const socialItem = updatedProfile.home?.social?.[platform];
-              if (socialItem) {
-                if (toggle && socialItem.enabled !== undefined) toggle.checked = Boolean(socialItem.enabled);
-                if (input && socialItem.value !== undefined) input.value = socialItem.value;
-                validateSocialField(platform);
-              }
-            });
-            if (updatedProfile.privacy && typeof updatedProfile.privacy === 'object') {
-              try {
-                localStorage.setItem('pomegranate_privacy', JSON.stringify(updatedProfile.privacy));
-              } catch (_) {}
-              document.querySelectorAll('[data-privacy-key]').forEach((el) => {
-                const key = el.getAttribute('data-privacy-key');
-                const input = el.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
-                if (key && input && updatedProfile.privacy[key] !== undefined) {
-                  input.checked = Boolean(updatedProfile.privacy[key]);
-                }
-              });
-            }
-            baselineSettingsState = JSON.stringify(getSettingsFormState());
-            updateDockDirty();
-          } else {
-            notify(`Save failed: ${data.error || 'Invalid configuration'}`, true);
-          }
-        } catch (err: any) {
-          notify(`JSON parsing error: ${err.message}`, true);
-        }
-      } else if (action === 'save-groq-key') {
-        const groqInp = document.getElementById('byok-groq-key') as HTMLInputElement | null;
-        const key = (groqInp?.value || '').trim();
-        if (key) {
-          localStorage.setItem('pomegranate_groq_api_key', key);
-          localStorage.removeItem('blogly_groq_api_key');
-          notify('Groq API Key safely saved to your browser localStorage! Tier 2 audio conversion is active.');
-        } else {
-          localStorage.removeItem('pomegranate_groq_api_key');
-          localStorage.removeItem('blogly_groq_api_key');
-          notify('Groq API Key cleared from browser localStorage.');
-        }
-      } else if (action === 'toggle-groq-key-visibility') {
-        const groqInp = document.getElementById('byok-groq-key') as HTMLInputElement | null;
-        if (groqInp) {
-          const isPassword = groqInp.type === 'password';
-          groqInp.type = isPassword ? 'text' : 'password';
-          target.textContent = isPassword ? 'Hide' : 'Show';
-        }
-      } else if (action === 'clear-groq-key') {
-        const groqInp = document.getElementById('byok-groq-key') as HTMLInputElement | null;
-        if (groqInp) groqInp.value = '';
-        localStorage.removeItem('pomegranate_groq_api_key');
-        localStorage.removeItem('blogly_groq_api_key');
       } else if (action === 'rerun-wizard') {
         const wizardOverlay = document.getElementById('onboarding-wizard-overlay');
         if (wizardOverlay) {
@@ -4831,25 +4873,6 @@ const deployTargets = siteConfig.deployTargets || {};
         }
       }
     }, { signal: settingsSignal });
-
-    // Load Groq API Key from localStorage (with fallback to legacy blogly_groq_api_key)
-    const groqKeyInput = document.getElementById('byok-groq-key') as HTMLInputElement | null;
-    if (groqKeyInput) {
-      let savedKey = localStorage.getItem('pomegranate_groq_api_key');
-      if (!savedKey) {
-        const legacyKey = localStorage.getItem('blogly_groq_api_key');
-        if (legacyKey) {
-          savedKey = legacyKey;
-          try {
-            localStorage.setItem('pomegranate_groq_api_key', legacyKey);
-            localStorage.removeItem('blogly_groq_api_key');
-          } catch {}
-        }
-      }
-      if (savedKey) {
-        groqKeyInput.value = savedKey;
-      }
-    }
 
     // 6. Device Flow and Deployment Handlers
     let deviceFlowInterval: any = null;
@@ -5233,6 +5256,195 @@ const deployTargets = siteConfig.deployTargets || {};
     const AUTO_POLL_MAX_TICKS = 15;
     let lastAutoDeployCheckAt = 0;
     let deployStatusInFlight = false;
+    let deployStatusQueued = false;
+    let deployStatusQueuedForceRefresh = false;
+    let revertInFlight = false;
+    let restoreInFlight = false;
+    let currentLastUndoneCommit: {
+      sha: string;
+      shortSha: string;
+      message?: string;
+    } | null = null;
+    let currentRevertEligibility: {
+      allowed: boolean;
+      reason: string;
+      headSha?: string;
+      headMessage?: string;
+      isPushed?: boolean;
+    } = {
+      allowed: false,
+      reason: 'Checking if the latest commit can be moved back to unsaved changes...',
+    };
+
+    function sanitizeHttpUrl(raw: unknown): string {
+      if (typeof raw !== 'string' || !raw.trim()) return '';
+      try {
+        const parsed = new URL(raw.trim());
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          return parsed.href;
+        }
+      } catch {}
+      return '';
+    }
+
+    function setRevertButtonsDisabled(disabled: boolean) {
+      const revertBtns = Array.from(
+        document.querySelectorAll('#deploy-revert-btn-tui, #deploy-revert-btn-std')
+      ) as HTMLButtonElement[];
+      revertBtns.forEach((btn) => {
+        btn.disabled = disabled;
+        if (disabled) {
+          btn.setAttribute('aria-disabled', 'true');
+        } else {
+          btn.removeAttribute('aria-disabled');
+        }
+        btn.classList.toggle('opacity-40', disabled);
+        btn.classList.toggle('pointer-events-none', disabled);
+        btn.classList.toggle('cursor-not-allowed', disabled);
+      });
+    }
+
+    function syncRevertUi(
+      elig: {
+        allowed: boolean;
+        reason: string;
+        headSha?: string;
+        headMessage?: string;
+        isPushed?: boolean;
+      },
+      options: { changedFiles?: string[]; changedCount?: number } = {}
+    ) {
+      currentRevertEligibility = elig;
+      const revertReasonEl = document.getElementById('deploy-revert-reason');
+      const noteEl = document.getElementById('deploy-revert-note');
+      const viewChangesBtn = document.getElementById('deploy-revert-view-changes-btn');
+      const revertBtns = Array.from(
+        document.querySelectorAll('#deploy-revert-btn-tui, #deploy-revert-btn-std')
+      ) as HTMLButtonElement[];
+      const changedFiles = Array.isArray(options.changedFiles)
+        ? options.changedFiles.filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
+        : [];
+      const changedCount =
+        typeof options.changedCount === 'number' && options.changedCount > 0
+          ? options.changedCount
+          : changedFiles.length;
+      const reasonText = (() => {
+        const shortSha = elig.headSha ? elig.headSha.slice(0, 7) : '';
+        if (elig.allowed && shortSha) {
+          const subject = elig.headMessage ? ` "${elig.headMessage}"` : '';
+          const scope = elig.isPushed ? 'pushed commit' : 'local commit';
+          return `Moves ${scope} ${shortSha}${subject} back to unsaved changes. Zero data loss — all local edits and untracked files stay untouched.`;
+        }
+        return elig.reason || 'Unavailable.';
+      })();
+
+      if (revertReasonEl) {
+        revertReasonEl.textContent = reasonText;
+      }
+      if (noteEl) {
+        if (elig.allowed && changedCount > 0) {
+          noteEl.textContent = `Your ${changedCount} existing uncommitted ${changedCount === 1 ? 'file' : 'files'} will be preserved as-is.`;
+          noteEl.classList.remove('hidden');
+        } else if (elig.allowed && elig.isPushed) {
+          noteEl.textContent = 'Never force-pushes; GitHub keeps the pushed commit until you reconcile or push again.';
+          noteEl.classList.remove('hidden');
+        } else {
+          noteEl.textContent = '';
+          noteEl.classList.add('hidden');
+        }
+      }
+      if (viewChangesBtn) {
+        viewChangesBtn.classList.toggle('hidden', changedCount === 0);
+      }
+      revertBtns.forEach((btn) => {
+        btn.title = elig.allowed ? '' : reasonText;
+      });
+      setRevertButtonsDisabled(revertInFlight || !elig.allowed);
+    }
+
+    function syncLastUndoneUi(raw: unknown) {
+      const btn = document.getElementById('deploy-revert-restore-btn') as HTMLButtonElement | null;
+      if (
+        raw &&
+        typeof raw === 'object' &&
+        typeof (raw as Record<string, unknown>).sha === 'string' &&
+        typeof (raw as Record<string, unknown>).shortSha === 'string' &&
+        (raw as Record<string, string>).sha.trim().length > 0
+      ) {
+        const rec = raw as { sha: string; shortSha: string; message?: unknown };
+        currentLastUndoneCommit = {
+          sha: rec.sha.trim(),
+          shortSha: rec.shortSha.trim(),
+          message: typeof rec.message === 'string' ? rec.message.trim() : '',
+        };
+        if (btn) {
+          btn.textContent = `Re-apply ${currentLastUndoneCommit.shortSha}`;
+          btn.title = currentLastUndoneCommit.message
+            ? `Restore undone commit ${currentLastUndoneCommit.shortSha}: "${currentLastUndoneCommit.message}" (git reset --soft ORIG_HEAD)`
+            : `Restore undone commit ${currentLastUndoneCommit.shortSha} (git reset --soft ORIG_HEAD)`;
+          btn.disabled = restoreInFlight;
+          btn.classList.remove('hidden');
+        }
+      } else {
+        currentLastUndoneCommit = null;
+        if (btn) {
+          btn.textContent = 'Re-apply undone commit';
+          btn.title = '';
+          btn.disabled = true;
+          btn.classList.add('hidden');
+        }
+      }
+    }
+
+    function syncForkUi(options: { isFork?: boolean; syncForkUrl?: unknown; repoUrl?: unknown } | null) {
+      const syncForkText = document.getElementById('deploy-sync-fork-text');
+      const syncForkLink = document.getElementById('deploy-sync-fork-link') as HTMLAnchorElement | null;
+      if (!syncForkLink) return;
+
+      const safeSyncUrl = sanitizeHttpUrl(options?.syncForkUrl);
+      const safeRepoUrl = sanitizeHttpUrl(options?.repoUrl);
+
+      if (options?.isFork === true && safeSyncUrl) {
+        if (syncForkText) {
+          syncForkText.textContent =
+            'Open your GitHub repository to pull upstream Pomegranate updates into your fork.';
+        }
+        syncForkLink.href = safeSyncUrl;
+        syncForkLink.textContent = 'Sync fork on GitHub ↗';
+        syncForkLink.classList.remove('hidden');
+      } else if (options?.isFork === false && safeRepoUrl) {
+        if (syncForkText) {
+          syncForkText.textContent =
+            'This repository is not a fork of upstream Pomegranate, so no fork sync is needed.';
+        }
+        syncForkLink.href = safeRepoUrl;
+        syncForkLink.textContent = 'Open repository on GitHub ↗';
+        syncForkLink.classList.remove('hidden');
+      } else {
+        if (syncForkText) {
+          syncForkText.textContent = 'Connect a GitHub repository to check fork sync options.';
+        }
+        syncForkLink.href = '#';
+        syncForkLink.classList.add('hidden');
+      }
+    }
+
+    function syncCustomDomainPagesLink(rawUrl: unknown) {
+      const link = document.getElementById('deploy-custom-domain-pages-link') as HTMLAnchorElement | null;
+      const fallback = document.getElementById('deploy-custom-domain-pages-fallback');
+      const safeUrl = sanitizeHttpUrl(rawUrl);
+      if (link && safeUrl) {
+        link.href = safeUrl;
+        link.classList.remove('hidden');
+        fallback?.classList.add('hidden');
+      } else {
+        if (link) {
+          link.href = '#';
+          link.classList.add('hidden');
+        }
+        fallback?.classList.remove('hidden');
+      }
+    }
     let externalPollTimer: ReturnType<typeof setInterval> | null = null;
     let externalPollTicks = 0;
 
@@ -7290,17 +7502,16 @@ const deployTargets = siteConfig.deployTargets || {};
     }
 
     async function checkDeployStatus(options: { forceRefresh?: boolean } = {}) {
-      if (deployStatusInFlight) return;
+      if (deployStatusInFlight) {
+        deployStatusQueued = true;
+        if (options.forceRefresh) deployStatusQueuedForceRefresh = true;
+        return;
+      }
       deployStatusInFlight = true;
       const timelineText = document.getElementById('gh-pages-timeline-text');
       const statusBadge = document.getElementById('gh-pages-status-badge');
       const headerBadge = document.getElementById('github-auth-header-badge');
       const pagesSettingsLink = document.getElementById('deploy-pages-settings-link') as HTMLAnchorElement | null;
-      const syncForkLink = document.getElementById('deploy-sync-fork-link') as HTMLAnchorElement | null;
-      const revertReasonEl = document.getElementById('deploy-revert-reason');
-      const revertBtns = Array.from(
-        document.querySelectorAll('#deploy-revert-btn-tui, #deploy-revert-btn-std')
-      ) as HTMLButtonElement[];
 
       try {
         const endpoint = options.forceRefresh ? '/api/deploy-status?refresh=true' : '/api/deploy-status';
@@ -7308,6 +7519,13 @@ const deployTargets = siteConfig.deployTargets || {};
         const data = await res.json();
         if (!res.ok || !data.success) {
           if (timelineText) timelineText.textContent = 'Status unavailable right now.';
+          syncRevertUi({
+            allowed: false,
+            reason: 'Could not verify commit status right now. Refresh to try again.',
+          });
+          syncLastUndoneUi(null);
+          syncForkUi(null);
+          syncCustomDomainPagesLink('');
           return;
         }
 
@@ -7382,14 +7600,17 @@ const deployTargets = siteConfig.deployTargets || {};
           workflowLinkEl.classList.remove('hidden');
         }
         currentPagesSettingsUrl = data.pagesSettingsUrl || '';
-        if (pagesSettingsLink && data.pagesSettingsUrl) {
-          pagesSettingsLink.href = data.pagesSettingsUrl;
+        const safePagesSettingsUrl = sanitizeHttpUrl(data.pagesSettingsUrl);
+        if (pagesSettingsLink && safePagesSettingsUrl) {
+          pagesSettingsLink.href = safePagesSettingsUrl;
           pagesSettingsLink.classList.remove('hidden');
         }
-        if (syncForkLink && data.syncForkUrl) {
-          syncForkLink.href = data.syncForkUrl;
-          syncForkLink.classList.remove('hidden');
-        }
+        syncCustomDomainPagesLink(safePagesSettingsUrl);
+        syncForkUi({
+          isFork: data.isFork,
+          syncForkUrl: data.syncForkUrl,
+          repoUrl: data.repoUrl,
+        });
 
         if (headerBadge && data.isCodespaces) {
           headerBadge.replaceChildren();
@@ -7432,14 +7653,20 @@ const deployTargets = siteConfig.deployTargets || {};
 
         // Undo last push eligibility
         const elig = data.revertEligibility || { allowed: false, reason: 'Unavailable.' };
-        if (revertReasonEl) {
-          revertReasonEl.textContent = elig.reason;
-        }
-        revertBtns.forEach((btn) => {
-          btn.disabled = !elig.allowed;
-          btn.classList.toggle('opacity-40', !elig.allowed);
-          btn.classList.toggle('pointer-events-none', !elig.allowed);
-        });
+        syncRevertUi(
+          {
+            allowed: Boolean(elig.allowed),
+            reason: typeof elig.reason === 'string' && elig.reason ? elig.reason : 'Unavailable.',
+            headSha: typeof elig.headSha === 'string' ? elig.headSha : undefined,
+            headMessage: typeof elig.headMessage === 'string' ? elig.headMessage : undefined,
+            isPushed: typeof elig.isPushed === 'boolean' ? elig.isPushed : undefined,
+          },
+          {
+            changedFiles: Array.isArray(data.changedFiles) ? data.changedFiles : [],
+            changedCount: typeof data.changedCount === 'number' ? data.changedCount : 0,
+          }
+        );
+        syncLastUndoneUi(data.lastUndoneCommit || null);
 
         if (data.deployTargets) {
           let baseTargets: Record<string, string> = {};
@@ -7472,8 +7699,21 @@ const deployTargets = siteConfig.deployTargets || {};
         }
       } catch {
         if (timelineText) timelineText.textContent = 'Status unavailable right now.';
+        syncRevertUi({
+          allowed: false,
+          reason: 'Could not verify commit status right now. Refresh to try again.',
+        });
+        syncLastUndoneUi(null);
+        syncForkUi(null);
+        syncCustomDomainPagesLink('');
       } finally {
         deployStatusInFlight = false;
+        if (deployStatusQueued) {
+          const nextForce = deployStatusQueuedForceRefresh;
+          deployStatusQueued = false;
+          deployStatusQueuedForceRefresh = false;
+          void checkDeployStatus({ forceRefresh: nextForce });
+        }
       }
     }
 
@@ -7832,10 +8072,20 @@ const deployTargets = siteConfig.deployTargets || {};
       });
 
       settingSections.forEach((sec) => sec.classList.remove('hidden'));
-      settingPanels.forEach((pnl) => pnl.classList.remove('hidden'));
+      settingPanels.forEach((pnl) => {
+        if (pnl.getAttribute('data-env-hidden') === 'true') {
+          pnl.classList.add('hidden');
+          return;
+        }
+        pnl.classList.remove('hidden');
+      });
       settingItemEls.forEach((item) => {
-        item.classList.remove('hidden');
         item.removeAttribute('data-search-matched');
+        if (item.closest('[data-env-hidden="true"]')) {
+          item.classList.add('hidden');
+          return;
+        }
+        item.classList.remove('hidden');
       });
       categoryBreadcrumbLabels.forEach((lbl) => lbl.classList.add('hidden'));
 
@@ -7860,6 +8110,8 @@ const deployTargets = siteConfig.deployTargets || {};
 
       const matchedIds = new Set<string>();
       for (const entry of searchEntries) {
+        const entryEl = searchEntryMap.get(entry.id);
+        if (entryEl?.closest('[data-env-hidden="true"]')) continue;
         const result = matchSettingEntry(entry, terms);
         if (result.matched) {
           matchedIds.add(entry.id);
@@ -7934,6 +8186,10 @@ const deployTargets = siteConfig.deployTargets || {};
 
       // Collapse empty panels, sections, and category tab panels
       settingPanels.forEach((pnl) => {
+        if (pnl.getAttribute('data-env-hidden') === 'true') {
+          pnl.classList.add('hidden');
+          return;
+        }
         const hasVisible = Array.from(pnl.querySelectorAll('[data-setting-item]')).some(
           (item) => visibleItems.has(item as HTMLElement)
         );

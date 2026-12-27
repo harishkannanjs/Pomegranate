@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-describe('Legacy Browser Settings & Groq API Key Migration', () => {
+describe('Legacy Browser Settings Migration', () => {
   let mockStorage: Record<string, string> = {};
 
   beforeEach(() => {
@@ -24,40 +24,6 @@ describe('Legacy Browser Settings & Groq API Key Migration', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-  });
-
-  describe('Groq API Key Security & Migration', () => {
-    it('seamlessly loads and auto-migrates legacy Groq API key', () => {
-      mockStorage['blogly_groq_api_key'] = 'gsk_mock_secret_key_12345';
-      expect(mockStorage['pomegranate_groq_api_key']).toBeUndefined();
-
-      // Simulate loading Groq key (FileUploadTab & SettingsTab logic)
-      let groqApiKey = localStorage.getItem('pomegranate_groq_api_key') || '';
-      if (!groqApiKey.trim()) {
-        const legacyKey = localStorage.getItem('blogly_groq_api_key') || '';
-        if (legacyKey.trim()) {
-          groqApiKey = legacyKey;
-          localStorage.setItem('pomegranate_groq_api_key', legacyKey);
-          localStorage.removeItem('blogly_groq_api_key');
-        }
-      }
-
-      expect(groqApiKey).toBe('gsk_mock_secret_key_12345');
-      expect(mockStorage['pomegranate_groq_api_key']).toBe('gsk_mock_secret_key_12345');
-      expect(mockStorage['blogly_groq_api_key']).toBeUndefined();
-    });
-
-    it('clear action strictly purges BOTH current and legacy Groq API keys', () => {
-      mockStorage['pomegranate_groq_api_key'] = 'gsk_new_key';
-      mockStorage['blogly_groq_api_key'] = 'gsk_old_key';
-
-      // Simulate clear Groq key action
-      localStorage.removeItem('pomegranate_groq_api_key');
-      localStorage.removeItem('blogly_groq_api_key');
-
-      expect(mockStorage['pomegranate_groq_api_key']).toBeUndefined();
-      expect(mockStorage['blogly_groq_api_key']).toBeUndefined();
-    });
   });
 
   describe('Feature Toggles Migration', () => {

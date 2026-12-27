@@ -3,7 +3,7 @@ import Button from '@/components/chrome/Button.astro';
 ---
 
 <!-- Unified Save & Push card, Pre-Push Safety Check, Latest Changes & History,
-     and Codespaces-only Fork/Checklist/Resume controls.
+     and Codespaces-only Fork/Resume controls.
      Always visible on both localhost and GitHub Codespaces. -->
 <div id="cs-publish-root" class="space-y-6 font-mono text-xs">
   <!-- Codespaces-only connect-first notice -->
@@ -128,6 +128,9 @@ import Button from '@/components/chrome/Button.astro';
             placeholder="Describe what you changed (required on localhost)"
             class="w-full bg-read-bg-base border border-read-border focus:border-read-accent text-read-text-primary px-3 py-2 text-[11px] rounded-[2px] outline-none transition-colors"
           />
+          <p class="text-[10px] text-read-text-tertiary leading-relaxed">
+            Files pushed to a public GitHub repository — including drafts — are publicly visible.
+          </p>
         </div>
 
         <!-- Pre-push public exposure & safety warnings -->
@@ -323,126 +326,6 @@ import Button from '@/components/chrome/Button.astro';
       </div>
     </details>
   </div>
-
-  <!-- First-Run Checklist Panel (Codespaces-only, collapsed by default) -->
-  <div id="cs-checklist-wrap" class="hidden" data-setting-panel="codespaces-checklist">
-    <details id="deploy-sec-checklist" class="deploy-section-details font-mono text-xs">
-      <summary class="deploy-section-summary">
-        <span class="flex items-center gap-2 min-w-0">
-          <svg
-            class="deploy-sec-chevron w-3.5 h-3.5 text-read-accent shrink-0"
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m9 18 6-6-6-6"></path>
-          </svg>
-          <span class="deploy-section-title truncate">First-Run Publishing Checklist</span>
-        </span>
-        <span class="text-[10px] font-normal normal-case tracking-normal text-read-text-tertiary shrink-0">
-          codespaces setup
-        </span>
-      </summary>
-      <div class="deploy-section-body">
-      <ol class="space-y-3 text-[11px]">
-        <li class="flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
-          <span id="cs-chk-public-icon" class="font-bold text-read-text-tertiary w-4 text-center mt-0.5">1</span>
-          <div class="flex-1 space-y-1.5">
-            <div class="font-bold text-read-text-primary">Your blog will be PUBLIC on GitHub</div>
-            <p class="text-read-text-secondary leading-relaxed">
-              Everything pushed to your GitHub copy — including drafts — is publicly visible.
-            </p>
-            <button
-              type="button"
-              id="cs-ack-public-btn"
-              class="text-[10px] px-2.5 py-1 border border-read-accent text-read-accent rounded-[2px] hover:bg-read-accent/10 cursor-pointer transition-colors"
-            >
-              I understand, continue
-            </button>
-          </div>
-        </li>
-
-        <li class="flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
-          <span id="cs-chk-push-icon" class="font-bold text-read-text-tertiary w-4 text-center mt-0.5">2</span>
-          <div class="flex-1 space-y-1">
-            <div class="font-bold text-read-text-primary">Save to GitHub</div>
-            <p id="cs-chk-push-desc" class="text-read-text-secondary">
-              Use the <strong>Push to GitHub</strong> button above to create your copy and save your files.
-            </p>
-            <a
-              id="cs-chk-fork-link"
-              href="#"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="hidden text-read-accent hover:underline font-bold"
-            ></a>
-          </div>
-        </li>
-
-        <li class="flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
-          <span id="cs-chk-actions-icon" class="font-bold text-read-text-tertiary w-4 text-center mt-0.5">3</span>
-          <div class="flex-1 space-y-1">
-            <div class="font-bold text-read-text-primary">Turn on workflows</div>
-            <p class="text-read-text-secondary">
-              Forks have Actions disabled by default. Open the Actions tab and click
-              <strong>&ldquo;I understand my workflows, enable them&rdquo;</strong>.
-            </p>
-            <a
-              id="cs-chk-actions-link"
-              href="#"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="hidden text-read-accent hover:underline font-bold"
-            >
-              Open Actions tab ↗
-            </a>
-          </div>
-        </li>
-
-        <li class="flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-border rounded-[2px]">
-          <span id="cs-chk-pages-icon" class="font-bold text-read-text-tertiary w-4 text-center mt-0.5">4</span>
-          <div class="flex-1 space-y-1">
-            <div class="font-bold text-read-text-primary">Turn on publishing</div>
-            <p class="text-read-text-secondary">
-              Open Settings → Pages and set <strong>Source</strong> to <strong>GitHub Actions</strong>.
-            </p>
-            <a
-              id="cs-chk-pages-link"
-              href="#"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="hidden text-read-accent hover:underline font-bold"
-            >
-              Open Pages settings ↗
-            </a>
-          </div>
-        </li>
-
-        <li
-          id="cs-chk-site-item"
-          class="hidden flex items-start gap-3 p-2.5 bg-read-bg-base border border-read-accent rounded-[2px]"
-        >
-          <span class="font-bold text-read-accent w-4 text-center mt-0.5">5</span>
-          <div class="flex-1 space-y-1">
-            <div class="font-bold text-read-text-primary">Your site address</div>
-            <a
-              id="cs-chk-site-link"
-              href="#"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-read-accent hover:underline font-bold break-all"
-            ></a>
-          </div>
-        </li>
-      </ol>
-      </div>
-    </details>
-  </div>
 </div>
 
 <!-- Read-only Diff Modal -->
@@ -635,7 +518,6 @@ import Button from '@/components/chrome/Button.astro';
     const pushBtns = Array.from(
       document.querySelectorAll('#cs-push-btn-tui, #cs-push-btn-std')
     ) as HTMLButtonElement[];
-    const ackBtn = document.getElementById('cs-ack-public-btn') as HTMLButtonElement | null;
     const statusLine = document.getElementById('cs-status-line');
     const repoLink = document.getElementById('deploy-remote-repo') as HTMLAnchorElement | null;
     const branchSelect = document.getElementById('cs-branch-select') as HTMLSelectElement | null;
@@ -659,7 +541,6 @@ import Button from '@/components/chrome/Button.astro';
     const connectBannerBody = document.getElementById('cs-connect-banner-body');
     const resumeBox = document.getElementById('cs-resume-box');
     const resumeUrlText = document.getElementById('cs-resume-url-text');
-    const checklistWrap = document.getElementById('cs-checklist-wrap');
 
     const changesCounts = document.getElementById('deploy-changes-counts');
     const changesEmpty = document.getElementById('deploy-changes-empty');
@@ -949,57 +830,6 @@ import Button from '@/components/chrome/Button.astro';
       }
     }
 
-    function renderChecklist(st: UnifiedStatus) {
-      const publicIcon = document.getElementById('cs-chk-public-icon');
-      const pushIcon = document.getElementById('cs-chk-push-icon');
-      const forkLink = document.getElementById('cs-chk-fork-link') as HTMLAnchorElement | null;
-      const actionsLink = document.getElementById('cs-chk-actions-link') as HTMLAnchorElement | null;
-      const pagesLink = document.getElementById('cs-chk-pages-link') as HTMLAnchorElement | null;
-      const siteItem = document.getElementById('cs-chk-site-item');
-      const siteLink = document.getElementById('cs-chk-site-link') as HTMLAnchorElement | null;
-
-      if (publicIcon) {
-        publicIcon.textContent = st.publicAcked ? '✓' : '1';
-        publicIcon.className = st.publicAcked
-          ? 'font-bold text-read-accent w-4 text-center mt-0.5'
-          : 'font-bold text-read-text-tertiary w-4 text-center mt-0.5';
-      }
-      if (ackBtn) {
-        ackBtn.classList.toggle('hidden', Boolean(st.publicAcked));
-      }
-      if (pushIcon) {
-        pushIcon.textContent = st.isFork ? '✓' : '2';
-        pushIcon.className = st.isFork
-          ? 'font-bold text-read-accent w-4 text-center mt-0.5'
-          : 'font-bold text-read-text-tertiary w-4 text-center mt-0.5';
-      }
-      if (st.isFork && st.repoUrl) {
-        if (forkLink) {
-          forkLink.href = st.repoUrl;
-          forkLink.textContent = `${st.owner}/${st.repo} ↗`;
-          forkLink.classList.remove('hidden');
-        }
-        if (actionsLink && st.actionsUrl) {
-          actionsLink.href = st.actionsUrl;
-          actionsLink.classList.remove('hidden');
-        }
-        if (pagesLink && st.pagesSettingsUrl) {
-          pagesLink.href = st.pagesSettingsUrl;
-          pagesLink.classList.remove('hidden');
-        }
-        if (siteItem && siteLink && st.pagesUrl && st.publicAcked) {
-          siteLink.href = st.pagesUrl;
-          siteLink.textContent = st.pagesUrl;
-          siteItem.classList.remove('hidden');
-        }
-      } else {
-        forkLink?.classList.add('hidden');
-        actionsLink?.classList.add('hidden');
-        pagesLink?.classList.add('hidden');
-        siteItem?.classList.add('hidden');
-      }
-    }
-
     function renderStatus(st: UnifiedStatus) {
       csState = st;
 
@@ -1094,10 +924,12 @@ import Button from '@/components/chrome/Button.astro';
       renderChangesAndHistory(st);
 
       // Codespaces-only chrome
+      const deviceFlowPanel = document.querySelector('[data-setting-panel="github-auth"]');
       if (st.isCodespaces) {
-        checklistWrap?.classList.remove('hidden');
-        const deviceFlowPanel = document.querySelector('[data-setting-panel="github-auth"]');
-        deviceFlowPanel?.classList.add('hidden');
+        if (deviceFlowPanel) {
+          deviceFlowPanel.classList.add('hidden');
+          deviceFlowPanel.setAttribute('data-env-hidden', 'true');
+        }
 
         if (!st.isFork) {
           connectBanner?.classList.remove('hidden');
@@ -1109,9 +941,8 @@ import Button from '@/components/chrome/Button.astro';
             resumeBox.classList.remove('hidden');
           }
         }
-        renderChecklist(st);
       } else {
-        checklistWrap?.classList.add('hidden');
+        deviceFlowPanel?.removeAttribute('data-env-hidden');
         connectBanner?.classList.add('hidden');
         resumeBox?.classList.add('hidden');
       }
@@ -1382,13 +1213,6 @@ import Button from '@/components/chrome/Button.astro';
       if (e.key === 'Escape' && diffModal && !diffModal.classList.contains('hidden')) {
         diffModal.classList.add('hidden');
       }
-    });
-
-    ackBtn?.addEventListener('click', async () => {
-      try {
-        await fetch('/api/acknowledge-public', { method: 'POST' });
-        window.dispatchEvent(new CustomEvent('pomegranate:git-status-changed'));
-      } catch {}
     });
 
     const copyRenameBtn = document.getElementById('deploy-copy-rename-cmd-btn');

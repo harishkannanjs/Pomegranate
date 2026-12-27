@@ -6,9 +6,7 @@ import {
   docxToMarkdown,
   pdfToMarkdown,
   imageToMarkdown,
-  audioToMarkdown,
   convertFileToMarkdown,
-  MissingGroqApiKeyError,
 } from '../src/lib/conversion/converter';
 import {
   parseTsvLayout,
@@ -342,20 +340,8 @@ All state machines must adhere to linearizable consensus.
     });
   });
 
-  describe('Tier 2: Audio Transcription via Groq Whisper (BYOK)', () => {
-    it('throws MissingGroqApiKeyError with plain-language guidance when no Groq key is provided', async () => {
-      const buffer = Buffer.from('mock-audio-data');
-
-      await expect(audioToMarkdown(buffer, 'podcast-interview.mp3')).rejects.toThrow(
-        MissingGroqApiKeyError
-      );
-
-      await expect(audioToMarkdown(buffer, 'podcast-interview.mp3')).rejects.toThrow(
-        'Add a Groq API key in Settings to convert audio files'
-      );
-    });
-
-    it('fails clearly in convertFileToMarkdown dispatcher when audio file is uploaded without key', async () => {
+  describe('Unsupported Audio Formats', () => {
+    it('rejects audio files cleanly with an explicit unsupported message', async () => {
       const buffer = Buffer.from('mock-audio-data');
 
       await expect(
@@ -363,73 +349,20 @@ All state machines must adhere to linearizable consensus.
           buffer,
           filename: 'tech-talk.wav',
         })
-      ).rejects.toThrow('Add a Groq API key in Settings to convert audio files');
-    });
-
-    it('transcribes audio via Groq Whisper Large V3 when valid BYOK key is supplied', async () => {
-      const mockFetch = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          text: 'Welcome to the tech podcast. Today we talk about distributed state machines.',
-        }),
-      });
-      global.fetch = mockFetch;
-
-      const buffer = Buffer.from('mock-audio-bytes');
-      const apiKey = 'gsk_test_mock_groq_api_key_12345';
-
-      const res = await convertFileToMarkdown({
-        buffer,
-        filename: 'episode-42.mp3',
-        groqApiKey: apiKey,
-      });
-
-      expect(res.tier).toBe(2);
-      expect(res.format).toBe('audio-whisper');
-      expect(res.filename).toBe('episode-42.md');
-      expect(res.markdown).toContain('Welcome to the tech podcast');
-
-      // Verify Groq Whisper API endpoint and auth header
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.groq.com/openai/v1/audio/transcriptions',
-        expect.objectContaining({
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-          },
-        })
-      );
-    });
-
-    it('handles Groq API HTTP failure with clear error explanation', async () => {
-      const mockFetch = vi.fn().mockResolvedValue({
-        ok: false,
-        status: 401,
-        text: async () => JSON.stringify({ error: { message: 'Invalid API Key provided' } }),
-      });
-      global.fetch = mockFetch;
-
-      const buffer = Buffer.from('mock-audio-bytes');
-      await expect(
-        convertFileToMarkdown({
-          buffer,
-          filename: 'meeting.m4a',
-          groqApiKey: 'gsk_invalid_key',
-        })
-      ).rejects.toThrow('Groq API Error: Invalid API Key provided');
+      ).rejects.toThrow('Audio transcription (.wav) is not currently supported.');
     });
   });
 
   describe('UI Component Integration', () => {
-    it('renders SettingsTab with BYOK Groq API Key management and Tier 2 badge', async () => {
+    it('renders SettingsTab without removed BYOK Groq API Key controls', async () => {
       const container = await AstroContainer.create();
       const result = await container.renderToString(SettingsTab);
 
-      expect(result).toContain('BYOK API Integrations (Groq Whisper)');
-      expect(result).toContain('Tier 2 Audio');
-      expect(result).toContain('id="byok-groq-key"');
-      expect(result).toContain('data-action="save-groq-key"');
-      expect(result).toContain('Zero-Knowledge BYOK Guarantee');
+      expect(result).not.toContain('BYOK API Integrations (Groq Whisper)');
+      expect(result).not.toContain('Tier 2 Audio');
+      expect(result).not.toContain('id="byok-groq-key"');
+      expect(result).not.toContain('data-action="save-groq-key"');
+      expect(result).not.toContain('Zero-Knowledge BYOK Guarantee');
     });
 
     it('renders FileUploadTab with full format support and Phase 5 conversion seam', async () => {
@@ -437,7 +370,7 @@ All state machines must adhere to linearizable consensus.
       const result = await container.renderToString(FileUploadTab);
 
       expect(result).toContain(
-        'Supports DOCX, PDF, HTML, CSV, JSON, OCR, and Audio via the Phase 5 conversion seam'
+        'Supports DOCX, PDF, HTML, CSV, JSON, and OCR via the Phase 5 conversion seam'
       );
       expect(result).toContain('id="file-dropzone"');
       expect(result).toContain('id="raw-markdown-input"');

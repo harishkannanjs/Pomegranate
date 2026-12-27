@@ -24,11 +24,11 @@ describe('Settings Search Utility (src/lib/settings-search.ts)', () => {
       keywords: ['listen', 'audio', 'reader', 'tts', 'speech', 'voice'],
     },
     {
-      id: 'advanced-groq-key',
+      id: 'advanced-export-zip',
       category: 'system',
-      title: 'BYOK API Integrations (Groq Whisper)',
-      description: 'Provide your own Groq API key to transcribe speech from audio files.',
-      keywords: ['byok', 'api', 'groq', 'whisper', 'gsk', 'transcribe', 'mp3'],
+      title: 'Export Site Archive',
+      description: 'Download a compressed ZIP containing your entire up-to-date codebase.',
+      keywords: ['export', 'site', 'archive', 'zip', 'backup', 'download'],
     },
     {
       id: 'appearance-color-mode',
@@ -49,7 +49,7 @@ describe('Settings Search Utility (src/lib/settings-search.ts)', () => {
   it('tokenizes queries by trimming, lowercasing, splitting, and deduplicating', () => {
     expect(tokenizeQuery('')).toEqual([]);
     expect(tokenizeQuery('   ')).toEqual([]);
-    expect(tokenizeQuery('Groq   API  groq')).toEqual(['groq', 'api']);
+    expect(tokenizeQuery('Export   ZIP  export')).toEqual(['export', 'zip']);
   });
 
   it('validates known category IDs strictly', () => {
@@ -64,12 +64,12 @@ describe('Settings Search Utility (src/lib/settings-search.ts)', () => {
   it('supports single-word, synonym, and multi-term AND matching with relevance scoring', () => {
     // Synonym match via keywords
     expect(matchSettingEntry(sampleEntries[0], tokenizeQuery('tts')).matched).toBe(true);
-    expect(matchSettingEntry(sampleEntries[1], tokenizeQuery('gsk')).matched).toBe(true);
+    expect(matchSettingEntry(sampleEntries[1], tokenizeQuery('backup')).matched).toBe(true);
     expect(matchSettingEntry(sampleEntries[2], tokenizeQuery('night')).matched).toBe(true);
 
     // Multi-term AND match
-    expect(matchSettingEntry(sampleEntries[1], tokenizeQuery('groq audio')).matched).toBe(true);
-    expect(matchSettingEntry(sampleEntries[0], tokenizeQuery('groq audio')).matched).toBe(false);
+    expect(matchSettingEntry(sampleEntries[1], tokenizeQuery('export zip')).matched).toBe(true);
+    expect(matchSettingEntry(sampleEntries[0], tokenizeQuery('export zip')).matched).toBe(false);
 
     // Special characters match literally without regex errors
     expect(matchSettingEntry(sampleEntries[0], tokenizeQuery('a[b]')).matched).toBe(false);
@@ -85,7 +85,7 @@ describe('Settings Search Utility (src/lib/settings-search.ts)', () => {
   });
 
   it('computes accurate per-category match counts', () => {
-    const matched = new Set(['feature-audioReader', 'advanced-groq-key']);
+    const matched = new Set(['feature-audioReader', 'advanced-export-zip']);
     const counts = computeCategoryCounts(sampleEntries, matched);
     expect(counts).toEqual({
       profile: 0,
@@ -188,7 +188,7 @@ describe('Settings Browser-Tab Categories & Dedicated Search UI', () => {
     expect(html).toContain('id="settings-search-close"');
     expect(html).toContain('id="settings-search-status"');
     expect(html).toContain('id="settings-search-empty"');
-    expect(html).toContain('data-search-suggestion="groq"');
+    expect(html).toContain('data-search-suggestion="export"');
   });
 
   it('places Home Page & Visibility Controls inside the Content tab panel', async () => {

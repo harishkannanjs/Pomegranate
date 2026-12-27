@@ -15,6 +15,7 @@ import yaml from 'js-yaml';
 import { moveToTrash, purgeExpiredTrash, listTrash, deletePermanently, emptyAllTrash, readTrashContent } from './src/lib/trash.ts';
 import { applyTagsToMarkdown } from './src/lib/batch.ts';
 import { checkDevApiRequest, getCodespacesAllowedHost } from './src/lib/dev-host-guard.ts';
+import { streamSiteExportZip } from './src/lib/export-zip.ts';
 import {
   UPSTREAM_REPO,
   FALLBACK_RESUME_URL,
@@ -44,6 +45,8 @@ import {
   discardUncommittedFile,
   discoverExternalDeploymentUrls,
   getGitDiffForFile,
+  getLastUndoneCommit,
+  getLastUndoneCommitPath,
   getRevertEligibility,
   getUnifiedDeployStatus,
   resolveCanonicalGitHubRepo,
@@ -1260,7 +1263,7 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
           });
           req.on('end', async () => {
             try {
-              const { filename, fileBase64, mimeType, groqApiKey } = JSON.parse(body);
+              const { filename, fileBase64, mimeType } = JSON.parse(body);
               if (!filename || typeof filename !== 'string') {
                 res.writeHead(400, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ error: 'Missing or invalid filename' }));
@@ -1288,7 +1291,6 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
                 buffer,
                 filename,
                 mimeType,
-                groqApiKey,
               });
 
               res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1303,15 +1305,6 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
                 warning: result.warning,
               }));
             } catch (err) {
-              if (err.name === 'MissingGroqApiKeyError' || err.message?.includes('Add a Groq API key in Settings')) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({
-                  success: false,
-                  error: 'NO_GROQ_KEY',
-                  message: err.message || 'Add a Groq API key in Settings to convert audio files',
-                }));
-                return;
-              }
               res.writeHead(500, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({
                 success: false,
@@ -1811,14 +1804,21 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
           let body = '';
           req.on('data', (c) => { body += c; });
           req.on('end', async () => {
+            let payload;
             try {
-              const payload = JSON.parse(body || '{}');
-              if (!payload.confirm) {
-                res.writeHead(400, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ success: false, error: 'Confirmation required: body must include { confirm: true }' }));
-                return;
-              }
-              const cwd = process.cwd();
+              payload = JSON.parse(body || '{}');
+            } catch {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Invalid JSON request body.' }));
+              return;
+            }
+            if (!payload || payload.confirm !== true) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Confirmation required: body must include { confirm: true }' }));
+              return;
+            }
+            const cwd = process.cwd();
+            try {
               await sharedGitMutex(async () => {
                 const { stdout: statusOut } = await exec('git status --porcelain', { cwd });
                 const changedCount = statusOut.trim() ? statusOut.trim().split(/\r?\n/).filter(Boolean).length : 0;
@@ -1829,11 +1829,130 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
                   res.end(JSON.stringify({ success: false, code: 'REVERT_NOT_ALLOWED', error: eligibility.reason }));
                   return;
                 }
-                const { stdout, stderr } = await exec('git revert HEAD --no-edit', { cwd });
+                const undoneSha = eligibility.headSha || '';
+                const undoneShortSha = undoneSha ? undoneSha.slice(0, 7) : '';
+                const undoneMessage = eligibility.headMessage || '';
+                const wasPushed = Boolean(eligibility.isPushed);
+
+                // Lossless undo: moves HEAD back 1 commit while leaving 100% of
+                // the index, working tree, local edits, and untracked files intact.
+                // Never force-pushes and never deletes data.
+                const { stdout, stderr } = await exec('git reset --soft HEAD~1', { cwd });
+                let newHeadSha = '';
+                try {
+                  const { stdout: shaOut } = await exec('git rev-parse --short HEAD', { cwd });
+                  newHeadSha = shaOut.trim();
+                } catch {}
+
+                // Save a local gitignored recovery record (commit also stays in ORIG_HEAD / reflog).
+                try {
+                  const metaDir = path.resolve(cwd, '.pomegranate');
+                  fs.mkdirSync(metaDir, { recursive: true });
+                  fs.writeFileSync(
+                    path.join(metaDir, 'last-undone-commit.json'),
+                    JSON.stringify(
+                      {
+                        sha: undoneSha,
+                        shortSha: undoneShortSha,
+                        message: undoneMessage,
+                        branch,
+                        wasPushed,
+                        newHeadSha,
+                        restoreCommand: 'git reset --soft ORIG_HEAD',
+                        undoneAt: new Date().toISOString(),
+                      },
+                      null,
+                      2
+                    ),
+                    'utf-8'
+                  );
+                } catch {}
+
+                const summaryLabel = undoneShortSha ? `commit ${undoneShortSha}` : 'your last commit';
+                const remoteNote = wasPushed
+                  ? ` GitHub still has ${undoneShortSha || 'that commit'} (no force-push was run).`
+                  : '';
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({
                   success: true,
-                  message: 'Created a revert commit for your last pushed change (push it when ready).',
+                  mode: 'soft-reset',
+                  revertedSha: undoneSha || null,
+                  undoneSha: undoneSha || null,
+                  undoneShortSha: undoneShortSha || null,
+                  undoneMessage: undoneMessage || null,
+                  newHeadSha: newHeadSha || null,
+                  wasPushed,
+                  restoreRef: 'ORIG_HEAD',
+                  message: `Moved ${summaryLabel} back to unsaved changes (no files or edits were lost).${remoteNote}`,
+                  output: sanitizeGitOutput((stdout || stderr || '').toString().trim()),
+                }));
+              });
+            } catch (err) {
+              res.writeHead(500, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: sanitizeGitOutput((err.stderr || err.message || '').toString().trim()) }));
+            }
+          });
+        } else {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+        }
+      });
+
+      registerApi('/api/git-restore-undone', async (req, res) => {
+        if (req.method === 'POST') {
+          let body = '';
+          req.on('data', (c) => { body += c; });
+          req.on('end', async () => {
+            let payload;
+            try {
+              payload = JSON.parse(body || '{}');
+            } catch {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Invalid JSON request body.' }));
+              return;
+            }
+            if (!payload || payload.confirm !== true) {
+              res.writeHead(400, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, error: 'Confirmation required: body must include { confirm: true }' }));
+              return;
+            }
+            const cwd = process.cwd();
+            try {
+              await sharedGitMutex(async () => {
+                const branch = await getCurrentBranch(cwd);
+                const lastUndone = await getLastUndoneCommit(cwd, branch);
+                if (!lastUndone) {
+                  res.writeHead(400, { 'Content-Type': 'application/json' });
+                  res.end(JSON.stringify({
+                    success: false,
+                    code: 'RESTORE_NOT_AVAILABLE',
+                    error: 'The previously undone commit can no longer be auto-restored because ORIG_HEAD or the current branch moved.',
+                  }));
+                  return;
+                }
+
+                // Lossless restore: moves HEAD back to ORIG_HEAD while keeping
+                // 100% of working tree files, edits, and untracked files intact.
+                const { stdout, stderr } = await exec('git reset --soft ORIG_HEAD', { cwd });
+
+                // Mark record restored (no file deletion) so the button hides cleanly.
+                try {
+                  const metaPath = getLastUndoneCommitPath(cwd);
+                  const existing = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+                  fs.writeFileSync(
+                    metaPath,
+                    JSON.stringify({ ...existing, restoredAt: new Date().toISOString() }, null, 2),
+                    'utf-8'
+                  );
+                } catch {}
+
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({
+                  success: true,
+                  restoredSha: lastUndone.sha,
+                  restoredShortSha: lastUndone.shortSha,
+                  restoredMessage: lastUndone.message || null,
+                  message: `Re-applied commit ${lastUndone.shortSha} (all local edits and untracked files stayed untouched).`,
                   output: sanitizeGitOutput((stdout || stderr || '').toString().trim()),
                 }));
               });
@@ -1923,56 +2042,22 @@ Welcome to your first writeup in **Pomegranate** â€” an authentic terminal-
 
       registerApi('/api/export-zip', async (req, res) => {
         if (req.method === 'GET') {
-          const cwd = process.cwd();
-          const uniqueName = `pomegranate-export-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.zip`;
-          const tmpZip = path.resolve(os.tmpdir(), uniqueName);
           try {
-            const itemsToZip = ['Blogs', 'public', 'profile.json', 'src', 'package.json', 'README.md'].filter((item) =>
-              fs.existsSync(path.resolve(cwd, item))
-            );
-            let zipped = false;
-
-            // 1. Try standard zip command (macOS, Linux)
-            try {
-              await exec(`zip -r "${tmpZip}" ${itemsToZip.join(' ')}`, { cwd });
-              if (fs.existsSync(tmpZip)) zipped = true;
-            } catch {}
-
-            // 2. Try tar command (cross-platform, built into Windows & Unix)
-            if (!zipped) {
-              try {
-                const tarCmd = process.platform === 'win32' ? 'tar.exe' : 'tar';
-                await exec(`${tarCmd} -a -c -f "${tmpZip}" ${itemsToZip.join(' ')}`, { cwd });
-                if (fs.existsSync(tmpZip)) zipped = true;
-              } catch {}
-            }
-
-            // 3. Fallback to PowerShell Compress-Archive on Windows
-            if (!zipped && process.platform === 'win32') {
-              try {
-                const psItems = itemsToZip.join(', ');
-                await exec(`powershell -NoProfile -Command "Compress-Archive -Path ${psItems} -DestinationPath '${tmpZip}' -Force"`, { cwd });
-                if (fs.existsSync(tmpZip)) zipped = true;
-              } catch {}
-            }
-
-            if (!zipped || !fs.existsSync(tmpZip)) {
-              throw new Error('Failed to generate archive: No compatible zip/tar archiver available');
-            }
-
-            const zipBuffer = fs.readFileSync(tmpZip);
-            res.writeHead(200, {
-              'Content-Type': 'application/zip',
-              'Content-Disposition': 'attachment; filename="pomegranate-site-export.zip"',
-              'Content-Length': zipBuffer.length,
-            });
-            res.end(zipBuffer);
+            await streamSiteExportZip(process.cwd(), res, 'pomegranate-site-export.zip');
           } catch (err) {
-            res.writeHead(500, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: err.message }));
-          } finally {
-            if (fs.existsSync(tmpZip)) {
-              try { fs.unlinkSync(tmpZip); } catch {}
+            if (!res.headersSent) {
+              res.writeHead(500, {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'no-store',
+              });
+              res.end(
+                JSON.stringify({
+                  success: false,
+                  error: err instanceof Error ? err.message : 'Failed to generate site archive',
+                })
+              );
+            } else if (!res.destroyed && !res.writableEnded) {
+              res.destroy(err instanceof Error ? err : new Error(String(err)));
             }
           }
         } else {

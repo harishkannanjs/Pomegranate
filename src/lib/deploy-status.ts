@@ -88,6 +88,17 @@ export interface RevertEligibility {
   reason: string;
   headSha?: string;
   headMessage?: string;
+  isPushed?: boolean;
+}
+
+export interface LastUndoneCommit {
+  sha: string;
+  shortSha: string;
+  message: string;
+  branch: string;
+  wasPushed: boolean;
+  newHeadSha: string;
+  undoneAt: string;
 }
 
 export interface LiveDeployStatus {
@@ -152,6 +163,7 @@ export interface UnifiedDeployStatus {
   lastPushedAt: string | null;
   mergeInProgress: boolean;
   revertEligibility: RevertEligibility;
+  lastUndoneCommit: LastUndoneCommit | null;
   deployTargets: { vercel?: string; netlify?: string; cloudflare?: string };
   deployHidden: { github?: boolean };
   hasPages: boolean | null;
@@ -508,10 +520,33 @@ export async function getAheadBehind(
   }
 }
 
+function hasInProgressGitOperation(cwd: string): string | null {
+  try {
+    const dotGitPath = path.resolve(cwd, '.git');
+    if (!fs.existsSync(dotGitPath) || !fs.statSync(dotGitPath).isDirectory()) {
+      return null;
+    }
+    if (fs.existsSync(path.join(dotGitPath, 'MERGE_HEAD'))) return 'merge';
+    if (fs.existsSync(path.join(dotGitPath, 'REVERT_HEAD'))) return 'revert';
+    if (fs.existsSync(path.join(dotGitPath, 'CHERRY_PICK_HEAD'))) return 'cherry-pick';
+    if (
+      fs.existsSync(path.join(dotGitPath, 'rebase-merge')) ||
+      fs.existsSync(path.join(dotGitPath, 'rebase-apply'))
+    ) {
+      return 'rebase';
+    }
+  } catch {}
+  return null;
+}
+
+const SAFE_REVERT_BRANCH_RE = /^[a-zA-Z0-9_.\-/]+$/;
+
 /**
- * Safe revert eligibility (User Rule #4):
- * Only allowed when working tree is clean AND HEAD is the user's own
- * non-merge commit that has already been pushed to origin/<branch>.
+ * Safe soft-reset undo eligibility:
+ * Uses `git reset --soft HEAD~1` which never overwrites working tree files,
+ * never deletes untracked files, and never force-pushes. Always available for
+ * non-merge, non-root commits (pushed or unpushed, clean or dirty tree) as
+ * long as no other git operation is in progress.
  */
 export async function getRevertEligibility(
   cwd: string = process.cwd(),
@@ -519,24 +554,23 @@ export async function getRevertEligibility(
   changedCount: number,
   execFn: ExecFn = defaultExec
 ): Promise<RevertEligibility> {
-  if (changedCount > 0) {
+  const activeOp = hasInProgressGitOperation(cwd);
+  if (activeOp) {
     return {
       allowed: false,
-      reason: 'Save or discard your unsaved changes before undoing the last push.',
+      reason: `Finish or abort the in-progress git ${activeOp} before undoing the last commit.`,
     };
   }
 
   let headSha = '';
   let headMessage = '';
-  let authorEmail = '';
   let parentCount = 0;
   try {
     const sep = '\x1f';
     const { stdout } = await execFn(`git log -1 --format=%H${sep}%s${sep}%ae${sep}%P`, { cwd });
-    const [sha, msg, email, parents] = stdout.trim().split(sep);
+    const [sha, msg, , parents] = stdout.trim().split(sep);
     headSha = (sha || '').trim();
     headMessage = (msg || '').trim();
-    authorEmail = (email || '').trim().toLowerCase();
     parentCount = (parents || '').trim().split(/\s+/).filter(Boolean).length;
   } catch {
     return { allowed: false, reason: 'No commit history found yet.' };
@@ -564,48 +598,102 @@ export async function getRevertEligibility(
     };
   }
 
-  // Must already be pushed to origin/<branch>
+  const trimmedBranch = (branch || '').trim();
+  if (!trimmedBranch || trimmedBranch === 'HEAD' || !SAFE_REVERT_BRANCH_RE.test(trimmedBranch)) {
+    return {
+      allowed: false,
+      reason: 'Switch to a branch before undoing the last commit.',
+      headSha,
+      headMessage,
+    };
+  }
+
+  let isPushed = false;
   try {
-    await execFn(`git merge-base --is-ancestor HEAD origin/${branch}`, { cwd });
+    await execFn(`git merge-base --is-ancestor HEAD origin/${trimmedBranch}`, { cwd });
+    isPushed = true;
   } catch {
-    return {
-      allowed: false,
-      reason: 'The last commit has not been pushed to GitHub yet.',
-      headSha,
-      headMessage,
-    };
+    isPushed = false;
   }
 
-  // Must be the user's own commit (author email matches git user.email when configured)
-  let localEmail = '';
-  try {
-    const { stdout } = await execFn('git config user.email', { cwd });
-    localEmail = stdout.trim().toLowerCase();
-  } catch {}
-
-  if (!localEmail) {
-    return {
-      allowed: false,
-      reason: 'Set your git user.email first so Pomegranate can verify commit ownership.',
-      headSha,
-      headMessage,
-    };
-  }
-
-  if (authorEmail !== localEmail) {
-    return {
-      allowed: false,
-      reason: 'The last pushed commit was authored by someone else.',
-      headSha,
-      headMessage,
-    };
-  }
+  const dirtySuffix =
+    changedCount > 0
+      ? ` Existing uncommitted files (${changedCount}) stay untouched.`
+      : '';
 
   return {
     allowed: true,
-    reason: 'Creates a new revert commit and leaves history intact (never force-pushes).',
+    isPushed,
+    reason: isPushed
+      ? `Brings the last pushed commit back as unsaved changes without touching local edits or untracked files (never force-pushes).${dirtySuffix}`
+      : `Brings the last local commit back as unsaved changes without touching local edits or untracked files.${dirtySuffix}`,
     headSha,
     headMessage,
+  };
+}
+
+export function getLastUndoneCommitPath(cwd: string = process.cwd()): string {
+  return path.resolve(cwd, '.pomegranate', 'last-undone-commit.json');
+}
+
+/**
+ * Checks whether the last soft-reset undone commit stored in
+ * `.pomegranate/last-undone-commit.json` can still be restored losslessly
+ * via `git reset --soft ORIG_HEAD`.
+ */
+export async function getLastUndoneCommit(
+  cwd: string = process.cwd(),
+  branch: string,
+  execFn: ExecFn = defaultExec
+): Promise<LastUndoneCommit | null> {
+  if (hasInProgressGitOperation(cwd)) return null;
+
+  const metaPath = getLastUndoneCommitPath(cwd);
+  let raw: Record<string, unknown>;
+  try {
+    if (!fs.existsSync(metaPath)) return null;
+    raw = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+  } catch {
+    return null;
+  }
+
+  if (!raw || typeof raw !== 'object' || raw.restoredAt) return null;
+  const sha = typeof raw.sha === 'string' ? raw.sha.trim() : '';
+  if (!sha || !/^[a-f0-9]{7,40}$/i.test(sha)) return null;
+
+  const recordedBranch = typeof raw.branch === 'string' ? raw.branch.trim() : '';
+  if (recordedBranch && branch && recordedBranch !== branch) return null;
+
+  let origHeadSha = '';
+  let headSha = '';
+  try {
+    const [{ stdout: origOut }, { stdout: headOut }] = await Promise.all([
+      execFn('git rev-parse --verify ORIG_HEAD', { cwd }),
+      execFn('git rev-parse --verify HEAD', { cwd }),
+    ]);
+    origHeadSha = origOut.trim();
+    headSha = headOut.trim();
+  } catch {
+    return null;
+  }
+
+  if (!origHeadSha || !headSha) return null;
+  if (origHeadSha.toLowerCase() !== sha.toLowerCase()) return null;
+  if (headSha.toLowerCase() === origHeadSha.toLowerCase()) return null;
+
+  const newHeadSha = typeof raw.newHeadSha === 'string' ? raw.newHeadSha.trim() : '';
+  if (newHeadSha && !headSha.toLowerCase().startsWith(newHeadSha.toLowerCase())) {
+    return null;
+  }
+
+  return {
+    sha: origHeadSha,
+    shortSha: typeof raw.shortSha === 'string' && raw.shortSha.trim() ? raw.shortSha.trim() : origHeadSha.slice(0, 7),
+    message: typeof raw.message === 'string' ? raw.message.trim() : '',
+    branch: recordedBranch || branch,
+    wasPushed: Boolean(raw.wasPushed),
+    newHeadSha,
+    undoneAt: typeof raw.undoneAt === 'string' ? raw.undoneAt : '',
   };
 }
 
@@ -845,6 +933,7 @@ export async function getUnifiedDeployStatus(options: {
   const state = readPomegranateState(cwd);
   const mergeActive = await isMergeInProgress(cwd);
   const revertEligibility = await getRevertEligibility(cwd, branch, changes.length, execFn);
+  const lastUndoneCommit = await getLastUndoneCommit(cwd, branch, execFn);
 
   const repoRenamed = Boolean(canonicalOrigin?.renamed);
   const renameCommand =
@@ -894,6 +983,7 @@ export async function getUnifiedDeployStatus(options: {
     lastPushedAt: state.lastPushedAt || null,
     mergeInProgress: mergeActive,
     revertEligibility,
+    lastUndoneCommit,
     deployTargets,
     deployHidden,
     hasPages: typeof canonicalOrigin?.hasPages === 'boolean' ? canonicalOrigin.hasPages : null,

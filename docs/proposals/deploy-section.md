@@ -150,7 +150,7 @@ Verified via web search against official documentation domains (2026-12-24). **N
    - Short note above grid: *"After you connect once, every Push to GitHub automatically updates your site."*
 6. **Card 5 — Advanced** *(collapsed `<details>` fold by default; both)*
    - **Sync & Updates:** Link to Update check status + `"Sync fork on GitHub ↗"` shortcut (complements top `UpdateBanner`).
-   - **Undo Last Push (Safe Revert):** Button calling existing `POST /api/git-revert` (creates a revert commit, never force-pushes; disabled if working tree is dirty with plain explanation). **Included in v1** because the backend endpoint already exists and non-coders appreciate a safe undo.
+   - **Undo Last Push (Safe Soft Reset):** Button calling existing `POST /api/git-revert` (runs `git reset --soft HEAD~1` to move the last pushed or local commit back into unsaved changes without touching local edits or untracked files, never force-pushes; saves recovery metadata in `.pomegranate/last-undone-commit.json` and exposes a one-click **Re-apply** button calling `POST /api/git-restore-undone` via `git reset --soft ORIG_HEAD` while `ORIG_HEAD` still matches). **Included in v1** because non-coders appreciate a lossless undo/restore loop.
    - **Backup & Export:** Shortcut button to existing `GET /api/export-zip`.
    - **Custom Domain Guide:** Concise read-only step list for `CNAME` / DNS on GitHub Pages, Netlify, Vercel, and Cloudflare (no DNS automation).
    - **Security Facts (factual, no fake badges):** Plain 3-line summary stating where local state lives (`.pomegranate/`, gitignored), that the dashboard is excluded from `dist/`, and that no hosted backend receives your writing or tokens.
@@ -416,7 +416,7 @@ Also update `tests/device-flow-deploy.test.ts:303` (which asserts `'Multi-Target
 | Opt-in Cookie-Free Analytics toggle | Privacy & Advanced | **Privacy & Advanced** (stay) | Visitor privacy setting. |
 | Footer Privacy Notice toggle | Privacy & Advanced | **Privacy & Advanced** (stay) | Visitor privacy notice. |
 | Where data lives (`dist/` exclusion, `.pomegranate/`, no hosted backend) | Deploy → `Advanced` fold | **Privacy & Advanced** (merged into `Visitor Data Explainer`) | Author/local data storage belongs with privacy & data handling, not buried in Deploy. |
-| **Undo last push** (`git revert HEAD`, with eligibility guard) | **Both** Deploy → `Advanced` **and** Privacy & Advanced → `Data Tools & Recovery` | **Deploy → `More publishing tools` fold** (single home; searchable) | Undoes a pushed commit — a publishing action; eliminates the duplicate button. |
+| **Undo last push** (`git reset --soft HEAD~1`, lossless + `ORIG_HEAD` restore) | **Both** Deploy → `Advanced` **and** Privacy & Advanced → `Data Tools & Recovery` | **Deploy → `More publishing tools` fold** (single home; searchable) | Undoes a pushed/local commit back to unsaved changes with zero data loss and one-click re-apply; eliminates the duplicate button. |
 | **Export Site Archive (ZIP)** | **Both** Deploy → `Advanced` **and** Privacy & Advanced → `Data Tools & Recovery` | **Privacy & Advanced → `Data & Config Tools`** (single home; searchable) | Full-site backup/archive is a data tool, not hosting/deploy. |
 | **Sync fork on GitHub ↗** | Deploy → `Advanced` fold | **Deploy → `More publishing tools` fold** (stay; searchable) | Fork syncing belongs with publishing. |
 | **Custom domain help** (`CNAME` · DNS) | Deploy → `Advanced` fold | **Deploy → `More publishing tools` fold** (stay; searchable) | Domain/DNS configuration belongs with hosting/deploy. |
