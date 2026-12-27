@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "astro",
   "installCommand": "bun install --frozen-lockfile",
-  "buildCommand": "bun run build",
+  "buildCommand": "if [ -f .hosting/vercel-paused ]; then node scripts/emit-vercel-paused.mjs; else bun run build; fi",
   "outputDirectory": "dist",
   "env": {
     "ROOT_BASE": "true"
