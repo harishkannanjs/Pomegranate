@@ -1,0 +1,68 @@
+---
+import { getRelativePath } from '@/site.config';
+import { FAVICON_DEFAULT_ICO, FAVICON_DEFAULT_PNG, getDynamicFaviconSet } from '@/lib/favicon';
+
+const favicon = getDynamicFaviconSet();
+const defaultPngHref = getRelativePath(FAVICON_DEFAULT_PNG);
+const defaultIcoHref = getRelativePath(FAVICON_DEFAULT_ICO);
+const manifestHref = getRelativePath(favicon.manifestHref);
+---
+
+{favicon.hasCustom ? (
+  <>
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="16x16"
+      href={getRelativePath(favicon.icon16)}
+      data-dynamic-favicon="true"
+      data-default-png={defaultPngHref}
+      data-default-ico={defaultIcoHref}
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="32x32"
+      href={getRelativePath(favicon.icon32)}
+      data-dynamic-favicon="true"
+      data-default-png={defaultPngHref}
+      data-default-ico={defaultIcoHref}
+    />
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="192x192"
+      href={getRelativePath(favicon.icon192)}
+      data-dynamic-favicon="true"
+      data-default-png={defaultPngHref}
+      data-default-ico={defaultIcoHref}
+    />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href={getRelativePath(favicon.appleTouchIcon180)}
+      data-dynamic-favicon="true"
+      data-default-png={defaultPngHref}
+      data-default-ico={defaultIcoHref}
+    />
+  </>
+) : (
+  <>
+    <link
+      rel="icon"
+      type="image/png"
+      href={defaultPngHref}
+      data-default-png={defaultPngHref}
+      data-default-ico={defaultIcoHref}
+    />
+    <link
+      rel="icon"
+      type="image/x-icon"
+      href={defaultIcoHref}
+      data-default-png={defaultPngHref}
+      data-default-ico={defaultIcoHref}
+    />
+  </>
+)}
+<link rel="manifest" href={manifestHref} />
+<meta name="theme-color" content={favicon.themeColor} />

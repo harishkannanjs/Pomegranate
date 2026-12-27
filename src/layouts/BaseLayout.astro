@@ -6,6 +6,7 @@ import Footer from '@/components/Footer.astro';
 import CommandPalette from '@/components/CommandPalette.astro';
 import ThemeCarouselLauncher from '@/components/theme-carousel/ThemeCarouselLauncher.astro';
 import Toaster from '@/components/Toaster.astro';
+import FaviconHead from '@/components/FaviconHead.astro';
 import { siteConfig, getRelativePath } from '@/site.config';
 import { getCodespacesAllowedHost } from '@/lib/dev-host-guard';
 
@@ -55,8 +56,7 @@ const devCodespaceHost = import.meta.env.DEV ? getCodespacesAllowedHost(process.
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl} />
-    <link rel="icon" type="image/png" href={getRelativePath('/favicon.png')} />
-    <link rel="icon" type="image/x-icon" href={getRelativePath('/favicon.ico')} />
+    <FaviconHead />
     <link rel="alternate" type="application/rss+xml" title={siteConfig.title} href={getRelativePath('/feed.xml')} />
     <link rel="sitemap" href={getRelativePath('/sitemap-index.xml')} />
 
@@ -347,6 +347,116 @@ const devCodespaceHost = import.meta.env.DEV ? getCodespacesAllowedHost(process.
             syncProfileEverywhere();
           }
         });
+
+        // Live rounded-corner favicon sync when a profile image is uploaded or removed
+        if (!window._pomegranateFaviconBound) {
+          window._pomegranateFaviconBound = true;
+          window._pomegranateFaviconSeq = 0;
+
+          const getDefaultFavicons = () => {
+            const existing = document.querySelector('link[rel="icon"][data-default-png], link[rel="apple-touch-icon"][data-default-png]');
+            if (existing) {
+              const defPng = existing.getAttribute('data-default-png') || '/favicon.png';
+              const defIco = existing.getAttribute('data-default-ico') || '/favicon.ico';
+              window._pomegranateDefaultFavicons = { png: defPng, ico: defIco };
+              return window._pomegranateDefaultFavicons;
+            }
+            return window._pomegranateDefaultFavicons || { png: '/favicon.png', ico: '/favicon.ico' };
+          };
+
+          const replaceHeadIcons = (items, defaults) => {
+            document.head
+              .querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')
+              .forEach((node) => node.remove());
+
+            items.forEach((item) => {
+              const link = document.createElement('link');
+              link.setAttribute('rel', item.rel);
+              if (item.type) link.setAttribute('type', item.type);
+              if (item.sizes) link.setAttribute('sizes', item.sizes);
+              link.setAttribute('href', item.href);
+              if (item.dynamic) link.setAttribute('data-dynamic-favicon', 'true');
+              link.setAttribute('data-default-png', defaults.png);
+              link.setAttribute('data-default-ico', defaults.ico);
+              document.head.appendChild(link);
+            });
+          };
+
+          const renderRoundedIconDataUrl = (img, size) => {
+            const radius = Math.round(size * 0.22);
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return '';
+
+            ctx.clearRect(0, 0, size, size);
+            ctx.beginPath();
+            ctx.moveTo(radius, 0);
+            ctx.lineTo(size - radius, 0);
+            ctx.quadraticCurveTo(size, 0, size, radius);
+            ctx.lineTo(size, size - radius);
+            ctx.quadraticCurveTo(size, size, size - radius, size);
+            ctx.lineTo(radius, size);
+            ctx.quadraticCurveTo(0, size, 0, size - radius);
+            ctx.lineTo(0, radius);
+            ctx.quadraticCurveTo(0, 0, radius, 0);
+            ctx.closePath();
+            ctx.clip();
+
+            const sw = img.naturalWidth || img.width || size;
+            const sh = img.naturalHeight || img.height || size;
+            const side = Math.min(sw, sh);
+            const sx = (sw - side) / 2;
+            const sy = (sh - side) / 2;
+
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+            return canvas.toDataURL('image/png');
+          };
+
+          const renderRoundedFaviconClient = (src, seq, defaults) => {
+            const img = new Image();
+            img.onload = () => {
+              if (seq !== window._pomegranateFaviconSeq) return;
+              try {
+                const icon16 = renderRoundedIconDataUrl(img, 16);
+                const icon32 = renderRoundedIconDataUrl(img, 32);
+                const icon180 = renderRoundedIconDataUrl(img, 180);
+                const icon192 = renderRoundedIconDataUrl(img, 192);
+                if (!icon16 || !icon32 || !icon180 || !icon192) return;
+                replaceHeadIcons(
+                  [
+                    { rel: 'icon', type: 'image/png', sizes: '16x16', href: icon16, dynamic: true },
+                    { rel: 'icon', type: 'image/png', sizes: '32x32', href: icon32, dynamic: true },
+                    { rel: 'icon', type: 'image/png', sizes: '192x192', href: icon192, dynamic: true },
+                    { rel: 'apple-touch-icon', sizes: '180x180', href: icon180, dynamic: true },
+                  ],
+                  defaults
+                );
+              } catch (_) {}
+            };
+            img.src = src;
+          };
+
+          window.addEventListener('pomegranate:favicon-updated', (e) => {
+            const defaults = getDefaultFavicons();
+            const src = e && e.detail && typeof e.detail.src === 'string' ? e.detail.src.trim() : '';
+            const seq = ++window._pomegranateFaviconSeq;
+            if (!src) {
+              replaceHeadIcons(
+                [
+                  { rel: 'icon', type: 'image/png', href: defaults.png, dynamic: false },
+                  { rel: 'icon', type: 'image/x-icon', href: defaults.ico, dynamic: false },
+                ],
+                defaults
+              );
+              return;
+            }
+            renderRoundedFaviconClient(src, seq, defaults);
+          });
+        }
 
         // Global navigation safeguard: ensure reading mode is strictly scoped to that single blog post
         document.addEventListener('astro:before-swap', (e) => {
